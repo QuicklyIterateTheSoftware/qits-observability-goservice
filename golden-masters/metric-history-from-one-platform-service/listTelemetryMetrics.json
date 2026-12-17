@@ -1,0 +1,194 @@
+{
+  "metrics": [
+    {
+      "name": "db.pool.connections.used",
+      "description": "",
+      "unit": "{connection}",
+      "type": "UP_DOWN_COUNTER",
+      "temporality": "CUMULATIVE",
+      "value": 3.0,
+      "epochNanos": 1767225630000000000,
+      "serviceName": "qits-example",
+      "attributes": {},
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": null,
+      "sum": null,
+      "min": null,
+      "max": null,
+      "bounds": null,
+      "counts": null,
+      "scale": null,
+      "zeroCount": null,
+      "positive": null,
+      "negative": null
+    },
+    {
+      "name": "http.server.request.duration",
+      "description": "",
+      "unit": "s",
+      "type": "HISTOGRAM",
+      "temporality": "CUMULATIVE",
+      "value": 0.25,
+      "epochNanos": 1767225630000000000,
+      "serviceName": "qits-example",
+      "attributes": {
+        "http.route": "/invoices"
+      },
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": 21,
+      "sum": 5.25,
+      "min": 0.02,
+      "max": 1.5,
+      "bounds": [
+        0.1,
+        0.5,
+        1.0
+      ],
+      "counts": [
+        12,
+        6,
+        2,
+        1
+      ],
+      "scale": null,
+      "zeroCount": null,
+      "positive": null,
+      "negative": null
+    },
+    {
+      "name": "http.server.request.duration",
+      "description": "",
+      "unit": "s",
+      "type": "HISTOGRAM",
+      "temporality": "CUMULATIVE",
+      "value": 0.25,
+      "epochNanos": 1767225610000000000,
+      "serviceName": "qits-example",
+      "attributes": {
+        "http.route": "/health"
+      },
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": 3,
+      "sum": 0.75,
+      "min": 0.02,
+      "max": 1.5,
+      "bounds": [
+        0.1,
+        0.5,
+        1.0
+      ],
+      "counts": [
+        3,
+        0,
+        0,
+        0
+      ],
+      "scale": null,
+      "zeroCount": null,
+      "positive": null,
+      "negative": null
+    },
+    {
+      "name": "http.server.requests",
+      "description": "",
+      "unit": "",
+      "type": "COUNTER",
+      "temporality": "CUMULATIVE",
+      "value": 30.0,
+      "epochNanos": 1767225630000000000,
+      "serviceName": "qits-example",
+      "attributes": {},
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": null,
+      "sum": null,
+      "min": null,
+      "max": null,
+      "bounds": null,
+      "counts": null,
+      "scale": null,
+      "zeroCount": null,
+      "positive": null,
+      "negative": null
+    },
+    {
+      "name": "jvm.memory.used",
+      "description": "",
+      "unit": "By",
+      "type": "GAUGE",
+      "temporality": null,
+      "value": 1.52E8,
+      "epochNanos": 1767225630000000000,
+      "serviceName": "qits-example",
+      "attributes": {
+        "pool": "heap"
+      },
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": null,
+      "sum": null,
+      "min": null,
+      "max": null,
+      "bounds": null,
+      "counts": null,
+      "scale": null,
+      "zeroCount": null,
+      "positive": null,
+      "negative": null
+    },
+    {
+      "name": "rpc.client.duration",
+      "description": "",
+      "unit": "ms",
+      "type": "EXPONENTIAL_HISTOGRAM",
+      "temporality": "DELTA",
+      "value": 10.0,
+      "epochNanos": 1767225630000000000,
+      "serviceName": "qits-example",
+      "attributes": {},
+      "resourceAttributes": {
+        "service.name": "qits-example",
+        "service.version": "2026.1231.120000",
+        "deployment.environment.name": "dev"
+      },
+      "count": 5,
+      "sum": 50.0,
+      "min": 4.0,
+      "max": 16.0,
+      "bounds": null,
+      "counts": null,
+      "scale": 2,
+      "zeroCount": 0,
+      "positive": {
+        "offset": 8,
+        "counts": [
+          1,
+          3,
+          1
+        ]
+      },
+      "negative": {
+        "offset": 0,
+        "counts": []
+      }
+    }
+  ]
+}

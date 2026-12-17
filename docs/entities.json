@@ -1,0 +1,306 @@
+{
+  "formatVersion": 2,
+  "application": "qits-observability-goservice",
+  "entities": [
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.ErrorIssue",
+      "table": "error_issue",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "dismissErrorIssue",
+          "method": "POST",
+          "path": "/observability/api/error-issues/{fingerprint}/dismiss",
+          "dto": "ErrorIssueDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getErrorIssue",
+          "method": "GET",
+          "path": "/observability/api/error-issues/{fingerprint}",
+          "dto": "ErrorIssueDetailDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listErrorIssues",
+          "method": "GET",
+          "path": "/observability/api/error-issues",
+          "dto": "ListErrorIssuesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.ErrorIssueHour",
+      "table": "error_issue_hour",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getErrorIssue",
+          "method": "GET",
+          "path": "/observability/api/error-issues/{fingerprint}",
+          "dto": "ErrorIssueDetailDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRule",
+      "table": "metric_rule",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getMetricRule",
+          "method": "GET",
+          "path": "/observability/api/rules/{repositoryId}/{ruleId}",
+          "dto": "GetMetricRuleResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listMetricRules",
+          "method": "GET",
+          "path": "/observability/api/rules",
+          "dto": "ListMetricRulesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRulePoint",
+      "table": "metric_rule_point",
+      "marking": "technical",
+      "reason": "Raw metric history evaluated by metric rules; readers see it only aggregated in getMetricRule points.",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRuleSource",
+      "table": "metric_rule_source",
+      "marking": "technical",
+      "reason": "Release-listener bookkeeping recording the last version loaded per repository for deduplication and older-version checks.",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRuleTransition",
+      "table": "metric_rule_transition",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getMetricRule",
+          "method": "GET",
+          "path": "/observability/api/rules/{repositoryId}/{ruleId}",
+          "dto": "GetMetricRuleResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryLog",
+      "table": "telemetry_logs",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getTelemetryTrace",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces/{traceId}",
+          "dto": "GetTelemetryTraceResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryErrors",
+          "method": "GET",
+          "path": "/observability/api/telemetry/errors",
+          "dto": "ListTelemetryErrorsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "dto": "ListTelemetrySourcesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "dto": "SearchTelemetryLogsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "dto": "SearchTelemetryRecordsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryMetric",
+      "table": "telemetry_metrics",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listTelemetryMetricSeries",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics/series",
+          "dto": "ListTelemetryMetricSeriesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryMetrics",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics",
+          "dto": "ListTelemetryMetricsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "dto": "ListTelemetrySourcesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "dto": "SearchTelemetryRecordsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryRingState",
+      "table": "telemetry_ring_state",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getTelemetryStore",
+          "method": "GET",
+          "path": "/observability/api/telemetry/store",
+          "dto": "TelemetryStoreState",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "dto": "ListTelemetrySourcesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetrySpan",
+      "table": "telemetry_spans",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getTelemetryTrace",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces/{traceId}",
+          "dto": "GetTelemetryTraceResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listSlowSpans",
+          "method": "GET",
+          "path": "/observability/api/telemetry/slow-spans",
+          "dto": "ListSlowSpansResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryErrors",
+          "method": "GET",
+          "path": "/observability/api/telemetry/errors",
+          "dto": "ListTelemetryErrorsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "dto": "ListTelemetrySourcesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryTraces",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces",
+          "dto": "ListTelemetryTracesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "dto": "SearchTelemetryRecordsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    }
+  ]
+}

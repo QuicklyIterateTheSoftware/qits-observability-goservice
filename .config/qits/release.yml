@@ -1,0 +1,24 @@
+# How this repository releases: the packaged go-service recipe.
+#
+# During cutover (while legacy Java qits-observability-service still runs), this repository
+# publishes its own @apidocs/qits-observability-goservice and @contracts/qits-observability-goservice
+# so nothing collides with Java's @apidocs/qits-observability and @contracts/qits-observability.
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/qits-observability-goservice, sbom: .sbom/sbom.json }
+  - { type: docs, name: "@apidocs/qits-observability-goservice", path: docs/openapi.yml }
+
+contracts:
+  application: qits-observability-goservice
+  provider: qits-observability-service
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  pacts:
+    qits-certificates-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
+    qits-idp-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }
+    qits-toggles-service: { packages: [maven] }

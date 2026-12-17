@@ -1,9 +1,13 @@
-# Build output and dependency directories are per-language; add yours as the component grows.
+# Build output and dependency directories.
 target/
 build/
 dist/
 out/
 node_modules/
+
+# Test and CI reports — never committed.
+.qits-reports/
+.sbom/
 
 # Local environment and editor state — never committed.
 .env

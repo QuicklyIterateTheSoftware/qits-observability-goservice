@@ -1,0 +1,589 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-observability",
+  "publishesRecorded": true,
+  "states": [
+    {
+      "name": "an empty telemetry buffer",
+      "slug": "an-empty-telemetry-buffer",
+      "params": {
+        "authorization": "Bearer qits_tok_contract-telemetry",
+        "source": "_service/qits-example",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "exportLogs",
+          "method": "POST",
+          "path": "/observability/api/otel/v1/logs",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "contentType": "application/x-protobuf",
+          "status": 200,
+          "file": null,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "exportMetrics",
+          "method": "POST",
+          "path": "/observability/api/otel/v1/metrics",
+          "contentType": "application/x-protobuf",
+          "status": 200,
+          "file": null,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "exportTraces",
+          "method": "POST",
+          "path": "/observability/api/otel/v1/traces",
+          "contentType": "application/x-protobuf",
+          "status": 200,
+          "file": null,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getTelemetryStore",
+          "method": "GET",
+          "path": "/observability/api/telemetry/store",
+          "status": 200,
+          "file": "an-empty-telemetry-buffer/getTelemetryStore.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.startedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getTelemetryTrace",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces/{traceId}",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "an-empty-telemetry-buffer/getTelemetryTrace.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "status": 200,
+          "file": "an-empty-telemetry-buffer/listTelemetrySources.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "status": 200,
+          "file": "an-empty-telemetry-buffer/searchTelemetryLogs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "body": {
+            "subscribe": [
+              {
+                "conditions": [
+                  {
+                    "field": "service",
+                    "op": "regex",
+                    "value": "qits-.*"
+                  }
+                ]
+              }
+            ],
+            "limit": 100,
+            "source": null
+          },
+          "status": 400,
+          "file": "an-empty-telemetry-buffer/searchTelemetryRecords.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "metric history from one platform service",
+      "slug": "metric-history-from-one-platform-service",
+      "params": {
+        "name": "http.server.request.duration",
+        "service": "qits-example",
+        "source": "_service/qits-example"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listTelemetryMetricSeries",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics/series",
+          "query": {
+            "source": "{source}",
+            "name": "{name}"
+          },
+          "status": 200,
+          "file": "metric-history-from-one-platform-service/listTelemetryMetricSeries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetryMetrics",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "metric-history-from-one-platform-service/listTelemetryMetrics.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "metric rules of a deployed repository",
+      "slug": "metric-rules-of-a-deployed-repository",
+      "params": {
+        "project": "00000000-0000-4000-8000-0000000000b1",
+        "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+        "ruleId": "latency-p95"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMetricRule",
+          "method": "GET",
+          "path": "/observability/api/rules/{repositoryId}/{ruleId}",
+          "status": 200,
+          "file": "metric-rules-of-a-deployed-repository/getMetricRule.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.rule.since",
+              "$.rule.coveredFrom",
+              "$.transitions[*].at",
+              "$.points[*].at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listMetricRules",
+          "method": "GET",
+          "path": "/observability/api/rules",
+          "status": 200,
+          "file": "metric-rules-of-a-deployed-repository/listMetricRules.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.rules[*].since",
+              "$.rules[*].coveredFrom"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stored error issues",
+      "slug": "stored-error-issues",
+      "params": {
+        "dismissedFingerprint": "00112233445566778899aabbccddeeff",
+        "fingerprint": "0123456789abcdef0123456789abcdef",
+        "service": "qits-example",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "dismissErrorIssue",
+          "method": "POST",
+          "path": "/observability/api/error-issues/{fingerprint}/dismiss",
+          "status": 200,
+          "file": "stored-error-issues/dismissErrorIssue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.firstSeen",
+              "$.lastSeen",
+              "$.dismissedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getErrorIssue",
+          "method": "GET",
+          "path": "/observability/api/error-issues/{fingerprint}",
+          "status": 200,
+          "file": "stored-error-issues/getErrorIssue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.firstSeen",
+              "$.lastSeen",
+              "$.hourly[*].hour"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listErrorIssues",
+          "method": "GET",
+          "path": "/observability/api/error-issues",
+          "status": 200,
+          "file": "stored-error-issues/listErrorIssues.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.issues[*].firstSeen",
+              "$.issues[*].lastSeen"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "query": {
+            "fingerprint": "{fingerprint}"
+          },
+          "status": 200,
+          "file": "stored-error-issues/searchTelemetryLogs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "telemetry from one platform service",
+      "slug": "telemetry-from-one-platform-service",
+      "params": {
+        "service": "qits-example",
+        "source": "_service/qits-example",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getTelemetryStore",
+          "method": "GET",
+          "path": "/observability/api/telemetry/store",
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/getTelemetryStore.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.startedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getTelemetryTrace",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces/{traceId}",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/getTelemetryTrace.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSlowSpans",
+          "method": "GET",
+          "path": "/observability/api/telemetry/slow-spans",
+          "query": {
+            "source": "{source}",
+            "thresholdMs": "500"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/listSlowSpans.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetryErrors",
+          "method": "GET",
+          "path": "/observability/api/telemetry/errors",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/listTelemetryErrors.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetryMetrics",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/listTelemetryMetrics.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/listTelemetrySources.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sources[*].oldestReceivedAt",
+              "$.sources[*].newestReceivedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listTelemetryTraces",
+          "method": "GET",
+          "path": "/observability/api/telemetry/traces",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/listTelemetryTraces.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "query": {
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/searchTelemetryLogs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "body": {
+            "subscribe": [
+              {
+                "conditions": [
+                  {
+                    "field": "service",
+                    "op": "exact",
+                    "value": "{service}"
+                  }
+                ]
+              }
+            ],
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-from-one-platform-service/searchTelemetryRecords.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.bufferedSince"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "telemetry from two platform services",
+      "slug": "telemetry-from-two-platform-services",
+      "params": {
+        "otherService": "qits-other",
+        "otherSource": "_service/qits-other",
+        "service": "qits-example",
+        "source": "_service/qits-example",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "status": 200,
+          "file": "telemetry-from-two-platform-services/listTelemetrySources.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sources[*].oldestReceivedAt",
+              "$.sources[*].newestReceivedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "status": 200,
+          "file": "telemetry-from-two-platform-services/searchTelemetryLogs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "telemetry records of every kind",
+      "slug": "telemetry-records-of-every-kind",
+      "params": {
+        "now": "2026-01-01T00:05:00Z",
+        "service": "qits-example",
+        "since": "2025-12-31T23:05:00Z",
+        "source": "_service/qits-example",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01",
+        "until": "2026-01-01T00:05:00Z"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "searchTelemetryLogs",
+          "method": "GET",
+          "path": "/observability/api/telemetry/logs",
+          "query": {
+            "source": "{source}",
+            "sinceMinutes": "60"
+          },
+          "status": 200,
+          "file": "telemetry-records-of-every-kind/searchTelemetryLogs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "body": {
+            "subscribe": [
+              {
+                "conditions": []
+              }
+            ],
+            "since": "{since}",
+            "until": "{until}",
+            "limit": 100,
+            "source": "{source}"
+          },
+          "status": 200,
+          "file": "telemetry-records-of-every-kind/searchTelemetryRecords.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.bufferedSince"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}
