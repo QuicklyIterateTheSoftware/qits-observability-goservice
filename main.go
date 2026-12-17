@@ -1,8 +1,7 @@
 // Command qits-observability-goservice is qits-observability in Go (qits-4041):
 // OTLP receiver, quota-driven PostgreSQL declarative partition ring buffer,
 // in-process sliding-window load shedding, live WebSocket stream fan-out,
-// durable error issues, metric rules, and qits-toggles-gated cutover proxy
-// to legacy Java qits-observability.
+// durable error issues, and metric rules.
 package main
 
 import (
@@ -24,7 +23,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
-	"qits.wohlben.eu/qits-integrations-golib/toggles"
 	"qits.wohlben.eu/qits-observability-goservice/internal/bus"
 	"qits.wohlben.eu/qits-observability-goservice/internal/config"
 	"qits.wohlben.eu/qits-observability-goservice/internal/ingress"
@@ -34,7 +32,6 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	obs "qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
-	"qits.wohlben.eu/qits-observability-goservice/internal/upstream"
 	"qits.wohlben.eu/qits-observability-goservice/migrations"
 )
 
@@ -120,25 +117,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		return err
 	}
 
-	var toggleClient *toggles.Client
-	if cfg.ToggleSlug != "" && cfg.TogglesURL != "" {
-		toggleClient, err = toggles.New(toggles.Options{
-			URL:        cfg.TogglesURL,
-			Tokens:     tokens,
-			HTTP:       httpx.NewClient(nil),
-			OnBehalfOf: func(ctx context.Context) string { return httpx.From(ctx).OnBehalfOf },
-			Logger:     log,
-		})
-		if err != nil {
-			return err
-		}
-	}
-
-	proxy, err := upstream.New(cfg.JavaOrigin, toggleClient, cfg.ToggleSlug, cfg.ToggleDefaultOn, log)
-	if err != nil {
-		return err
-	}
-
 	ringStore := obs.NewRingStore(pool, obs.RingConfig{
 		SegmentCount:        cfg.RingSegmentCount,
 		KindQuotaBytes:      cfg.RingKindQuotaBytes,
@@ -213,7 +191,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	pub.SetBus(esBus)
 	go esBus.Run(ctx)
 
-	go runSchedules(ctx, cfg, proxy, ringStore, issueStore, issueAgg, rulesSvc, log)
+	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, log)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
@@ -240,7 +218,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		IssueStore:    issueStore,
 		IssueAgg:      issueAgg,
 		Rules:         rulesSvc,
-		Proxy:         proxy,
 		Probes:        &probes,
 		MaxBodyBytes:  cfg.MaxBodyBytes,
 		Log:           log,
@@ -270,9 +247,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	log.Info("qits-observability-goservice listening",
 		"addr", plain.Addr().String(),
 		"tls", secure != nil,
-		"gate", certificate != nil && cfg.Ingress.Gate,
-		"javaProxy", proxy.Enabled(),
-		"toggleSlug", cfg.ToggleSlug)
+		"gate", certificate != nil && cfg.Ingress.Gate)
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}
@@ -282,7 +257,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 func runSchedules(
 	ctx context.Context,
 	cfg config.Config,
-	proxy *upstream.Proxy,
 	ring *obs.RingStore,
 	issueStore *issues.Store,
 	issueAgg *issues.Aggregator,
@@ -323,21 +297,15 @@ func runSchedules(
 		case <-ruleFlush.C:
 			rulesSvc.FlushPoints(ctx)
 		case <-ruleEval.C:
-			if proxy == nil || proxy.UseGo(ctx) {
-				if _, err := rulesSvc.EvaluateAll(ctx); err != nil {
-					log.Warn("metric-rule evaluation failed", "error", err)
-				}
+			if _, err := rulesSvc.EvaluateAll(ctx); err != nil {
+				log.Warn("metric-rule evaluation failed", "error", err)
 			}
 		case <-rulePurge.C:
 			if err := rulesSvc.Purge(ctx, cfg.RulesTransitionRetain); err != nil {
 				log.Warn("metric-rule purge failed", "error", err)
 			}
 		case <-ruleIssues.C:
-			// Reconcile CRIT work issues only when Go owns observability so Java and Go
-			// never double-file work issues during cutover.
-			if proxy == nil || proxy.UseGo(ctx) {
-				rulesSvc.ReconcileIssues(ctx)
-			}
+			rulesSvc.ReconcileIssues(ctx)
 		case <-wsCleanup.C:
 			if dropped, err := ring.CleanupIdleWorkspaces(ctx); err != nil {
 				log.Warn("workspace partition TTL cleanup failed", "error", err)

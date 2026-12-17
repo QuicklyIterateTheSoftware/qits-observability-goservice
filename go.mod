@@ -7,6 +7,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/pact-foundation/pact-go/v2 v2.9.1
 	go.opentelemetry.io/otel v1.46.0
 	go.opentelemetry.io/otel/metric v1.46.0
 	go.opentelemetry.io/proto/otlp v1.11.0
@@ -19,7 +20,6 @@ require (
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261215.110042
 	qits.wohlben.eu/qits-integrations-golib v0.20261216.134110
 	qits.wohlben.eu/qits-projects-golden-masters v0.20261216.140923
-	qits.wohlben.eu/qits-toggles-golden-masters v0.20261217.141757
 )
 
 require (
@@ -36,7 +36,6 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/lib/pq v1.10.9 // indirect
-	github.com/pact-foundation/pact-go/v2 v2.9.1 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect

@@ -1,6 +1,6 @@
 // Package config reads qits-observability-goservice's runtime configuration from
-// environment variables, preserving legacy qits-observability-service defaults
-// while adding partition ring buffer, load shedding, and cutover proxy knobs.
+// environment variables, preserving qits-observability defaults alongside
+// partition ring buffer and load shedding knobs.
 package config
 
 import (
@@ -69,15 +69,9 @@ type Config struct {
 	ProjectsURL     string
 	ProjectsTimeout time.Duration
 	BoardURL        string
-	TogglesURL      string
 
 	// Direct ingress (tls: wildcard).
 	Ingress IngressConfig
-
-	// Cutover proxy to legacy Java qits-observability (qits-4041).
-	JavaOrigin      string
-	ToggleSlug      string
-	ToggleDefaultOn bool
 }
 
 // IngressConfig toggles direct-ingress features.
@@ -112,15 +106,6 @@ func Load() (Config, error) {
 		boardURL = fmt.Sprintf("https://qits.%s", domain)
 	}
 	sourcemapsURL := peer("QITS_OBSERVABILITY_SOURCEMAPS_BASE_URL", "docs", "/docs")
-
-	javaOrigin, javaOriginSet := os.LookupEnv("QITS_OBSERVABILITY_JAVA_ORIGIN")
-	if !javaOriginSet {
-		javaOrigin = fmt.Sprintf("http://%s-qits-observability:8080", env)
-	}
-	javaOrigin = strings.TrimRight(strings.TrimSpace(javaOrigin), "/")
-	if strings.EqualFold(javaOrigin, "off") || strings.EqualFold(javaOrigin, "false") || strings.EqualFold(javaOrigin, "none") {
-		javaOrigin = ""
-	}
 
 	kindQuota := envInt64("QITS_OBSERVABILITY_RING_KIND_QUOTA_BYTES", 5*1024*1024)
 	if v := strings.TrimSpace(os.Getenv("QITS_TELEMETRY_MAX_BYTES_PER_SOURCE")); v != "" {
@@ -179,17 +164,12 @@ func Load() (Config, error) {
 		ProjectsURL:     projectsURL,
 		ProjectsTimeout: envDuration("QITS_OBSERVABILITY_PROJECTS_TIMEOUT", 5*time.Second),
 		BoardURL:        boardURL,
-		TogglesURL:      peer("QITS_TOGGLES_URL", "toggles", ""),
 
 		Ingress: IngressConfig{
 			TLS:  envBool("QITS_INGRESS_TLS_ENABLED", true),
 			Gate: envBool("QITS_INGRESS_AUTH_ENABLED", true),
 			CORS: envBool("QITS_INGRESS_CORS_ENABLED", true),
 		},
-
-		JavaOrigin:      javaOrigin,
-		ToggleSlug:      envOr("QITS_OBSERVABILITY_GO_TOGGLE", "observability-go"),
-		ToggleDefaultOn: envBool("QITS_OBSERVABILITY_GO_DEFAULT", false),
 	}
 	return cfg, nil
 }

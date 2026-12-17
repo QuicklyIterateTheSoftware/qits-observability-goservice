@@ -18,9 +18,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
-	"qits.wohlben.eu/qits-integrations-golib/toggles"
 	projectsgoldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
-	togglesgoldenmasters "qits.wohlben.eu/qits-toggles-golden-masters"
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/bus"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
@@ -247,9 +245,6 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: bus.ConsumerCertificates, Names: []string{tlscert.EventIssued, tlscert.EventExpiring}},
 			},
 		}),
-		contracts.TogglesPact(t, togglesgoldenmasters.FS, contracts.TogglesCalls{
-			Bool: toggles.PactBool,
-		}, "observability-go"),
 		githostPact,
 		projectsPact,
 	)

@@ -1,5 +1,5 @@
 // Package server wires all HTTP, OTLP ingest, WebSocket live stream, health,
-// OpenAPI, and cutover-proxy routes for qits-observability-goservice.
+// and OpenAPI routes for qits-observability-goservice.
 package server
 
 import (
@@ -26,7 +26,6 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
-	"qits.wohlben.eu/qits-observability-goservice/internal/upstream"
 )
 
 const (
@@ -65,7 +64,6 @@ type Deps struct {
 	IssueStore    *issues.Store
 	IssueAgg      *issues.Aggregator
 	Rules         *rules.Service
-	Proxy         *upstream.Proxy
 	Probes        *health.Registry
 	MaxBodyBytes  int64
 	Now           func() time.Time
@@ -115,24 +113,12 @@ func Register(mux Mux, d Deps) {
 	})
 	mux.Handle("/observability/q/", http.StripPrefix("/observability", q))
 
-	protect := func(roles []string, h http.Handler) http.Handler {
+	gate := func(roles []string, goHandler http.HandlerFunc) http.Handler {
+		var h http.Handler = goHandler
 		if d.Auth != nil {
 			h = d.Auth.Middleware(roles...)(h)
 		}
 		return h
-	}
-	gate := func(roles []string, goHandler http.HandlerFunc) http.Handler {
-		var h http.Handler = goHandler
-		if d.Proxy != nil {
-			h = d.Proxy.Gate(h)
-		}
-		return protect(roles, h)
-	}
-	gateAnonymous := func(goHandler http.Handler) http.Handler {
-		if d.Proxy != nil {
-			return d.Proxy.Gate(goHandler)
-		}
-		return goHandler
 	}
 
 	// OTLP ingest subtree (hidden from OpenAPI, unauthenticated @PermitAll).
@@ -252,7 +238,7 @@ func Register(mux Mux, d Deps) {
 		}
 		writeOTLPResponse(w, ct, &colmetricspb.ExportMetricsServiceResponse{})
 	})
-	mux.Handle("/observability/api/otel/v1/", gateAnonymous(http.StripPrefix("/observability/api/otel/v1", otelMux)))
+	mux.Handle("/observability/api/otel/v1/", http.StripPrefix("/observability/api/otel/v1", otelMux))
 
 	// Live stream WebSocket (subtree/non-method pattern so CheckOpenAPI treats it as a stream endpoint).
 	mux.Handle("/observability/stream", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {

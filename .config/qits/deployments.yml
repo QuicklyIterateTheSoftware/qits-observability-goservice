@@ -1,14 +1,11 @@
-# How qits-deployments deploys qits-observability-goservice (qits-4041, cutover phase).
+# How qits-deployments deploys qits-observability-goservice (qits-4041).
 #
-# Runs beside legacy Java qits-observability during cutover (`takes_host_from: qits-observability`),
-# with its own fresh Postgres databases (`qits_observability_goservice` and
-# `qits_observability_goservice_eventstream`), own `idp:client`, and temporary cutover proxy
-# (`QITS_OBSERVABILITY_JAVA_ORIGIN`, default `http://<env>-qits-observability:8080`) forwarding
-# requests to legacy Java when the `observability-go` toggle is off.
+# Owns observability.qits.<domain> and /observability standalone with its own
+# Postgres databases (`qits_observability_goservice` and
+# `qits_observability_goservice_eventstream`) and `idp:client`.
 
 application: qits-observability-goservice
 host: observability
-takes_host_from: qits-observability
 routes: /observability
 exposure: private
 

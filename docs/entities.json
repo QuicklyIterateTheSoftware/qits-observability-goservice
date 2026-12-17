@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "application": "qits-observability-goservice",
+  "application": "qits-observability",
   "entities": [
     {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.ErrorIssue",
