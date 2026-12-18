@@ -1,9 +1,6 @@
 # How this repository releases: the packaged go-service recipe.
 #
 # Publishes @apidocs/qits-observability and @contracts/qits-observability.
-# The Java qits-observability-service is retired (qits-4041); former-providers
-# verifies deployed consumer pacts still naming qits-observability-service until
-# every consumer moves to qits-observability-goservice.
 archetype: go-service
 
 artifacts:
@@ -13,7 +10,6 @@ artifacts:
 contracts:
   application: qits-observability
   provider: qits-observability-goservice
-  former-providers: [qits-observability-service]
   golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
   entities: docs/entities.json
   database: docs/database/
