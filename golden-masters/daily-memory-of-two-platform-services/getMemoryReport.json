@@ -1,0 +1,95 @@
+{
+  "days": 10,
+  "from": "2025-12-23",
+  "until": "2026-01-01",
+  "services": [
+    {
+      "service": "qits-example",
+      "peakBytes": 260000000,
+      "limitBytes": 536870912,
+      "oomKills": 1,
+      "limitHits": 7,
+      "oomEvents": 1,
+      "peakDay": "2025-12-31",
+      "versions": [
+        {
+          "version": "2026.1231.120000",
+          "peakBytes": 150000000,
+          "limitBytes": 536870912,
+          "oomKills": 0,
+          "limitHits": 0,
+          "oomEvents": 0,
+          "firstDay": "2026-01-01",
+          "lastDay": "2026-01-01"
+        },
+        {
+          "version": "2026.1230.100000",
+          "peakBytes": 260000000,
+          "limitBytes": 268435456,
+          "oomKills": 1,
+          "limitHits": 7,
+          "oomEvents": 1,
+          "firstDay": "2025-12-30",
+          "lastDay": "2025-12-31"
+        }
+      ],
+      "daily": [
+        {
+          "day": "2025-12-30",
+          "peakBytes": 200000000,
+          "limitBytes": 268435456,
+          "oomKills": 0,
+          "limitHits": 3,
+          "oomEvents": 0
+        },
+        {
+          "day": "2025-12-31",
+          "peakBytes": 260000000,
+          "limitBytes": 268435456,
+          "oomKills": 1,
+          "limitHits": 4,
+          "oomEvents": 1
+        },
+        {
+          "day": "2026-01-01",
+          "peakBytes": 150000000,
+          "limitBytes": 536870912,
+          "oomKills": 0,
+          "limitHits": 0,
+          "oomEvents": 0
+        }
+      ]
+    },
+    {
+      "service": "qits-other",
+      "peakBytes": 50000000,
+      "limitBytes": null,
+      "oomKills": 0,
+      "limitHits": 0,
+      "oomEvents": 0,
+      "peakDay": "2026-01-01",
+      "versions": [
+        {
+          "version": "2026.1231.120000",
+          "peakBytes": 50000000,
+          "limitBytes": null,
+          "oomKills": 0,
+          "limitHits": 0,
+          "oomEvents": 0,
+          "firstDay": "2026-01-01",
+          "lastDay": "2026-01-01"
+        }
+      ],
+      "daily": [
+        {
+          "day": "2026-01-01",
+          "peakBytes": 50000000,
+          "limitBytes": null,
+          "oomKills": 0,
+          "limitHits": 0,
+          "oomEvents": 0
+        }
+      ]
+    }
+  ]
+}

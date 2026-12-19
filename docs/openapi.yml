@@ -195,6 +195,119 @@ components:
           format: int32
         truncated:
           type: boolean
+    MemoryDayDto:
+      type: object
+      description: One UTC day of a service.
+      properties:
+        day:
+          type: string
+          format: date
+        peakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.peak (bytes); null when none was read.
+        limitBytes:
+          type: integer
+          format: int64
+          description: container.memory.limit in force (bytes); null when unlimited or unread.
+        oomKills:
+          type: integer
+          format: int64
+          description: OOM kills (memory.events oom_kill).
+        limitHits:
+          type: integer
+          format: int64
+          description: Times the limit was hit (memory.events max).
+        oomEvents:
+          type: integer
+          format: int64
+          description: Times the OOM killer was invoked (memory.events oom).
+    MemoryReportResponse:
+      type: object
+      description: The daily memory table (qits-3830) over the last `days` UTC days.
+      properties:
+        days:
+          type: integer
+          format: int32
+        from:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemoryServiceDto"
+    MemoryServiceDto:
+      type: object
+      description: One service's memory over the window; limitBytes is the newest limit read.
+      properties:
+        service:
+          type: string
+        peakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.peak (bytes); null when none was read.
+        limitBytes:
+          type: integer
+          format: int64
+          description: container.memory.limit in force (bytes); null when unlimited or unread.
+        oomKills:
+          type: integer
+          format: int64
+          description: OOM kills (memory.events oom_kill).
+        limitHits:
+          type: integer
+          format: int64
+          description: Times the limit was hit (memory.events max).
+        oomEvents:
+          type: integer
+          format: int64
+          description: Times the OOM killer was invoked (memory.events oom).
+        peakDay:
+          type: string
+          format: date
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemoryVersionDto"
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemoryDayDto"
+    MemoryVersionDto:
+      type: object
+      description: One deployed version of a service.
+      properties:
+        version:
+          type: string
+        peakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.peak (bytes); null when none was read.
+        limitBytes:
+          type: integer
+          format: int64
+          description: container.memory.limit in force (bytes); null when unlimited or unread.
+        oomKills:
+          type: integer
+          format: int64
+          description: OOM kills (memory.events oom_kill).
+        limitHits:
+          type: integer
+          format: int64
+          description: Times the limit was hit (memory.events max).
+        oomEvents:
+          type: integer
+          format: int64
+          description: Times the OOM killer was invoked (memory.events oom).
+        firstDay:
+          type: string
+          format: date
+        lastDay:
+          type: string
+          format: date
     MetricRuleDto:
       type: object
       properties:
@@ -819,6 +932,47 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+  /observability/api/memory:
+    get:
+      operationId: getMemoryReport
+      description: "Per service: the memory limit in force, the peak, OOM kills and limit
+        hits over the last `days` UTC days, from the daily memory table kept for 35
+        days (qits-3830)."
+      parameters:
+      - name: days
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 10
+          minimum: 1
+          maximum: 35
+      - name: service
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryReportResponse"
+        "400":
+          description: days is not 1 to 35
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Memory report
+      tags:
+      - Memory Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:agent
   /observability/api/rules:
     get:
       operationId: listMetricRules

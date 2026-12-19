@@ -48,7 +48,7 @@ func TestOpenAPI(t *testing.T) {
 	})
 }
 
-// TestGoldenMasters replays all 7 provider states and 25 recorded operations
+// TestGoldenMasters replays all 8 provider states and 26 recorded operations
 // in golden-masters/index.json against the PostgreSQL-backed Go service.
 func TestGoldenMasters(t *testing.T) {
 	env, s, prepare := start(t)

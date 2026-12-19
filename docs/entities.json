@@ -57,6 +57,25 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MemoryDaily",
+      "table": "memory_daily",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getMemoryReport",
+          "method": "GET",
+          "path": "/observability/api/memory",
+          "dto": "MemoryReportResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRule",
       "table": "metric_rule",
       "marking": "domain",

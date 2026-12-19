@@ -16,6 +16,9 @@ var entityDocs = entitydocs.Options{
 		"error_issue_hour": entitydocs.Domain(
 			"getErrorIssue",
 		),
+		"memory_daily": entitydocs.Domain(
+			"getMemoryReport",
+		),
 		"metric_rule": entitydocs.Domain(
 			"getMetricRule", "listMetricRules",
 		),

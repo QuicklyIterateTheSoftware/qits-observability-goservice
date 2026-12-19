@@ -16,6 +16,7 @@ import (
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
+	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -66,7 +67,38 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"stored error issues":                      p.storedErrorIssues,
 		"metric history from one platform service": p.metricHistory,
 		"metric rules of a deployed repository":    p.metricRules,
+		"daily memory of two platform services":    p.dailyMemory,
 	}
+}
+
+// dailyMemory seeds the daily memory table (qits-3830): qits-example ran
+// 2026.1230.100000 in one container over two days (limit hits 3, then 7 in
+// all, and an OOM kill on the second day) and 2026.1231.120000 in a new one
+// under a raised limit; qits-other ran unlimited.
+func (p *providerStates) dailyMemory() map[string]any {
+	ctx := context.Background()
+	p.env.Clock.FixAt(fixedNow)
+	i64 := func(v int64) *int64 { return &v }
+	day := func(n int) time.Time { return t0.AddDate(0, 0, n) }
+	rows := []struct {
+		k memory.Key
+		d memory.Day
+	}{
+		{memory.Key{Service: serviceName, Version: "2026.1230.100000", Container: "c1", Day: day(-2)},
+			memory.Day{Peak: i64(200000000), Limit: i64(268435456), LimitHits: 3}.LimitAt(day(-2))},
+		{memory.Key{Service: serviceName, Version: "2026.1230.100000", Container: "c1", Day: day(-1)},
+			memory.Day{Peak: i64(260000000), Limit: i64(268435456), LimitHits: 7, OOMKills: 1, OOMEvents: 1}.LimitAt(day(-1))},
+		{memory.Key{Service: serviceName, Version: rulesVersion, Container: "c2", Day: day(0)},
+			memory.Day{Peak: i64(150000000), Limit: i64(536870912)}.LimitAt(day(0))},
+		{memory.Key{Service: otherService, Version: rulesVersion, Container: "c3", Day: day(0)},
+			memory.Day{Peak: i64(50000000)}},
+	}
+	for _, r := range rows {
+		if err := p.env.Memory.Put(ctx, r.k, r.d); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	return map[string]any{"days": "10"}
 }
 
 func (p *providerStates) emptyBuffer() map[string]any {

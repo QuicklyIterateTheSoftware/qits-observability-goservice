@@ -146,6 +146,32 @@
       ]
     },
     {
+      "name": "daily memory of two platform services",
+      "slug": "daily-memory-of-two-platform-services",
+      "params": {
+        "days": "10"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMemoryReport",
+          "method": "GET",
+          "path": "/observability/api/memory",
+          "query": {
+            "days": "{days}"
+          },
+          "status": 200,
+          "file": "daily-memory-of-two-platform-services/getMemoryReport.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "metric history from one platform service",
       "slug": "metric-history-from-one-platform-service",
       "params": {
