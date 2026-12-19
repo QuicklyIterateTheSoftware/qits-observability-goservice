@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
+	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
@@ -134,6 +135,7 @@ type Env struct {
 	IssueAgg      *issues.Aggregator
 	RuleStore     *rules.Store
 	Rules         *rules.Service
+	Memory        *memory.Tracker
 	Server        *httptest.Server
 	URL           string
 }
@@ -170,6 +172,7 @@ func Start(t *testing.T) *Env {
 
 	ruleStore := rules.NewStore(pool)
 	rulesSvc := rules.NewService(ruleStore, query, nil, nil, nil, "https://qits.example", 10000, clk.Now, log)
+	memoryTracker := memory.NewTracker(pool, clk.Now, log)
 
 	h := server.New(server.Deps{
 		Auth:          idp.Validator(),
@@ -182,6 +185,7 @@ func Start(t *testing.T) *Env {
 		IssueStore:    issueStore,
 		IssueAgg:      issueAgg,
 		Rules:         rulesSvc,
+		Memory:        memoryTracker,
 		Probes:        &health.Registry{},
 		Now:           clk.Now,
 		Log:           log,
@@ -202,6 +206,7 @@ func Start(t *testing.T) *Env {
 		IssueAgg:      issueAgg,
 		RuleStore:     ruleStore,
 		Rules:         rulesSvc,
+		Memory:        memoryTracker,
 		Server:        srv,
 		URL:           srv.URL,
 	}
@@ -220,5 +225,8 @@ func (e *Env) Reset(t testing.TB) {
 	}
 	if err := e.RuleStore.Clear(ctx); err != nil {
 		t.Fatalf("clear metric rules: %v", err)
+	}
+	if err := e.Memory.Clear(ctx); err != nil {
+		t.Fatalf("clear the memory table: %v", err)
 	}
 }

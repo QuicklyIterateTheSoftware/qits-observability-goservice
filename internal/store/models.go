@@ -36,6 +36,20 @@ type ErrorIssueHour struct {
 	Count       int64
 }
 
+type MemoryDaily struct {
+	ServiceName string
+	Version     string
+	ContainerID string
+	Day         time.Time
+	PeakBytes   *int64
+	LimitBytes  *int64
+	LimitAt     *time.Time
+	OomKills    int64
+	LimitHits   int64
+	OomEvents   int64
+	UpdatedAt   time.Time
+}
+
 type MetricRule struct {
 	RepositoryID string
 	RuleID       string

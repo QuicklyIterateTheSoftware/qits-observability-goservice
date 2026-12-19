@@ -53,6 +53,11 @@ type Config struct {
 	IssuesMaxPending   int
 	IssuesHourRetain   time.Duration
 
+	// The daily memory table (qits-3830).
+	MemoryFlushEvery time.Duration
+	MemoryPruneEvery time.Duration
+	MemoryRetain     time.Duration
+
 	// Metric rules (qits-3215).
 	RulesFlushEvery      time.Duration
 	RulesEvaluateEvery   time.Duration
@@ -149,6 +154,10 @@ func Load() (Config, error) {
 		IssuesPurgeEvery: envDuration("QITS_OBSERVABILITY_ERROR_ISSUES_PURGE_INTERVAL", time.Hour),
 		IssuesMaxPending: envInt("QITS_OBSERVABILITY_ERROR_ISSUES_MAX_PENDING", 1000),
 		IssuesHourRetain: envDuration("QITS_OBSERVABILITY_ERROR_ISSUES_HOUR_RETENTION", 30*24*time.Hour),
+
+		MemoryFlushEvery: envDuration("QITS_OBSERVABILITY_MEMORY_FLUSH_INTERVAL", time.Minute),
+		MemoryPruneEvery: envDuration("QITS_OBSERVABILITY_MEMORY_PRUNE_INTERVAL", time.Hour),
+		MemoryRetain:     envDuration("QITS_OBSERVABILITY_MEMORY_RETENTION", 35*24*time.Hour),
 
 		RulesFlushEvery:       envDuration("QITS_OBSERVABILITY_RULES_FLUSH_INTERVAL", 10*time.Second),
 		RulesEvaluateEvery:    envDuration("QITS_OBSERVABILITY_RULES_EVALUATE_INTERVAL", 30*time.Second),

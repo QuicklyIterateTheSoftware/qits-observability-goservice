@@ -23,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-observability-goservice/docs"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
+	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -64,6 +65,7 @@ type Deps struct {
 	IssueStore    *issues.Store
 	IssueAgg      *issues.Aggregator
 	Rules         *rules.Service
+	Memory        *memory.Tracker
 	Probes        *health.Registry
 	MaxBodyBytes  int64
 	Now           func() time.Time
@@ -235,6 +237,9 @@ func Register(mux Mux, d Deps) {
 		}
 		if d.Rules != nil {
 			d.Rules.Offer(decoded)
+		}
+		if d.Memory != nil {
+			d.Memory.Offer(decoded)
 		}
 		writeOTLPResponse(w, ct, &colmetricspb.ExportMetricsServiceResponse{})
 	})
@@ -636,6 +641,32 @@ func Register(mux Mux, d Deps) {
 	}))
 
 	// --- Metric Rules REST surface (2 operations) ---
+
+	// The daily memory table (qits-3830): per service, the limit in force,
+	// the peak and the OOM kills and limit hits of the last `days` days.
+	mux.Handle("GET /observability/api/memory", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
+		if d.Memory == nil {
+			writeError(w, http.StatusServiceUnavailable, "this process has no memory table")
+			return
+		}
+		q := r.URL.Query()
+		days := 0
+		if raw := strings.TrimSpace(q.Get("days")); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 || n > memory.MaxDays {
+				writeError(w, http.StatusBadRequest, "days must be a whole number from 1 to "+strconv.Itoa(memory.MaxDays))
+				return
+			}
+			days = n
+		}
+		rep, err := d.Memory.Report(r.Context(), days, strings.TrimSpace(q.Get("service")))
+		if err != nil {
+			logWarn(d.Log, "getMemoryReport failed", err)
+			writeError(w, http.StatusInternalServerError, "failed reading the memory table")
+			return
+		}
+		writeJSON(w, http.StatusOK, rep)
+	}))
 
 	mux.Handle("GET /observability/api/rules", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

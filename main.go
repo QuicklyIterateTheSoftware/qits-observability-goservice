@@ -27,6 +27,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/config"
 	"qits.wohlben.eu/qits-observability-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
+	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
@@ -169,6 +170,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		log.Warn("metric rules could not be loaded at startup", "error", err)
 	}
 
+	memoryTracker := memory.NewTracker(pool, nil, log)
+
 	listeners := bus.Listeners(bus.Deps{
 		Rules:       rulesSvc,
 		Certificate: certificate,
@@ -191,7 +194,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	pub.SetBus(esBus)
 	go esBus.Run(ctx)
 
-	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, log)
+	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, memoryTracker, log)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
@@ -218,6 +221,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		IssueStore:    issueStore,
 		IssueAgg:      issueAgg,
 		Rules:         rulesSvc,
+		Memory:        memoryTracker,
 		Probes:        &probes,
 		MaxBodyBytes:  cfg.MaxBodyBytes,
 		Log:           log,
@@ -261,6 +265,7 @@ func runSchedules(
 	issueStore *issues.Store,
 	issueAgg *issues.Aggregator,
 	rulesSvc *rules.Service,
+	memoryTracker *memory.Tracker,
 	log *slog.Logger,
 ) {
 	issueFlush := time.NewTicker(positiveDuration(cfg.IssuesFlushEvery, 10*time.Second))
@@ -270,6 +275,8 @@ func runSchedules(
 	rulePurge := time.NewTicker(positiveDuration(cfg.RulesPurgeEvery, 5*time.Minute))
 	ruleIssues := time.NewTicker(positiveDuration(cfg.RulesIssueEvery, 30*time.Second))
 	wsCleanup := time.NewTicker(positiveDuration(cfg.WorkspaceCleanupTick, 5*time.Minute))
+	memoryFlush := time.NewTicker(positiveDuration(cfg.MemoryFlushEvery, time.Minute))
+	memoryPrune := time.NewTicker(positiveDuration(cfg.MemoryPruneEvery, time.Hour))
 
 	defer issueFlush.Stop()
 	defer issuePurge.Stop()
@@ -278,6 +285,8 @@ func runSchedules(
 	defer rulePurge.Stop()
 	defer ruleIssues.Stop()
 	defer wsCleanup.Stop()
+	defer memoryFlush.Stop()
+	defer memoryPrune.Stop()
 
 	for {
 		select {
@@ -286,6 +295,7 @@ func runSchedules(
 			fCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			issueAgg.Flush(fCtx)
 			rulesSvc.FlushPoints(fCtx)
+			memoryTracker.Flush(fCtx)
 			cancel()
 			return
 		case <-issueFlush.C:
@@ -306,6 +316,12 @@ func runSchedules(
 			}
 		case <-ruleIssues.C:
 			rulesSvc.ReconcileIssues(ctx)
+		case <-memoryFlush.C:
+			memoryTracker.Flush(ctx)
+		case <-memoryPrune.C:
+			if _, err := memoryTracker.Prune(ctx, cfg.MemoryRetain); err != nil {
+				log.Warn("memory table prune failed", "error", err)
+			}
 		case <-wsCleanup.C:
 			if dropped, err := ring.CleanupIdleWorkspaces(ctx); err != nil {
 				log.Warn("workspace partition TTL cleanup failed", "error", err)
