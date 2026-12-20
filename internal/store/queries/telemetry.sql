@@ -110,11 +110,6 @@ FROM telemetry_metrics
 WHERE source = $1 AND name = $2
 ORDER BY seq ASC;
 
--- name: ListDistinctMetricSeriesKeys :many
-SELECT DISTINCT series_key
-FROM telemetry_metrics
-WHERE source = $1;
-
 -- name: ListSourceSpanStats :many
 SELECT source, service_name, COUNT(*)::int AS cnt,
        MIN(received_at_millis)::bigint AS oldest_ms,
@@ -135,3 +130,38 @@ SELECT source, service_name, COUNT(DISTINCT series_key)::int AS cnt,
        MAX(received_at_millis)::bigint AS newest_ms
 FROM telemetry_metrics
 GROUP BY source, service_name;
+
+-- name: ListMetricSeriesBySource :many
+SELECT series_key, name, MAX(received_at_millis)::bigint AS last_received_millis
+FROM telemetry_metrics
+WHERE source = $1
+GROUP BY series_key, name;
+
+-- name: ListMetricDeclarationsBySource :many
+SELECT name, metadata
+FROM telemetry_metric_declarations
+WHERE source = $1
+ORDER BY name ASC;
+
+-- name: UpsertMetricDeclaration :exec
+INSERT INTO telemetry_metric_declarations (source, name, metadata, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (source, name) DO UPDATE
+SET metadata = EXCLUDED.metadata, updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteMetricDeclaration :exec
+DELETE FROM telemetry_metric_declarations
+WHERE source = $1 AND name = $2;
+
+-- name: DeleteMetricDeclarationsBySource :exec
+DELETE FROM telemetry_metric_declarations
+WHERE source = $1;
+
+-- name: ListDeclaredMetricSeries :many
+SELECT d.source, d.name, d.metadata,
+       COALESCE(m.series_key, '')::text AS series_key,
+       COALESCE(MAX(m.received_at_millis), 0)::bigint AS last_received_millis
+FROM telemetry_metric_declarations d
+LEFT JOIN telemetry_metrics m ON m.source = d.source AND m.name = d.name
+GROUP BY d.source, d.name, d.metadata, m.series_key
+ORDER BY d.source ASC, d.name ASC;

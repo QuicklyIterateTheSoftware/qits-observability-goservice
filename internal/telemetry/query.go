@@ -128,6 +128,10 @@ func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, 
 			evictedMetricPts += st.EvictedCount
 		}
 	}
+	declared, err := q.declaredMetrics(ctx)
+	if err != nil {
+		return TelemetryStoreStateDto{}, err
+	}
 	cfg := q.Ring.Config()
 	return TelemetryStoreStateDto{
 		StartedAt:         q.Ring.StartedAt().UTC(),
@@ -145,7 +149,47 @@ func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, 
 		EvictedLogs:         evictedLogs,
 		DroppedMetricSeries: droppedSeries,
 		EvictedMetricPoints: evictedMetricPts,
+		DeclaredMetrics:     declared,
 	}, nil
+}
+
+// declaredMetrics lists each metric that declares a usable series limit or TTL,
+// per source, with its current series count (expired series not counted).
+func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclaredMetricDto, error) {
+	rows, err := q.Ring.q.ListDeclaredMetricSeries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nowMillis := q.now().UnixMilli()
+	out := []TelemetryDeclaredMetricDto{}
+	var decl MetricDeclaration
+	for _, row := range rows {
+		last := len(out) - 1
+		if last < 0 || out[last].Source != row.Source || out[last].Metric != row.Name {
+			decl, err = declarationOf(row.Metadata)
+			if err != nil {
+				return nil, err
+			}
+			if !decl.Declares() {
+				continue
+			}
+			dto := TelemetryDeclaredMetricDto{Source: row.Source, Metric: row.Name}
+			if decl.Limit > 0 {
+				limit := decl.Limit
+				dto.SeriesLimit = &limit
+			}
+			if decl.TTL > 0 {
+				ttl := decl.TTL.String()
+				dto.SeriesTTL = &ttl
+			}
+			out = append(out, dto)
+			last++
+		}
+		if row.SeriesKey != "" && !decl.Expired(row.LastReceivedMillis, nowMillis) {
+			out[last].Series++
+		}
+	}
+	return out, nil
 }
 
 // Sources implements listTelemetrySources from PostgreSQL ring tables.
@@ -650,6 +694,11 @@ func (q *QueryService) MetricsIn(ctx context.Context, sourceKey, name, service s
 		return nil, err
 	}
 	defer rows.Close()
+	decls, err := q.Ring.LoadDeclarations(ctx, sourceKey)
+	if err != nil {
+		return nil, err
+	}
+	nowMillis := q.now().UnixMilli()
 
 	out := []TelemetryMetricDto{}
 	for rows.Next() {
@@ -669,6 +718,9 @@ func (q *QueryService) MetricsIn(ctx context.Context, sourceKey, name, service s
 			continue
 		}
 		if !matchesService(service, pt.ServiceName) {
+			continue
+		}
+		if !declare(&pt, decls, nowMillis) {
 			continue
 		}
 		out = append(out, MetricDtoOf(pt))
@@ -716,6 +768,11 @@ func (q *QueryService) MetricHistoryIn(ctx context.Context, sourceKey, name stri
 	if err != nil {
 		return nil, err
 	}
+	decls, err := q.Ring.LoadDeclarations(ctx, sourceKey)
+	if err != nil {
+		return nil, err
+	}
+	nowMillis := q.now().UnixMilli()
 	bySeries := map[string][]MetricPoint{}
 	var order []string
 	for _, r := range rows {
@@ -738,12 +795,30 @@ func (q *QueryService) MetricHistoryIn(ctx context.Context, sourceKey, name stri
 	out := make([][]MetricPoint, 0, len(order))
 	for _, sk := range order {
 		pts := bySeries[sk]
+		if !declare(&pts[len(pts)-1], decls, nowMillis) {
+			continue // the series outlived its metric's TTL
+		}
 		if len(pts) > maxPts {
 			pts = pts[len(pts)-maxPts:]
 		}
 		out = append(out, pts)
 	}
 	return out, nil
+}
+
+// declare puts the metric's newest declaration on pt. It returns false when
+// pt is the newest point of a series that outlived its metric's TTL: such a
+// series is removed and no read returns it.
+func declare(pt *MetricPoint, decls map[string]MetricDeclaration, nowMillis int64) bool {
+	d, ok := decls[pt.Name]
+	if !ok {
+		return true
+	}
+	if d.Expired(pt.ReceivedAtMillis, nowMillis) {
+		return false
+	}
+	pt.Metadata = d.Metadata
+	return true
 }
 
 // ParseAttributeFilters parses repeated attr=key=value query params.
@@ -841,10 +916,18 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 				return RecordSearchResult{}, err
 			}
 			sort.Slice(mrows, func(i, j int) bool { return seqVal(mrows[i].Seq) < seqVal(mrows[j].Seq) })
+			decls, err := q.Ring.LoadDeclarations(ctx, key)
+			if err != nil {
+				return RecordSearchResult{}, err
+			}
+			nowMillis := q.now().UnixMilli()
 			for _, mr := range mrows {
 				pt, err := toMetricPoint(mr)
 				if err != nil {
 					return RecordSearchResult{}, err
+				}
+				if !declare(&pt, decls, nowMillis) {
+					continue
 				}
 				when := orReceived(pt.EpochNanos, pt.ReceivedAtMillis)
 				if when >= fromNanos && when <= toNanos && filter.MatchesMetric(pt) {

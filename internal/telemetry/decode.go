@@ -193,6 +193,7 @@ func DecodeMetrics(req *colmetricspb.ExportMetricsServiceRequest, receivedAtMill
 		svc := resAttrs[ServiceNameAttribute]
 		for _, sm := range rm.GetScopeMetrics() {
 			for _, m := range sm.GetMetrics() {
+				metadata := qitsMetadata(m.GetMetadata())
 				add := func(typ string, temp *string, val float64, epoch uint64, attrs []*commonpb.KeyValue, hist *HistogramData) {
 					out = append(out, MetricPoint{
 						Name:               m.GetName(),
@@ -207,6 +208,7 @@ func DecodeMetrics(req *colmetricspb.ExportMetricsServiceRequest, receivedAtMill
 						ResourceAttributes: resAttrs,
 						ReceivedAtMillis:   receivedAtMillis,
 						Histogram:          hist,
+						Metadata:           metadata,
 					})
 				}
 				switch data := m.Data.(type) {

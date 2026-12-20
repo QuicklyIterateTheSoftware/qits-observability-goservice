@@ -13,5 +13,6 @@
   "evictedSpans": 0,
   "evictedLogs": 0,
   "droppedMetricSeries": 0,
-  "evictedMetricPoints": 0
+  "evictedMetricPoints": 0,
+  "declaredMetrics": []
 }

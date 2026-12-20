@@ -145,7 +145,7 @@
         "unit": "By",
         "type": "GAUGE",
         "temporality": null,
-        "value": 1.5E8,
+        "value": 150000000.0,
         "epochNanos": 1767225601000000000,
         "serviceName": "qits-example",
         "attributes": {
@@ -165,7 +165,8 @@
         "scale": null,
         "zeroCount": null,
         "positive": null,
-        "negative": null
+        "negative": null,
+        "metadata": {}
       }
     },
     {
@@ -196,7 +197,8 @@
         "scale": null,
         "zeroCount": null,
         "positive": null,
-        "negative": null
+        "negative": null,
+        "metadata": {}
       }
     }
   ],

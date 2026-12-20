@@ -564,6 +564,14 @@ components:
           $ref: "#/components/schemas/TelemetryExponentialBuckets"
         negative:
           $ref: "#/components/schemas/TelemetryExponentialBuckets"
+        metadata:
+          description: >-
+            The qits.* keys the sender declared for this metric in the OTLP
+            Metric.metadata field (the newest declaration), for example
+            qits.chart and qits.chart.levels. An empty object when none.
+          type: object
+          additionalProperties:
+            type: string
     TelemetryMetricSeries:
       type: object
       properties:
@@ -587,6 +595,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TelemetryMetricSeriesPoint"
+        metadata:
+          description: >-
+            The qits.* keys the sender declared for this metric in the OTLP
+            Metric.metadata field (the newest declaration), for example
+            qits.chart and qits.chart.levels. An empty object when none.
+          type: object
+          additionalProperties:
+            type: string
     TelemetryMetricSeriesPoint:
       type: object
       properties:
@@ -768,6 +784,31 @@ components:
         evictedMetricPoints:
           type: integer
           format: int64
+        declaredMetrics:
+          description: >-
+            Each metric, per source, whose sender declared a usable
+            qits.series-limit or qits.series-ttl, with its current series count.
+          type: array
+          items:
+            $ref: "#/components/schemas/TelemetryDeclaredMetric"
+    TelemetryDeclaredMetric:
+      type: object
+      properties:
+        source:
+          type: string
+        metric:
+          type: string
+        seriesLimit:
+          description: The metric's own series limit. Null when the metric shares the per-source cap.
+          type: [integer, "null"]
+          format: int32
+        seriesTtl:
+          description: A series with no new point within this Go duration is removed. Null when series do not expire.
+          type: [string, "null"]
+        series:
+          description: The metric's current series count for the source, expired series not counted.
+          type: integer
+          format: int32
     TelemetryStreamFrame:
       type: object
       properties:

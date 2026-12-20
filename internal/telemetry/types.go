@@ -165,6 +165,9 @@ type MetricPoint struct {
 	ResourceAttributes map[string]string
 	ReceivedAtMillis   int64
 	Histogram          *HistogramData
+	// Metadata is the metric's qits.* declaration (OTLP Metric.metadata).
+	// It is not stored per point: the ring keeps the newest one per metric.
+	Metadata map[string]string
 }
 
 // SeriesKey returns the deterministic series identity: metric name + sorted attributes.
@@ -319,6 +322,16 @@ type TelemetryMetricDto struct {
 	ZeroCount          *int64              `json:"zeroCount"`
 	Positive           *ExponentialBuckets `json:"positive"`
 	Negative           *ExponentialBuckets `json:"negative"`
+	// Metadata is the metric's newest qits.* declaration; {} when none.
+	Metadata map[string]string `json:"metadata"`
+}
+
+// metadataOf never returns nil, so the wire always carries an object.
+func metadataOf(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
 }
 
 // MetricDtoOf converts a MetricPoint to its wire DTO.
@@ -342,6 +355,7 @@ func MetricDtoOf(p MetricPoint) TelemetryMetricDto {
 		ServiceName:        p.ServiceName,
 		Attributes:         attrs,
 		ResourceAttributes: res,
+		Metadata:           metadataOf(p.Metadata),
 	}
 	if h := p.Histogram; h != nil {
 		c := h.Count
@@ -385,6 +399,8 @@ type TelemetryMetricSeriesDto struct {
 	ServiceName string                          `json:"serviceName"`
 	Attributes  map[string]string               `json:"attributes"`
 	Points      []TelemetryMetricSeriesPointDto `json:"points"`
+	// Metadata is the metric's newest qits.* declaration; {} when none.
+	Metadata map[string]string `json:"metadata"`
 }
 
 // MetricSeriesDtoOf builds a TelemetryMetricSeriesDto from oldest-first points (non-empty).
@@ -424,6 +440,7 @@ func MetricSeriesDtoOf(points []MetricPoint) TelemetryMetricSeriesDto {
 		ServiceName: latest.ServiceName,
 		Attributes:  attrs,
 		Points:      out,
+		Metadata:    metadataOf(latest.Metadata),
 	}
 }
 
@@ -472,6 +489,18 @@ type TelemetryStoreStateDto struct {
 	EvictedLogs         int64                 `json:"evictedLogs"`
 	DroppedMetricSeries int64                 `json:"droppedMetricSeries"`
 	EvictedMetricPoints int64                 `json:"evictedMetricPoints"`
+	// DeclaredMetrics lists the metrics whose sender declared a series limit or TTL.
+	DeclaredMetrics []TelemetryDeclaredMetricDto `json:"declaredMetrics"`
+}
+
+// TelemetryDeclaredMetricDto is one metric of one source with a sender-declared
+// series limit or TTL, and its current series count.
+type TelemetryDeclaredMetricDto struct {
+	Source      string  `json:"source"`
+	Metric      string  `json:"metric"`
+	SeriesLimit *int    `json:"seriesLimit"` // null: the metric shares the per-source cap
+	SeriesTTL   *string `json:"seriesTtl"`   // Go duration; null: series do not expire
+	Series      int     `json:"series"`
 }
 
 // TelemetryTraceDto is returned by getTelemetryTrace.

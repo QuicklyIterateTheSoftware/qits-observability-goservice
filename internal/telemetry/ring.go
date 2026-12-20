@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,17 +22,17 @@ import (
 
 // RingConfig configures the quota-driven Postgres declarative partition ring buffer.
 type RingConfig struct {
-	SegmentCount          int           // default 10
-	KindQuotaBytes        int64         // default 5 MiB per (source, kind) => 15 MiB per source
-	MaxTotalBytes         int64         // default 256 MiB (reported in getTelemetryStore)
-	MaxSpansPerSource     int           // default 2000 (reported in caps)
-	MaxLogsPerSource      int           // default 10000 (reported in caps)
-	MaxMetricSeries       int           // default 500 (enforced per source)
-	MaxPointsPerSeries    int           // default 120
-	WorkspaceTTL          time.Duration // default 24h
-	MaxSourcePartitions   int           // default 200
-	Now                   func() time.Time
-	Log                   *slog.Logger
+	SegmentCount        int           // default 10
+	KindQuotaBytes      int64         // default 5 MiB per (source, kind) => 15 MiB per source
+	MaxTotalBytes       int64         // default 256 MiB (reported in getTelemetryStore)
+	MaxSpansPerSource   int           // default 2000 (reported in caps)
+	MaxLogsPerSource    int           // default 10000 (reported in caps)
+	MaxMetricSeries     int           // default 500 (enforced per source)
+	MaxPointsPerSeries  int           // default 120
+	WorkspaceTTL        time.Duration // default 24h
+	MaxSourcePartitions int           // default 200
+	Now                 func() time.Time
+	Log                 *slog.Logger
 }
 
 func (c *RingConfig) withDefaults() RingConfig {
@@ -87,9 +89,60 @@ type RingStore struct {
 	// In-memory cache of initialized sources and per-source metric series keys
 	// (rehydrated lazily from Postgres after restarts or rotations).
 	cacheMu     sync.RWMutex
-	knownSource map[string]string              // source -> partition_key
-	knownSeries map[string]map[string]struct{} // source -> set of series_key
-	warnedCap   map[string]bool
+	knownSource map[string]string                       // source -> partition_key
+	knownSeries map[string]*sourceSeries                // source -> its metric series
+	declared    map[string]map[string]MetricDeclaration // source -> metric name -> declaration
+	warnedCap   map[string]bool                         // source, or source+metric for a declared limit
+	warnedDecl  map[string]bool                         // source+metric+key of an invalid declaration
+}
+
+// seriesEntry is one metric series the ring counts for a source.
+type seriesEntry struct {
+	name       string // the metric name
+	lastMillis int64  // received_at_millis of its newest point
+}
+
+// sourceSeries is the set of metric series of one source, with a count per metric.
+type sourceSeries struct {
+	keys      map[string]*seriesEntry // series_key -> entry
+	perMetric map[string]int          // metric name -> series count
+}
+
+func newSourceSeries() *sourceSeries {
+	return &sourceSeries{keys: map[string]*seriesEntry{}, perMetric: map[string]int{}}
+}
+
+func (s *sourceSeries) add(key, name string, lastMillis int64) {
+	if e, ok := s.keys[key]; ok {
+		if lastMillis > e.lastMillis {
+			e.lastMillis = lastMillis
+		}
+		return
+	}
+	s.keys[key] = &seriesEntry{name: name, lastMillis: lastMillis}
+	s.perMetric[name]++
+}
+
+func (s *sourceSeries) remove(key string) {
+	e, ok := s.keys[key]
+	if !ok {
+		return
+	}
+	delete(s.keys, key)
+	if s.perMetric[e.name]--; s.perMetric[e.name] <= 0 {
+		delete(s.perMetric, e.name)
+	}
+}
+
+// shared counts the series that use the per-source cap: those of metrics with no own limit.
+func (s *sourceSeries) shared(decls map[string]MetricDeclaration) int {
+	n := len(s.keys)
+	for name, d := range decls {
+		if d.Limit > 0 {
+			n -= s.perMetric[name]
+		}
+	}
+	return n
 }
 
 // NewRingStore creates a RingStore backed by pool.
@@ -102,8 +155,10 @@ func NewRingStore(pool *db.Pool, cfg RingConfig) *RingStore {
 		startedAt:   cfg.Now().UTC(),
 		srcLocks:    make(map[string]*sync.Mutex),
 		knownSource: make(map[string]string),
-		knownSeries: make(map[string]map[string]struct{}),
+		knownSeries: make(map[string]*sourceSeries),
+		declared:    make(map[string]map[string]MetricDeclaration),
 		warnedCap:   make(map[string]bool),
+		warnedDecl:  make(map[string]bool),
 	}
 }
 
@@ -478,6 +533,13 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 	if err != nil {
 		return err
 	}
+	decls, err := r.applyDeclarationsLocked(ctx, source, points)
+	if err != nil {
+		return err
+	}
+	nowMillis := r.cfg.Now().UnixMilli()
+	r.expireSeriesLocked(known, decls, nowMillis)
+	shared := known.shared(decls)
 
 	type metricRow struct {
 		point     MetricPoint
@@ -491,20 +553,33 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 	var droppedSeries int64
 	for _, pt := range points {
 		sk := pt.SeriesKey()
-		if _, exists := known[sk]; !exists {
-			if len(known) >= r.cfg.MaxMetricSeries {
-				droppedSeries++
-				r.cacheMu.Lock()
-				if !r.warnedCap[source] {
-					r.warnedCap[source] = true
-					r.cfg.Log.Warn("telemetry metric-series cap reached for source; dropping new series",
-						"source", source, "cap", r.cfg.MaxMetricSeries)
-				}
-				r.cacheMu.Unlock()
-				continue
-			}
-			known[sk] = struct{}{}
+		seen := pt.ReceivedAtMillis
+		if seen <= 0 {
+			seen = nowMillis
 		}
+		if _, exists := known.keys[sk]; !exists {
+			// A metric with its own limit counts only against that limit; the
+			// others share the per-source cap.
+			if limit := decls[pt.Name].Limit; limit > 0 {
+				if known.perMetric[pt.Name] >= limit {
+					droppedSeries++
+					r.warnCapOnce(source+"\x00"+pt.Name,
+						"telemetry metric-series limit declared by the sender reached; dropping new series",
+						"source", source, "metric", pt.Name, "limit", limit)
+					continue
+				}
+			} else {
+				if shared >= r.cfg.MaxMetricSeries {
+					droppedSeries++
+					r.warnCapOnce(source,
+						"telemetry metric-series cap reached for source; dropping new series",
+						"source", source, "cap", r.cfg.MaxMetricSeries)
+					continue
+				}
+				shared++
+			}
+		}
+		known.add(sk, pt.Name, seen)
 		attrs, err := marshalMap(pt.Attributes)
 		if err != nil {
 			return err
@@ -578,25 +653,156 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 	)
 }
 
-func (r *RingStore) getOrLoadSeriesLocked(ctx context.Context, source string) (map[string]struct{}, error) {
+// getOrLoadSeriesLocked returns the source's series set. It is loaded from
+// the stored points after a restart or a rotation, so a series whose points
+// all rotated out stops counting. Caller must hold r.sourceMutex(source).
+func (r *RingStore) getOrLoadSeriesLocked(ctx context.Context, source string) (*sourceSeries, error) {
 	r.cacheMu.RLock()
 	existing := r.knownSeries[source]
 	r.cacheMu.RUnlock()
 	if existing != nil {
 		return existing, nil
 	}
-	keys, err := r.q.ListDistinctMetricSeriesKeys(ctx, source)
+	rows, err := r.q.ListMetricSeriesBySource(ctx, source)
 	if err != nil {
 		return nil, fmt.Errorf("load metric series keys(%s): %w", source, err)
 	}
-	m := make(map[string]struct{}, len(keys))
-	for _, k := range keys {
-		m[k] = struct{}{}
+	m := newSourceSeries()
+	for _, row := range rows {
+		m.add(row.SeriesKey, row.Name, row.LastReceivedMillis)
 	}
 	r.cacheMu.Lock()
 	r.knownSeries[source] = m
 	r.cacheMu.Unlock()
 	return m, nil
+}
+
+// getOrLoadDeclarationsLocked returns the source's metric declarations.
+// Caller must hold r.sourceMutex(source).
+func (r *RingStore) getOrLoadDeclarationsLocked(ctx context.Context, source string) (map[string]MetricDeclaration, error) {
+	r.cacheMu.RLock()
+	existing := r.declared[source]
+	r.cacheMu.RUnlock()
+	if existing != nil {
+		return existing, nil
+	}
+	m, err := r.LoadDeclarations(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	r.cacheMu.Lock()
+	r.declared[source] = m
+	r.cacheMu.Unlock()
+	return m, nil
+}
+
+// LoadDeclarations reads the stored metric declarations of a source.
+func (r *RingStore) LoadDeclarations(ctx context.Context, source string) (map[string]MetricDeclaration, error) {
+	rows, err := r.q.ListMetricDeclarationsBySource(ctx, source)
+	if err != nil {
+		return nil, fmt.Errorf("load metric declarations(%s): %w", source, err)
+	}
+	m := make(map[string]MetricDeclaration, len(rows))
+	for _, row := range rows {
+		d, err := declarationOf(row.Metadata)
+		if err != nil {
+			return nil, fmt.Errorf("decode metric declaration(%s, %s): %w", source, row.Name, err)
+		}
+		m[row.Name] = d
+	}
+	return m, nil
+}
+
+// applyDeclarationsLocked stores the newest declaration of each metric in the
+// batch (the last point of a metric wins) and returns the source's declarations.
+// A metric that now declares nothing loses its stored declaration.
+// Caller must hold r.sourceMutex(source).
+func (r *RingStore) applyDeclarationsLocked(ctx context.Context, source string, points []MetricPoint) (map[string]MetricDeclaration, error) {
+	decls, err := r.getOrLoadDeclarationsLocked(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]map[string]string{}
+	var order []string
+	for _, pt := range points {
+		if _, ok := newest[pt.Name]; !ok {
+			order = append(order, pt.Name)
+		}
+		newest[pt.Name] = pt.Metadata
+	}
+	now := r.cfg.Now().UTC().Truncate(time.Microsecond)
+	for _, name := range order {
+		md := newest[name]
+		old, had := decls[name]
+		if (had && sameMetadata(old.Metadata, md)) || (!had && len(md) == 0) {
+			continue
+		}
+		if len(md) == 0 {
+			if err := r.q.DeleteMetricDeclaration(ctx, store.DeleteMetricDeclarationParams{Source: source, Name: name}); err != nil {
+				return nil, fmt.Errorf("delete metric declaration(%s, %s): %w", source, name, err)
+			}
+			delete(decls, name)
+			continue
+		}
+		raw, err := json.Marshal(md)
+		if err != nil {
+			return nil, err
+		}
+		if err := r.q.UpsertMetricDeclaration(ctx, store.UpsertMetricDeclarationParams{
+			Source: source, Name: name, Metadata: raw, UpdatedAt: now,
+		}); err != nil {
+			return nil, fmt.Errorf("store metric declaration(%s, %s): %w", source, name, err)
+		}
+		d := ParseDeclaration(maps.Clone(md))
+		decls[name] = d
+		r.warnInvalidOnce(source, name, d)
+	}
+	return decls, nil
+}
+
+// expireSeriesLocked removes the series that outlived the TTL their metric declares,
+// so they no longer count against any limit.
+func (r *RingStore) expireSeriesLocked(known *sourceSeries, decls map[string]MetricDeclaration, nowMillis int64) {
+	anyTTL := false
+	for _, d := range decls {
+		if d.TTL > 0 {
+			anyTTL = true
+			break
+		}
+	}
+	if !anyTTL {
+		return
+	}
+	for key, e := range known.keys {
+		if decls[e.name].Expired(e.lastMillis, nowMillis) {
+			known.remove(key)
+		}
+	}
+}
+
+func (r *RingStore) warnCapOnce(key, msg string, args ...any) {
+	r.cacheMu.Lock()
+	defer r.cacheMu.Unlock()
+	if r.warnedCap[key] {
+		return
+	}
+	r.warnedCap[key] = true
+	r.cfg.Log.Warn(msg, args...)
+}
+
+// warnInvalidOnce logs an unusable limit or TTL once per source, metric and key.
+func (r *RingStore) warnInvalidOnce(source, name string, d MetricDeclaration) {
+	for _, key := range d.Invalid {
+		id := source + "\x00" + name + "\x00" + key
+		r.cacheMu.Lock()
+		warned := r.warnedDecl[id]
+		r.warnedDecl[id] = true
+		r.cacheMu.Unlock()
+		if !warned {
+			r.cfg.Log.Warn("telemetry metric declares an unusable value; ignoring it",
+				"source", source, "metric", name, "key", key, "value", d.Metadata[key])
+		}
+	}
 }
 
 // writeBatched executes quota-driven segment rotation (via TRUNCATE TABLE) and
@@ -802,6 +1008,9 @@ func (r *RingStore) DropSource(ctx context.Context, source, partKey string) erro
 	if err := r.q.WithTx(tx).DeleteRingStateBySource(ctx, source); err != nil {
 		return fmt.Errorf("delete ring state (%s): %w", source, err)
 	}
+	if err := r.q.WithTx(tx).DeleteMetricDeclarationsBySource(ctx, source); err != nil {
+		return fmt.Errorf("delete metric declarations (%s): %w", source, err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit DropSource(%s): %w", source, err)
 	}
@@ -809,7 +1018,17 @@ func (r *RingStore) DropSource(ctx context.Context, source, partKey string) erro
 	r.cacheMu.Lock()
 	delete(r.knownSource, source)
 	delete(r.knownSeries, source)
-	delete(r.warnedCap, source)
+	delete(r.declared, source)
+	for key := range r.warnedCap {
+		if key == source || strings.HasPrefix(key, source+"\x00") {
+			delete(r.warnedCap, key)
+		}
+	}
+	for key := range r.warnedDecl {
+		if strings.HasPrefix(key, source+"\x00") {
+			delete(r.warnedDecl, key)
+		}
+	}
 	r.cacheMu.Unlock()
 	return nil
 }
@@ -835,8 +1054,10 @@ func (r *RingStore) Clear(ctx context.Context) error {
 	}
 	r.cacheMu.Lock()
 	r.knownSource = make(map[string]string)
-	r.knownSeries = make(map[string]map[string]struct{})
+	r.knownSeries = make(map[string]*sourceSeries)
+	r.declared = make(map[string]map[string]MetricDeclaration)
 	r.warnedCap = make(map[string]bool)
+	r.warnedDecl = make(map[string]bool)
 	r.cacheMu.Unlock()
 	r.SetStartedAt(r.cfg.Now().UTC())
 	return nil

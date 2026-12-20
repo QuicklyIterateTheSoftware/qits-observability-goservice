@@ -514,6 +514,18 @@ func (p *providerStates) metricHistory() map[string]any {
 				},
 			},
 		)
+		// The sender declares how to draw the latency metric and its series
+		// limit and TTL; the metric reads return these qits.* keys, the rest is dropped.
+		for _, m := range metrics {
+			if m.Name == latencyMetric {
+				m.Metadata = []*commonpb.KeyValue{
+					kv("qits.chart", "line"),
+					kv("qits.series-limit", "10"),
+					kv("qits.series-ttl", "15m"),
+					kv("vendor.hint", "dropped"),
+				}
+			}
+		}
 		req := &colmetricspb.ExportMetricsServiceRequest{
 			ResourceMetrics: []*metricspb.ResourceMetrics{{
 				Resource: res,

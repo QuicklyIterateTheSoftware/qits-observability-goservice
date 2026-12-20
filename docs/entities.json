@@ -236,6 +236,49 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryMetricDeclaration",
+      "table": "telemetry_metric_declarations",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getTelemetryStore",
+          "method": "GET",
+          "path": "/observability/api/telemetry/store",
+          "dto": "TelemetryStoreState",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryMetricSeries",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics/series",
+          "dto": "ListTelemetryMetricSeriesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listTelemetryMetrics",
+          "method": "GET",
+          "path": "/observability/api/telemetry/metrics",
+          "dto": "ListTelemetryMetricsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "searchTelemetryRecords",
+          "method": "POST",
+          "path": "/observability/api/telemetry/records/search",
+          "dto": "SearchTelemetryRecordsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryRingState",
       "table": "telemetry_ring_state",
       "marking": "domain",

@@ -24,7 +24,8 @@
       "scale": null,
       "zeroCount": null,
       "positive": null,
-      "negative": null
+      "negative": null,
+      "metadata": {}
     },
     {
       "name": "http.server.request.duration",
@@ -61,7 +62,12 @@
       "scale": null,
       "zeroCount": null,
       "positive": null,
-      "negative": null
+      "negative": null,
+      "metadata": {
+        "qits.chart": "line",
+        "qits.series-limit": "10",
+        "qits.series-ttl": "15m"
+      }
     },
     {
       "name": "http.server.request.duration",
@@ -98,7 +104,12 @@
       "scale": null,
       "zeroCount": null,
       "positive": null,
-      "negative": null
+      "negative": null,
+      "metadata": {
+        "qits.chart": "line",
+        "qits.series-limit": "10",
+        "qits.series-ttl": "15m"
+      }
     },
     {
       "name": "http.server.requests",
@@ -124,7 +135,8 @@
       "scale": null,
       "zeroCount": null,
       "positive": null,
-      "negative": null
+      "negative": null,
+      "metadata": {}
     },
     {
       "name": "jvm.memory.used",
@@ -132,7 +144,7 @@
       "unit": "By",
       "type": "GAUGE",
       "temporality": null,
-      "value": 1.52E8,
+      "value": 152000000.0,
       "epochNanos": 1767225630000000000,
       "serviceName": "qits-example",
       "attributes": {
@@ -152,7 +164,8 @@
       "scale": null,
       "zeroCount": null,
       "positive": null,
-      "negative": null
+      "negative": null,
+      "metadata": {}
     },
     {
       "name": "rpc.client.duration",
@@ -188,7 +201,8 @@
       "negative": {
         "offset": 0,
         "counts": []
-      }
+      },
+      "metadata": {}
     }
   ]
 }

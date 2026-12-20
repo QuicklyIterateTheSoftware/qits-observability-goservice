@@ -141,6 +141,13 @@ type TelemetryMetric struct {
 	SizeBytes          int32
 }
 
+type TelemetryMetricDeclaration struct {
+	Source    string
+	Name      string
+	Metadata  []byte
+	UpdatedAt time.Time
+}
+
 type TelemetryRingState struct {
 	Source              string
 	Kind                string

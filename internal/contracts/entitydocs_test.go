@@ -42,6 +42,10 @@ var entityDocs = entitydocs.Options{
 			"getTelemetryTrace", "listTelemetryErrors", "listTelemetrySources",
 			"searchTelemetryLogs", "searchTelemetryRecords",
 		),
+		"telemetry_metric_declarations": entitydocs.Domain(
+			"getTelemetryStore", "listTelemetryMetricSeries", "listTelemetryMetrics",
+			"searchTelemetryRecords",
+		),
 		"telemetry_metrics": entitydocs.Domain(
 			"listTelemetryMetricSeries", "listTelemetryMetrics",
 			"listTelemetrySources", "searchTelemetryRecords",

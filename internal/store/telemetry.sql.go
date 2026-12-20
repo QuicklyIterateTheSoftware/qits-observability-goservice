@@ -58,6 +58,31 @@ func (q *Queries) AddRingShedCount(ctx context.Context, arg AddRingShedCountPara
 	return err
 }
 
+const deleteMetricDeclaration = `-- name: DeleteMetricDeclaration :exec
+DELETE FROM telemetry_metric_declarations
+WHERE source = $1 AND name = $2
+`
+
+type DeleteMetricDeclarationParams struct {
+	Source string
+	Name   string
+}
+
+func (q *Queries) DeleteMetricDeclaration(ctx context.Context, arg DeleteMetricDeclarationParams) error {
+	_, err := q.db.Exec(ctx, deleteMetricDeclaration, arg.Source, arg.Name)
+	return err
+}
+
+const deleteMetricDeclarationsBySource = `-- name: DeleteMetricDeclarationsBySource :exec
+DELETE FROM telemetry_metric_declarations
+WHERE source = $1
+`
+
+func (q *Queries) DeleteMetricDeclarationsBySource(ctx context.Context, source string) error {
+	_, err := q.db.Exec(ctx, deleteMetricDeclarationsBySource, source)
+	return err
+}
+
 const deleteRingStateBySource = `-- name: DeleteRingStateBySource :exec
 DELETE FROM telemetry_ring_state
 WHERE source = $1
@@ -145,25 +170,43 @@ func (q *Queries) ListAllLogs(ctx context.Context) ([]TelemetryLog, error) {
 	return items, nil
 }
 
-const listDistinctMetricSeriesKeys = `-- name: ListDistinctMetricSeriesKeys :many
-SELECT DISTINCT series_key
-FROM telemetry_metrics
-WHERE source = $1
+const listDeclaredMetricSeries = `-- name: ListDeclaredMetricSeries :many
+SELECT d.source, d.name, d.metadata,
+       COALESCE(m.series_key, '')::text AS series_key,
+       COALESCE(MAX(m.received_at_millis), 0)::bigint AS last_received_millis
+FROM telemetry_metric_declarations d
+LEFT JOIN telemetry_metrics m ON m.source = d.source AND m.name = d.name
+GROUP BY d.source, d.name, d.metadata, m.series_key
+ORDER BY d.source ASC, d.name ASC
 `
 
-func (q *Queries) ListDistinctMetricSeriesKeys(ctx context.Context, source string) ([]string, error) {
-	rows, err := q.db.Query(ctx, listDistinctMetricSeriesKeys, source)
+type ListDeclaredMetricSeriesRow struct {
+	Source             string
+	Name               string
+	Metadata           []byte
+	SeriesKey          string
+	LastReceivedMillis int64
+}
+
+func (q *Queries) ListDeclaredMetricSeries(ctx context.Context) ([]ListDeclaredMetricSeriesRow, error) {
+	rows, err := q.db.Query(ctx, listDeclaredMetricSeries)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListDeclaredMetricSeriesRow
 	for rows.Next() {
-		var series_key string
-		if err := rows.Scan(&series_key); err != nil {
+		var i ListDeclaredMetricSeriesRow
+		if err := rows.Scan(
+			&i.Source,
+			&i.Name,
+			&i.Metadata,
+			&i.SeriesKey,
+			&i.LastReceivedMillis,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, series_key)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -299,6 +342,38 @@ func (q *Queries) ListLogsBySource(ctx context.Context, source string) ([]Teleme
 	return items, nil
 }
 
+const listMetricDeclarationsBySource = `-- name: ListMetricDeclarationsBySource :many
+SELECT name, metadata
+FROM telemetry_metric_declarations
+WHERE source = $1
+ORDER BY name ASC
+`
+
+type ListMetricDeclarationsBySourceRow struct {
+	Name     string
+	Metadata []byte
+}
+
+func (q *Queries) ListMetricDeclarationsBySource(ctx context.Context, source string) ([]ListMetricDeclarationsBySourceRow, error) {
+	rows, err := q.db.Query(ctx, listMetricDeclarationsBySource, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMetricDeclarationsBySourceRow
+	for rows.Next() {
+		var i ListMetricDeclarationsBySourceRow
+		if err := rows.Scan(&i.Name, &i.Metadata); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMetricHistoryBySourceAndName = `-- name: ListMetricHistoryBySourceAndName :many
 SELECT source, segment, seq, series_key, name, description, unit,
        metric_type, temporality, value, epoch_nanos, service_name,
@@ -341,6 +416,39 @@ func (q *Queries) ListMetricHistoryBySourceAndName(ctx context.Context, arg List
 			&i.ReceivedAtMillis,
 			&i.SizeBytes,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMetricSeriesBySource = `-- name: ListMetricSeriesBySource :many
+SELECT series_key, name, MAX(received_at_millis)::bigint AS last_received_millis
+FROM telemetry_metrics
+WHERE source = $1
+GROUP BY series_key, name
+`
+
+type ListMetricSeriesBySourceRow struct {
+	SeriesKey          string
+	Name               string
+	LastReceivedMillis int64
+}
+
+func (q *Queries) ListMetricSeriesBySource(ctx context.Context, source string) ([]ListMetricSeriesBySourceRow, error) {
+	rows, err := q.db.Query(ctx, listMetricSeriesBySource, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMetricSeriesBySourceRow
+	for rows.Next() {
+		var i ListMetricSeriesBySourceRow
+		if err := rows.Scan(&i.SeriesKey, &i.Name, &i.LastReceivedMillis); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -665,6 +773,30 @@ func (q *Queries) ListSpansByTrace(ctx context.Context, arg ListSpansByTracePara
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertMetricDeclaration = `-- name: UpsertMetricDeclaration :exec
+INSERT INTO telemetry_metric_declarations (source, name, metadata, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (source, name) DO UPDATE
+SET metadata = EXCLUDED.metadata, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertMetricDeclarationParams struct {
+	Source    string
+	Name      string
+	Metadata  []byte
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpsertMetricDeclaration(ctx context.Context, arg UpsertMetricDeclarationParams) error {
+	_, err := q.db.Exec(ctx, upsertMetricDeclaration,
+		arg.Source,
+		arg.Name,
+		arg.Metadata,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const upsertRingState = `-- name: UpsertRingState :exec

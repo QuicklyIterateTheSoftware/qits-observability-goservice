@@ -34,7 +34,12 @@
           "positive": null,
           "negative": null
         }
-      ]
+      ],
+      "metadata": {
+        "qits.chart": "line",
+        "qits.series-limit": "10",
+        "qits.series-ttl": "15m"
+      }
     },
     {
       "name": "http.server.request.duration",
@@ -116,7 +121,12 @@
           "positive": null,
           "negative": null
         }
-      ]
+      ],
+      "metadata": {
+        "qits.chart": "line",
+        "qits.series-limit": "10",
+        "qits.series-ttl": "15m"
+      }
     }
   ]
 }
