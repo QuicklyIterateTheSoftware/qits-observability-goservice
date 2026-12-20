@@ -1,11 +1,12 @@
 -- name: UpsertMemoryDay :exec
 -- Folds one accumulated reading into its day: the peak and the counters only
--- grow, the limit is the one last seen.
+-- grow, the limit is the one last seen, the first sighting only moves earlier.
 INSERT INTO memory_daily (
   service_name, version, container_id, day,
-  peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at
+  peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at,
+  ws_peak_bytes, first_seen
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 )
 ON CONFLICT (service_name, version, container_id, day) DO UPDATE SET
   peak_bytes  = GREATEST(memory_daily.peak_bytes, EXCLUDED.peak_bytes),
@@ -18,6 +19,8 @@ ON CONFLICT (service_name, version, container_id, day) DO UPDATE SET
   oom_kills   = GREATEST(memory_daily.oom_kills, EXCLUDED.oom_kills),
   limit_hits  = GREATEST(memory_daily.limit_hits, EXCLUDED.limit_hits),
   oom_events  = GREATEST(memory_daily.oom_events, EXCLUDED.oom_events),
+  ws_peak_bytes = GREATEST(memory_daily.ws_peak_bytes, EXCLUDED.ws_peak_bytes),
+  first_seen  = LEAST(memory_daily.first_seen, EXCLUDED.first_seen),
   updated_at  = EXCLUDED.updated_at;
 
 -- name: ListMemoryDaysSince :many

@@ -17,7 +17,8 @@ const (
 const dayLayout = "2006-01-02"
 
 // Report is the answer of getMemoryReport: per service, the limit in force,
-// the peak and the OOM kills and limit hits over the last Days days.
+// the peak, the working-set peak and the OOM kills and limit hits over the
+// last Days days.
 type Report struct {
 	Days     int             `json:"days"`
 	From     string          `json:"from"`
@@ -27,13 +28,16 @@ type Report struct {
 
 // Totals are what a service, a version or a day sums to. A counter is the
 // rise of a container's cumulative memory.events reading, so a container
-// that lives over midnight is not counted twice.
+// that lives over midnight is not counted twice. WorkingSetPeakBytes is the
+// highest container.memory.anon (qits-3831), the figure a limit is judged
+// on; PeakBytes (memory.peak) includes the page cache.
 type Totals struct {
-	PeakBytes  *int64 `json:"peakBytes"`
-	LimitBytes *int64 `json:"limitBytes"`
-	OOMKills   int64  `json:"oomKills"`
-	LimitHits  int64  `json:"limitHits"`
-	OOMEvents  int64  `json:"oomEvents"`
+	PeakBytes           *int64 `json:"peakBytes"`
+	WorkingSetPeakBytes *int64 `json:"workingSetPeakBytes"`
+	LimitBytes          *int64 `json:"limitBytes"`
+	OOMKills            int64  `json:"oomKills"`
+	LimitHits           int64  `json:"limitHits"`
+	OOMEvents           int64  `json:"oomEvents"`
 }
 
 // ServiceMemory is one service of a Report.
@@ -45,12 +49,15 @@ type ServiceMemory struct {
 	Daily    []DayMemory     `json:"daily"`
 }
 
-// VersionMemory is one deployed version of a service.
+// VersionMemory is one deployed version of a service. FirstSeenAt is the
+// earliest reading of the version within the window (RFC 3339, UTC); null
+// when the rows of its first day predate qits-3831 and hold no sighting.
 type VersionMemory struct {
 	Version string `json:"version"`
 	Totals
-	FirstDay string `json:"firstDay"`
-	LastDay  string `json:"lastDay"`
+	FirstDay    string  `json:"firstDay"`
+	LastDay     string  `json:"lastDay"`
+	FirstSeenAt *string `json:"firstSeenAt"`
 }
 
 // DayMemory is one day of a service.
@@ -133,6 +140,7 @@ func serviceOf(name string, cs []counted) ServiceMemory {
 	sm := ServiceMemory{Service: name, Versions: []VersionMemory{}, Daily: []DayMemory{}}
 	versions := map[string]*VersionMemory{}
 	daily := map[string]*DayMemory{}
+	firstSeen := map[string]*time.Time{}
 	var latest *store.MemoryDaily
 	for i := range cs {
 		c := cs[i]
@@ -153,6 +161,9 @@ func serviceOf(name string, cs []counted) ServiceMemory {
 		}
 		add(&v.Totals, c)
 		v.FirstDay, v.LastDay = minStr(v.FirstDay, day), maxStr(v.LastDay, day)
+		if fs := c.row.FirstSeen; fs != nil && (firstSeen[c.row.Version] == nil || fs.Before(*firstSeen[c.row.Version])) {
+			firstSeen[c.row.Version] = fs
+		}
 		if c.row.LimitBytes != nil && day >= v.LastDay {
 			v.LimitBytes = c.row.LimitBytes
 		}
@@ -175,7 +186,13 @@ func serviceOf(name string, cs []counted) ServiceMemory {
 	if latest != nil {
 		sm.LimitBytes = latest.LimitBytes
 	}
-	for _, v := range versions {
+	for name, v := range versions {
+		// A sighting later than the version's first day means its earlier
+		// rows predate the column: the true first reading is unknown.
+		if fs := firstSeen[name]; fs != nil && DayOf(*fs).Format(dayLayout) == v.FirstDay {
+			at := fs.UTC().Format(time.RFC3339)
+			v.FirstSeenAt = &at
+		}
 		sm.Versions = append(sm.Versions, *v)
 	}
 	sort.Slice(sm.Versions, func(i, j int) bool {
@@ -192,11 +209,15 @@ func serviceOf(name string, cs []counted) ServiceMemory {
 	return sm
 }
 
-// add folds one counted row into t: the highest peak, the summed counters.
+// add folds one counted row into t: the highest peaks, the summed counters.
 func add(t *Totals, c counted) {
 	if c.row.PeakBytes != nil && (t.PeakBytes == nil || *c.row.PeakBytes > *t.PeakBytes) {
 		p := *c.row.PeakBytes
 		t.PeakBytes = &p
+	}
+	if c.row.WsPeakBytes != nil && (t.WorkingSetPeakBytes == nil || *c.row.WsPeakBytes > *t.WorkingSetPeakBytes) {
+		p := *c.row.WsPeakBytes
+		t.WorkingSetPeakBytes = &p
 	}
 	t.OOMKills += c.oomKills
 	t.LimitHits += c.limitHits

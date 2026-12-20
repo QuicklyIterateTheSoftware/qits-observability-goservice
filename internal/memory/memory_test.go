@@ -2,6 +2,8 @@ package memory_test
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
@@ -148,5 +150,132 @@ func TestBuildCountsAResetAsANewStart(t *testing.T) {
 	}
 	if rep.Services[0].LimitBytes != nil || rep.Services[0].PeakBytes != nil {
 		t.Errorf("no readings should leave peak and limit null: %+v", rep.Services[0])
+	}
+}
+
+// TestTrackerKeepsTheWorkingSetAndFirstSighting (qits-3831): the day's
+// highest container.memory.anon is kept apart from memory.peak, and each
+// version's earliest reading is reported to the sample, the earlier sighting
+// winning over a later flush and a restart.
+func TestTrackerKeepsTheWorkingSetAndFirstSighting(t *testing.T) {
+	ctx := context.Background()
+	pool := testkit.OpenDB(t)
+	now := day0.Add(36 * time.Hour) // 2026-01-02 12:00
+	clock := func() time.Time { return now }
+	tr := memory.NewTracker(pool, clock, nil)
+
+	first := day0.Add(9*time.Hour + 30*time.Minute + 15*time.Second)
+	d2 := day0.Add(30 * time.Hour)
+	tr.Offer([]telemetry.MetricPoint{
+		point(memory.PeakMetric, "qits-a", "v1", "c1", first.Add(time.Minute), 250, nil),
+		point(memory.AnonMetric, "qits-a", "v1", "c1", first, 40, nil),
+		point(memory.AnonMetric, "qits-a", "v1", "c1", first.Add(2*time.Minute), 70, nil),
+		point(memory.AnonMetric, "qits-a", "v1", "c1", d2, 90, nil),
+		// A second container of v1 started later: v1's first sighting stays.
+		point(memory.AnonMetric, "qits-a", "v1", "c9", d2.Add(time.Hour), 10, nil),
+		// No container.id: a self-report, left to the ring.
+		point(memory.AnonMetric, "qits-a", "v1", "", first.Add(-time.Hour), 9999, nil),
+	})
+	if got := tr.Flush(ctx); got != 3 {
+		t.Fatalf("Flush wrote %d rows, want 3", got)
+	}
+	// A lower working set and a later reading move nothing.
+	tr.Offer([]telemetry.MetricPoint{point(memory.AnonMetric, "qits-a", "v1", "c1", first.Add(time.Hour), 50, nil)})
+	if got := tr.Flush(ctx); got != 0 {
+		t.Fatalf("a lower working set wrote %d rows, want 0", got)
+	}
+	restarted := memory.NewTracker(pool, clock, nil)
+	restarted.Offer([]telemetry.MetricPoint{point(memory.AnonMetric, "qits-a", "v1", "c1", first.Add(time.Hour), 60, nil)})
+	restarted.Flush(ctx) // a restart forgets what was written: the database keeps the higher and the earlier
+
+	rep, err := restarted.Report(ctx, 10, "qits-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := rep.Services[0]
+	if s.WorkingSetPeakBytes == nil || *s.WorkingSetPeakBytes != 90 || *s.PeakBytes != 250 {
+		t.Errorf("service working set %v, peak %v; want 90 and 250", s.WorkingSetPeakBytes, s.PeakBytes)
+	}
+	if len(s.Daily) != 2 || *s.Daily[0].WorkingSetPeakBytes != 70 || *s.Daily[1].WorkingSetPeakBytes != 90 {
+		t.Errorf("daily = %+v", s.Daily)
+	}
+	v := s.Versions[0]
+	if v.FirstSeenAt == nil || *v.FirstSeenAt != "2026-01-01T09:30:15Z" || *v.WorkingSetPeakBytes != 90 {
+		t.Errorf("version first seen %v, working set %v", v.FirstSeenAt, v.WorkingSetPeakBytes)
+	}
+}
+
+// TestBuildKnowsNoSightingAfterAnOlderRow: a version whose first day was
+// written before qits-3831 has no known first reading, even when a later
+// day's row has one.
+func TestBuildKnowsNoSightingAfterAnOlderRow(t *testing.T) {
+	later := day0.Add(36 * time.Hour)
+	rows := []store.MemoryDaily{
+		{ServiceName: "qits-a", Version: "v1", ContainerID: "c1", Day: day0},
+		{ServiceName: "qits-a", Version: "v1", ContainerID: "c1", Day: day0.AddDate(0, 0, 1), FirstSeen: &later},
+	}
+	rep := memory.Build(rows, 2, day0, day0.AddDate(0, 0, 1))
+	if got := rep.Services[0].Versions[0].FirstSeenAt; got != nil {
+		t.Errorf("first seen = %s, want null: the first day's row holds none", *got)
+	}
+}
+
+func TestBuildLeavesTheNewFieldsNullOnOlderRows(t *testing.T) {
+	rows := []store.MemoryDaily{{ServiceName: "qits-a", Version: "v1", ContainerID: "c1", Day: day0, PeakBytes: ptr(5)}}
+	rep := memory.Build(rows, 1, day0, day0)
+	s := rep.Services[0]
+	if s.WorkingSetPeakBytes != nil || s.Versions[0].WorkingSetPeakBytes != nil || s.Versions[0].FirstSeenAt != nil {
+		t.Errorf("rows before qits-3831 should report null: %+v", s)
+	}
+	raw, err := json.Marshal(s.Versions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	for _, k := range []string{"workingSetPeakBytes", "firstSeenAt"} {
+		if v, ok := m[k]; !ok || v != nil {
+			t.Errorf("%s = %v (present %v), want an explicit null", k, v, ok)
+		}
+	}
+}
+
+// TestMemoryReportAdmitsAServiceClient (qits-3831): qits-maintenance reads
+// the report with its service client's token, which carries qits:system
+// alone.
+func TestMemoryReportAdmitsAServiceClient(t *testing.T) {
+	env := testkit.Start(t)
+	now := day0.Add(12 * time.Hour)
+	env.Clock.FixAt(now)
+	k := memory.Key{Service: "qits-a", Version: "v1", Container: "c1", Day: day0}
+	if err := env.Memory.Put(context.Background(), k, memory.Day{Peak: ptr(300), WorkingSetPeak: ptr(120)}.FirstSeen(day0.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	get := func(token string) *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, env.URL+"/observability/api/memory?days=10", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	resp := get(env.Idp.Mint(t, "dev-qits-maintenance-goservice", "qits:system"))
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("qits:system: status %d, want 200", resp.StatusCode)
+	}
+	var rep memory.Report
+	if err := json.NewDecoder(resp.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Services) != 1 || *rep.Services[0].WorkingSetPeakBytes != 120 ||
+		*rep.Services[0].Versions[0].FirstSeenAt != "2026-01-01T01:00:00Z" {
+		t.Errorf("report = %+v", rep.Services)
+	}
+	other := get(env.Idp.Mint(t, "someone", "qits:user"))
+	other.Body.Close()
+	if other.StatusCode != http.StatusForbidden {
+		t.Errorf("a token without a read role: status %d, want 403", other.StatusCode)
 	}
 }

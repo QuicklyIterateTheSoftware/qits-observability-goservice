@@ -164,7 +164,9 @@
           "file": "daily-memory-of-two-platform-services/getMemoryReport.json",
           "frozen": {
             "ids": [],
-            "instants": [],
+            "instants": [
+              "$.services[*].versions[*].firstSeenAt"
+            ],
             "strings": [],
             "listFilteredTo": null
           }

@@ -1,9 +1,15 @@
 // Package memory keeps the daily memory table (qits-3830): per service,
 // deployed version and container, the day's highest container.memory.peak,
-// the limit in force and the day's highest reading of the memory.events
-// counters (oom_kill, max, oom), for as long as the retention says (35 days
-// by default, at least the ten a limit is judged on). The telemetry ring
-// keeps minutes; this table survives a restart and keeps days.
+// the day's highest container.memory.anon (the working set, qits-3831), the
+// limit in force, the day's highest reading of the memory.events counters
+// (oom_kill, max, oom) and when the row's first reading was taken, for as
+// long as the retention says (35 days by default, at least the ten a limit is
+// judged on). The telemetry ring keeps minutes; this table survives a restart
+// and keeps days.
+//
+// The working set is what a memory limit is judged on: memory.peak is a
+// high-water mark that includes the page cache, which fills any limit and is
+// reclaimed at it, so it reaches the limit on every service that reads files.
 //
 // Only container.memory.* points whose resource carries container.id are
 // taken: qits-system-go's sampler reads every service container's cgroup and
@@ -27,6 +33,7 @@ import (
 // the container (OpenTelemetry's container.id).
 const (
 	PeakMetric           = "container.memory.peak"
+	AnonMetric           = "container.memory.anon"
 	LimitMetric          = "container.memory.limit"
 	EventsMetric         = "container.memory.events"
 	EventAttribute       = "event"
@@ -47,13 +54,15 @@ type Key struct {
 
 // Day is what one row holds.
 type Day struct {
-	Peak      *int64
-	Limit     *int64
-	OOMKills  int64
-	LimitHits int64
-	OOMEvents int64
+	Peak           *int64
+	WorkingSetPeak *int64 // highest container.memory.anon
+	Limit          *int64
+	OOMKills       int64
+	LimitHits      int64
+	OOMEvents      int64
 
-	limitAt int64 // epoch nanos of the limit reading, so the latest wins
+	limitAt   int64 // epoch nanos of the limit reading, so the latest wins
+	firstSeen int64 // epoch nanos of the earliest reading; 0: none
 }
 
 // Tracker accumulates the points of the memory series between flushes and
@@ -87,7 +96,7 @@ func (t *Tracker) Offer(points []telemetry.MetricPoint) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, pt := range points {
-		if pt.Name != PeakMetric && pt.Name != LimitMetric && pt.Name != EventsMetric {
+		if pt.Name != PeakMetric && pt.Name != AnonMetric && pt.Name != LimitMetric && pt.Name != EventsMetric {
 			continue
 		}
 		container := pt.ResourceAttributes[ContainerIDAttribute]
@@ -109,11 +118,18 @@ func (t *Tracker) Offer(points []telemetry.MetricPoint) {
 			d = &Day{}
 			t.pending[k] = d
 		}
+		if d.firstSeen == 0 || at < d.firstSeen {
+			d.firstSeen = at
+		}
 		v := int64(pt.Value)
 		switch pt.Name {
 		case PeakMetric:
 			if d.Peak == nil || v > *d.Peak {
 				d.Peak = &v
+			}
+		case AnonMetric:
+			if d.WorkingSetPeak == nil || v > *d.WorkingSetPeak {
+				d.WorkingSetPeak = &v
 			}
 		case LimitMetric:
 			if d.Limit == nil || at >= d.limitAt {
@@ -163,6 +179,8 @@ func (t *Tracker) Flush(ctx context.Context) int {
 			LimitHits:   merged.LimitHits,
 			OomEvents:   merged.OOMEvents,
 			UpdatedAt:   now,
+			WsPeakBytes: merged.WorkingSetPeak,
+			FirstSeen:   firstSeenTime(merged),
 		})
 		if err != nil {
 			t.log.Warn("memory day write failed", "service", k.Service, "error", err)
@@ -217,6 +235,20 @@ func (d Day) LimitAt(at time.Time) Day {
 	return d
 }
 
+// FirstSeen sets when d's first reading was taken (seeding).
+func (d Day) FirstSeen(at time.Time) Day {
+	d.firstSeen = at.UnixNano()
+	return d
+}
+
+func firstSeenTime(d Day) *time.Time {
+	if d.firstSeen == 0 {
+		return nil
+	}
+	at := time.Unix(0, d.firstSeen).UTC()
+	return &at
+}
+
 func limitTime(d Day) *time.Time {
 	if d.Limit == nil {
 		return nil
@@ -230,7 +262,7 @@ func (t *Tracker) Put(ctx context.Context, k Key, d Day) error {
 	return t.q.UpsertMemoryDay(ctx, store.UpsertMemoryDayParams{
 		ServiceName: k.Service, Version: k.Version, ContainerID: k.Container, Day: DayOf(k.Day),
 		PeakBytes: d.Peak, LimitBytes: d.Limit, LimitAt: limitTime(d), OomKills: d.OOMKills, LimitHits: d.LimitHits,
-		OomEvents: d.OOMEvents, UpdatedAt: t.now().UTC(),
+		OomEvents: d.OOMEvents, UpdatedAt: t.now().UTC(), WsPeakBytes: d.WorkingSetPeak, FirstSeen: firstSeenTime(d),
 	})
 }
 
@@ -240,8 +272,8 @@ func DayOf(t time.Time) time.Time {
 	return time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// merge folds next over prev: the peak and counters only grow, the limit is
-// the later one.
+// merge folds next over prev: the peaks and counters only grow, the limit is
+// the later one, the first sighting the earlier one.
 func merge(prev, next Day, havePrev bool) Day {
 	if !havePrev {
 		return next
@@ -249,6 +281,12 @@ func merge(prev, next Day, havePrev bool) Day {
 	out := prev
 	if next.Peak != nil && (out.Peak == nil || *next.Peak > *out.Peak) {
 		out.Peak = next.Peak
+	}
+	if next.WorkingSetPeak != nil && (out.WorkingSetPeak == nil || *next.WorkingSetPeak > *out.WorkingSetPeak) {
+		out.WorkingSetPeak = next.WorkingSetPeak
+	}
+	if next.firstSeen != 0 && (out.firstSeen == 0 || next.firstSeen < out.firstSeen) {
+		out.firstSeen = next.firstSeen
 	}
 	if next.Limit != nil && next.limitAt >= out.limitAt {
 		out.Limit, out.limitAt = next.Limit, next.limitAt
@@ -260,7 +298,8 @@ func merge(prev, next Day, havePrev bool) Day {
 }
 
 func moved(prev, cur Day) bool {
-	return !eqPtr(prev.Peak, cur.Peak) || !eqPtr(prev.Limit, cur.Limit) ||
+	return !eqPtr(prev.Peak, cur.Peak) || !eqPtr(prev.WorkingSetPeak, cur.WorkingSetPeak) ||
+		!eqPtr(prev.Limit, cur.Limit) || prev.firstSeen != cur.firstSeen ||
 		prev.OOMKills != cur.OOMKills || prev.LimitHits != cur.LimitHits || prev.OOMEvents != cur.OOMEvents
 }
 

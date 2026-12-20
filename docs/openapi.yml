@@ -206,6 +206,12 @@ components:
           type: integer
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
+        workingSetPeakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.anon (bytes), the working set without
+            page cache that a memory limit is judged on (qits-3831); null when none
+            was read.
         limitBytes:
           type: integer
           format: int64
@@ -249,6 +255,12 @@ components:
           type: integer
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
+        workingSetPeakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.anon (bytes), the working set without
+            page cache that a memory limit is judged on (qits-3831); null when none
+            was read.
         limitBytes:
           type: integer
           format: int64
@@ -286,6 +298,12 @@ components:
           type: integer
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
+        workingSetPeakBytes:
+          type: integer
+          format: int64
+          description: Highest container.memory.anon (bytes), the working set without
+            page cache that a memory limit is judged on (qits-3831); null when none
+            was read.
         limitBytes:
           type: integer
           format: int64
@@ -308,6 +326,12 @@ components:
         lastDay:
           type: string
           format: date
+        firstSeenAt:
+          type: string
+          format: date-time
+          description: The version's earliest reading within the window (UTC), to the
+            sample, so a version's age is known by the hour (qits-3831); null when the
+            rows of its firstDay were written before the first sighting was kept.
     MetricRuleDto:
       type: object
       properties:
@@ -976,9 +1000,11 @@ paths:
   /observability/api/memory:
     get:
       operationId: getMemoryReport
-      description: "Per service: the memory limit in force, the peak, OOM kills and limit
-        hits over the last `days` UTC days, from the daily memory table kept for 35
-        days (qits-3830)."
+      description: "Per service: the memory limit in force, the peak, the working-set
+        peak (container.memory.anon), OOM kills and limit hits over the last `days`
+        UTC days, and per version when it was first seen, from the daily memory table
+        kept for 35 days (qits-3830, qits-3831). qits:system (qits-maintenance) reads
+        it to keep each service's memory limit."
       parameters:
       - name: days
         in: query
@@ -1014,6 +1040,7 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+        - qits:system
   /observability/api/rules:
     get:
       operationId: listMetricRules

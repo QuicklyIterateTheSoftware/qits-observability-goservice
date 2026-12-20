@@ -50,6 +50,12 @@ var (
 		"qits:admin-agent",
 		"qits:desk-admin",
 	}
+	// MemoryReadRoles also names qits:system, the role of a service client's
+	// token: qits-maintenance reads the daily memory table to keep each
+	// service's memory limit (qits-3831). The middleware admits qits:system to
+	// every route anyway (owner ruling 2026-12-04, qits-3092); naming it here
+	// puts the caller on the contract.
+	MemoryReadRoles = append(append([]string{}, ReadRoles...), "qits:system")
 )
 
 // Deps are the dependencies injected into the HTTP server.
@@ -643,8 +649,9 @@ func Register(mux Mux, d Deps) {
 	// --- Metric Rules REST surface (2 operations) ---
 
 	// The daily memory table (qits-3830): per service, the limit in force,
-	// the peak and the OOM kills and limit hits of the last `days` days.
-	mux.Handle("GET /observability/api/memory", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
+	// the peak, the working-set peak (qits-3831), each version's first
+	// sighting and the OOM kills and limit hits of the last `days` days.
+	mux.Handle("GET /observability/api/memory", gate(MemoryReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		if d.Memory == nil {
 			writeError(w, http.StatusServiceUnavailable, "this process has no memory table")
 			return

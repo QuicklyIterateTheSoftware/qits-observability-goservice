@@ -73,8 +73,10 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 
 // dailyMemory seeds the daily memory table (qits-3830): qits-example ran
 // 2026.1230.100000 in one container over two days (limit hits 3, then 7 in
-// all, and an OOM kill on the second day) and 2026.1231.120000 in a new one
-// under a raised limit; qits-other ran unlimited.
+// all, and an OOM kill on the second day, its working set near the limit)
+// and 2026.1231.120000 in a new one under a raised limit; qits-other ran
+// unlimited, in rows written before the working set and the first sighting
+// were kept (qits-3831), so both are null.
 func (p *providerStates) dailyMemory() map[string]any {
 	ctx := context.Background()
 	p.env.Clock.FixAt(fixedNow)
@@ -85,11 +87,14 @@ func (p *providerStates) dailyMemory() map[string]any {
 		d memory.Day
 	}{
 		{memory.Key{Service: serviceName, Version: "2026.1230.100000", Container: "c1", Day: day(-2)},
-			memory.Day{Peak: i64(200000000), Limit: i64(268435456), LimitHits: 3}.LimitAt(day(-2))},
+			memory.Day{Peak: i64(200000000), WorkingSetPeak: i64(120000000), Limit: i64(268435456), LimitHits: 3}.
+				LimitAt(day(-2)).FirstSeen(day(-2).Add(9*time.Hour + 30*time.Minute))},
 		{memory.Key{Service: serviceName, Version: "2026.1230.100000", Container: "c1", Day: day(-1)},
-			memory.Day{Peak: i64(260000000), Limit: i64(268435456), LimitHits: 7, OOMKills: 1, OOMEvents: 1}.LimitAt(day(-1))},
+			memory.Day{Peak: i64(260000000), WorkingSetPeak: i64(250000000), Limit: i64(268435456), LimitHits: 7, OOMKills: 1, OOMEvents: 1}.
+				LimitAt(day(-1)).FirstSeen(day(-1))},
 		{memory.Key{Service: serviceName, Version: rulesVersion, Container: "c2", Day: day(0)},
-			memory.Day{Peak: i64(150000000), Limit: i64(536870912)}.LimitAt(day(0))},
+			memory.Day{Peak: i64(150000000), WorkingSetPeak: i64(80000000), Limit: i64(536870912)}.
+				LimitAt(day(0)).FirstSeen(day(0).Add(2 * time.Minute))},
 		{memory.Key{Service: otherService, Version: rulesVersion, Container: "c3", Day: day(0)},
 			memory.Day{Peak: i64(50000000)}},
 	}

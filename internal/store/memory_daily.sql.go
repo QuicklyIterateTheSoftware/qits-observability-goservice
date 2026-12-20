@@ -32,7 +32,7 @@ func (q *Queries) DeleteMemoryDaysBefore(ctx context.Context, before time.Time) 
 }
 
 const listMemoryDaysSince = `-- name: ListMemoryDaysSince :many
-SELECT service_name, version, container_id, day, peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at FROM memory_daily
+SELECT service_name, version, container_id, day, peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at, ws_peak_bytes, first_seen FROM memory_daily
 WHERE day >= $1::date
   AND ($2::text IS NULL OR service_name = $2::text)
 ORDER BY service_name, container_id, day
@@ -64,6 +64,8 @@ func (q *Queries) ListMemoryDaysSince(ctx context.Context, arg ListMemoryDaysSin
 			&i.LimitHits,
 			&i.OomEvents,
 			&i.UpdatedAt,
+			&i.WsPeakBytes,
+			&i.FirstSeen,
 		); err != nil {
 			return nil, err
 		}
@@ -78,9 +80,10 @@ func (q *Queries) ListMemoryDaysSince(ctx context.Context, arg ListMemoryDaysSin
 const upsertMemoryDay = `-- name: UpsertMemoryDay :exec
 INSERT INTO memory_daily (
   service_name, version, container_id, day,
-  peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at
+  peak_bytes, limit_bytes, limit_at, oom_kills, limit_hits, oom_events, updated_at,
+  ws_peak_bytes, first_seen
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 )
 ON CONFLICT (service_name, version, container_id, day) DO UPDATE SET
   peak_bytes  = GREATEST(memory_daily.peak_bytes, EXCLUDED.peak_bytes),
@@ -93,6 +96,8 @@ ON CONFLICT (service_name, version, container_id, day) DO UPDATE SET
   oom_kills   = GREATEST(memory_daily.oom_kills, EXCLUDED.oom_kills),
   limit_hits  = GREATEST(memory_daily.limit_hits, EXCLUDED.limit_hits),
   oom_events  = GREATEST(memory_daily.oom_events, EXCLUDED.oom_events),
+  ws_peak_bytes = GREATEST(memory_daily.ws_peak_bytes, EXCLUDED.ws_peak_bytes),
+  first_seen  = LEAST(memory_daily.first_seen, EXCLUDED.first_seen),
   updated_at  = EXCLUDED.updated_at
 `
 
@@ -108,10 +113,12 @@ type UpsertMemoryDayParams struct {
 	LimitHits   int64
 	OomEvents   int64
 	UpdatedAt   time.Time
+	WsPeakBytes *int64
+	FirstSeen   *time.Time
 }
 
 // Folds one accumulated reading into its day: the peak and the counters only
-// grow, the limit is the one last seen.
+// grow, the limit is the one last seen, the first sighting only moves earlier.
 func (q *Queries) UpsertMemoryDay(ctx context.Context, arg UpsertMemoryDayParams) error {
 	_, err := q.db.Exec(ctx, upsertMemoryDay,
 		arg.ServiceName,
@@ -125,6 +132,8 @@ func (q *Queries) UpsertMemoryDay(ctx context.Context, arg UpsertMemoryDayParams
 		arg.LimitHits,
 		arg.OomEvents,
 		arg.UpdatedAt,
+		arg.WsPeakBytes,
+		arg.FirstSeen,
 	)
 	return err
 }

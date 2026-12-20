@@ -39,6 +39,7 @@ erDiagram
     text version PK "not null"
     text container_id PK "not null"
     date day PK "not null"
+    timestamptz first_seen
     timestamptz limit_at
     bigint limit_bytes
     bigint limit_hits "not null"
@@ -46,6 +47,7 @@ erDiagram
     bigint oom_kills "not null"
     bigint peak_bytes
     timestamptz updated_at "not null"
+    bigint ws_peak_bytes
   }
   %% metric_rule: qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRule (service)
   metric_rule {

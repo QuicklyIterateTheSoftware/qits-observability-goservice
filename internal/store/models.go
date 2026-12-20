@@ -48,6 +48,8 @@ type MemoryDaily struct {
 	LimitHits   int64
 	OomEvents   int64
 	UpdatedAt   time.Time
+	WsPeakBytes *int64
+	FirstSeen   *time.Time
 }
 
 type MetricRule struct {
