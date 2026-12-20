@@ -72,6 +72,16 @@ type MetricRule struct {
 	UpdatedAt    time.Time
 }
 
+type MetricRulePendingRelease struct {
+	RepositoryID string
+	ProjectID    string
+	RepoName     string
+	Version      string
+	PackageType  string
+	PackageName  string
+	QueuedAt     time.Time
+}
+
 type MetricRulePoint struct {
 	SourceKey   string
 	SeriesKey   string

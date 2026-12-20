@@ -601,7 +601,7 @@ func (s *Store) PurgeTransitionsBefore(ctx context.Context, cutoff time.Time) (i
 
 // Clear truncates all metric_rule_* tables (test seam).
 func (s *Store) Clear(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, "TRUNCATE TABLE metric_rule_point, metric_rule_transition, metric_rule, metric_rule_source")
+	_, err := s.pool.Exec(ctx, "TRUNCATE TABLE metric_rule_point, metric_rule_transition, metric_rule, metric_rule_source, metric_rule_pending_release")
 	return err
 }
 
@@ -676,4 +676,65 @@ func initialNote(r MetricRule) string {
 		return NoteDeploysNothing
 	}
 	return NoteNotEvaluated
+}
+
+// QueueRelease holds rel as its repository's pending release unless a release
+// of the same or a newer version is already pending, so the queue keeps only
+// the newest release per repository. It reports whether rel was kept.
+func (s *Store) QueueRelease(ctx context.Context, rel Release, now time.Time) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	qtx := s.q.WithTx(tx)
+	held, err := qtx.GetMetricRulePendingReleaseForUpdate(ctx, rel.RepositoryID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return false, err
+	case CompareCalver(rel.Version, held.Version) <= 0:
+		return false, nil
+	}
+	if err := qtx.UpsertMetricRulePendingRelease(ctx, store.UpsertMetricRulePendingReleaseParams{
+		RepositoryID: rel.RepositoryID,
+		ProjectID:    rel.ProjectID,
+		RepoName:     rel.RepoName,
+		Version:      rel.Version,
+		PackageType:  rel.PackageType,
+		PackageName:  rel.PackageName,
+		QueuedAt:     now.UTC().Truncate(time.Microsecond),
+	}); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// PendingReleases lists the queued releases, one per repository.
+func (s *Store) PendingReleases(ctx context.Context) ([]Release, error) {
+	rows, err := s.q.ListMetricRulePendingReleases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Release, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Release{
+			RepositoryID: r.RepositoryID,
+			ProjectID:    r.ProjectID,
+			RepoName:     r.RepoName,
+			Version:      r.Version,
+			PackageType:  r.PackageType,
+			PackageName:  r.PackageName,
+		})
+	}
+	return out, nil
+}
+
+// DropPendingRelease removes rel from the queue, unless a newer release of its
+// repository has replaced it meanwhile.
+func (s *Store) DropPendingRelease(ctx context.Context, rel Release) error {
+	return s.q.DeleteMetricRulePendingRelease(ctx, store.DeleteMetricRulePendingReleaseParams{
+		RepositoryID: rel.RepositoryID,
+		Version:      rel.Version,
+	})
 }

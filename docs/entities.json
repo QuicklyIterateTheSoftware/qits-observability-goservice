@@ -103,6 +103,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRulePendingRelease",
+      "table": "metric_rule_pending_release",
+      "marking": "technical",
+      "reason": "Release-listener queue holding the newest SoftwareRelease per repository seen during a catch-up, loaded once the consumer reaches the head of the log.",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRulePoint",
       "table": "metric_rule_point",
       "marking": "technical",

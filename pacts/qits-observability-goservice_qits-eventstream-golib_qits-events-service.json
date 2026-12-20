@@ -13,7 +13,7 @@
           "qits-trigger": {
             "app": "qits-observability-goservice",
             "kind": "schedule",
-            "schedule": "eventstream.Bus.CatchUp(obs-rules-software-release)"
+            "schedule": "eventstream.Bus.CatchUp(obs-rules-software-release-v2)"
           },
           "qits-via": {
             "artifact": "qits-eventstream-golib",
@@ -22,7 +22,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(obs-rules-software-release): listEvents (one name)",
+      "description": "eventstream.Bus.CatchUp(obs-rules-software-release-v2): listEvents (one name)",
       "pending": false,
       "providerStates": [
         {

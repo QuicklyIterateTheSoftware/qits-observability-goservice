@@ -172,12 +172,20 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 
 	memoryTracker := memory.NewTracker(pool, nil, log)
 
+	var esBus *eventstream.Bus
+	caughtUp := func(ctx context.Context) error {
+		if esBus == nil {
+			return errors.New("eventstream bus not built yet")
+		}
+		return esBus.Ready(ctx)
+	}
 	listeners := bus.Listeners(bus.Deps{
 		Rules:       rulesSvc,
 		Certificate: certificate,
 		Log:         log,
+		CaughtUp:    caughtUp,
 	})
-	esBus, err := eventstream.New(eventstream.Options{
+	esBus, err = eventstream.New(eventstream.Options{
 		Tokens:        tokens,
 		Client:        httpx.NewClient(nil),
 		DB:            esdb,
@@ -194,7 +202,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	pub.SetBus(esBus)
 	go esBus.Run(ctx)
 
-	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, memoryTracker, log)
+	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, caughtUp, memoryTracker, log)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
@@ -265,6 +273,7 @@ func runSchedules(
 	issueStore *issues.Store,
 	issueAgg *issues.Aggregator,
 	rulesSvc *rules.Service,
+	caughtUp func(context.Context) error,
 	memoryTracker *memory.Tracker,
 	log *slog.Logger,
 ) {
@@ -307,6 +316,15 @@ func runSchedules(
 		case <-ruleFlush.C:
 			rulesSvc.FlushPoints(ctx)
 		case <-ruleEval.C:
+			// Releases queued while the consumer caught up load once it reached
+			// the head of the log: the newest per repository, nothing older.
+			if caughtUp(ctx) == nil {
+				if n, err := rulesSvc.ApplyPendingReleases(ctx); err != nil {
+					log.Warn("loading queued releases' metric rules failed", "settled", n, "error", err)
+				} else if n > 0 {
+					log.Info("loaded queued releases' metric rules", "releases", n)
+				}
+			}
 			if _, err := rulesSvc.EvaluateAll(ctx); err != nil {
 				log.Warn("metric-rule evaluation failed", "error", err)
 			}

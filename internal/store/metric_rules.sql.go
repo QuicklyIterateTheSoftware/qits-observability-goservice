@@ -25,6 +25,21 @@ func (q *Queries) DeleteMetricRule(ctx context.Context, arg DeleteMetricRulePara
 	return err
 }
 
+const deleteMetricRulePendingRelease = `-- name: DeleteMetricRulePendingRelease :exec
+DELETE FROM metric_rule_pending_release
+WHERE repository_id = $1 AND version = $2
+`
+
+type DeleteMetricRulePendingReleaseParams struct {
+	RepositoryID string
+	Version      string
+}
+
+func (q *Queries) DeleteMetricRulePendingRelease(ctx context.Context, arg DeleteMetricRulePendingReleaseParams) error {
+	_, err := q.db.Exec(ctx, deleteMetricRulePendingRelease, arg.RepositoryID, arg.Version)
+	return err
+}
+
 const deleteMetricRulePointsByPair = `-- name: DeleteMetricRulePointsByPair :execrows
 DELETE FROM metric_rule_point
 WHERE source_key = $1 AND metric = $2
@@ -140,6 +155,27 @@ func (q *Queries) GetMetricRuleForUpdate(ctx context.Context, arg GetMetricRuleF
 		&i.CoveredFrom,
 		&i.OpenIssue,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getMetricRulePendingReleaseForUpdate = `-- name: GetMetricRulePendingReleaseForUpdate :one
+SELECT repository_id, project_id, repo_name, version, package_type, package_name, queued_at FROM metric_rule_pending_release
+WHERE repository_id = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetMetricRulePendingReleaseForUpdate(ctx context.Context, repositoryID string) (MetricRulePendingRelease, error) {
+	row := q.db.QueryRow(ctx, getMetricRulePendingReleaseForUpdate, repositoryID)
+	var i MetricRulePendingRelease
+	err := row.Scan(
+		&i.RepositoryID,
+		&i.ProjectID,
+		&i.RepoName,
+		&i.Version,
+		&i.PackageType,
+		&i.PackageName,
+		&i.QueuedAt,
 	)
 	return i, err
 }
@@ -307,6 +343,39 @@ func (q *Queries) InsertMetricRuleTransition(ctx context.Context, arg InsertMetr
 		arg.Value,
 	)
 	return err
+}
+
+const listMetricRulePendingReleases = `-- name: ListMetricRulePendingReleases :many
+SELECT repository_id, project_id, repo_name, version, package_type, package_name, queued_at FROM metric_rule_pending_release
+ORDER BY queued_at, repository_id
+`
+
+func (q *Queries) ListMetricRulePendingReleases(ctx context.Context) ([]MetricRulePendingRelease, error) {
+	rows, err := q.db.Query(ctx, listMetricRulePendingReleases)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MetricRulePendingRelease
+	for rows.Next() {
+		var i MetricRulePendingRelease
+		if err := rows.Scan(
+			&i.RepositoryID,
+			&i.ProjectID,
+			&i.RepoName,
+			&i.Version,
+			&i.PackageType,
+			&i.PackageName,
+			&i.QueuedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMetricRulePoints = `-- name: ListMetricRulePoints :many
@@ -701,6 +770,44 @@ type UpdateMetricRulesApplicationParams struct {
 
 func (q *Queries) UpdateMetricRulesApplication(ctx context.Context, arg UpdateMetricRulesApplicationParams) error {
 	_, err := q.db.Exec(ctx, updateMetricRulesApplication, arg.RepositoryID, arg.Application, arg.UpdatedAt)
+	return err
+}
+
+const upsertMetricRulePendingRelease = `-- name: UpsertMetricRulePendingRelease :exec
+INSERT INTO metric_rule_pending_release (
+  repository_id, project_id, repo_name, version, package_type, package_name, queued_at
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7
+)
+ON CONFLICT (repository_id) DO UPDATE SET
+  project_id = EXCLUDED.project_id,
+  repo_name = EXCLUDED.repo_name,
+  version = EXCLUDED.version,
+  package_type = EXCLUDED.package_type,
+  package_name = EXCLUDED.package_name,
+  queued_at = EXCLUDED.queued_at
+`
+
+type UpsertMetricRulePendingReleaseParams struct {
+	RepositoryID string
+	ProjectID    string
+	RepoName     string
+	Version      string
+	PackageType  string
+	PackageName  string
+	QueuedAt     time.Time
+}
+
+func (q *Queries) UpsertMetricRulePendingRelease(ctx context.Context, arg UpsertMetricRulePendingReleaseParams) error {
+	_, err := q.db.Exec(ctx, upsertMetricRulePendingRelease,
+		arg.RepositoryID,
+		arg.ProjectID,
+		arg.RepoName,
+		arg.Version,
+		arg.PackageType,
+		arg.PackageName,
+		arg.QueuedAt,
+	)
 	return err
 }
 

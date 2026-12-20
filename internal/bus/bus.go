@@ -18,8 +18,15 @@ import (
 )
 
 const (
-	// ConsumerRuleReleases matches qits-observability-service's durable SoftwareRelease consumer ID.
-	ConsumerRuleReleases = "obs-rules-software-release"
+	// ConsumerRuleReleases is the durable SoftwareRelease consumer that loads
+	// metric rules. It is storage: a new value is a new consumer, which reads the
+	// whole log again from the epoch. It was "obs-rules-software-release"
+	// (qits-observability-service's id) until qits-4266: that consumer read
+	// `repositoryId`, which no SoftwareRelease carries, and settled every release
+	// without loading a rule, so its watermark stands past releases it never
+	// applied. The -v2 id replays the log once so every repository's current
+	// observability.yml loads without waiting for its next release.
+	ConsumerRuleReleases = "obs-rules-software-release-v2"
 	// ConsumerCertificates handles public certificate rotation events for tlscert.Holder.
 	ConsumerCertificates = "qits-observability-goservice-certificates"
 )
@@ -29,6 +36,12 @@ type Deps struct {
 	Rules       *rules.Service
 	Certificate *tlscert.Holder
 	Log         *slog.Logger
+	// CaughtUp answers nil once the durable listeners have read to the head of
+	// the log (eventstream.Bus.Ready). Until then a SoftwareRelease is a replay:
+	// it is queued, newest per repository, rather than loaded, so a replay never
+	// walks a repository through its old configurations. Nil loads every
+	// release at once.
+	CaughtUp func(context.Context) error
 }
 
 // Listeners builds the durable listeners registered on eventstream.New.
@@ -44,7 +57,13 @@ func Listeners(d Deps) []eventstream.Listener {
 				}
 				var rel rules.Release
 				if err := json.Unmarshal([]byte(f.Payload), &rel); err != nil {
+					if d.Log != nil {
+						d.Log.Warn("malformed SoftwareRelease settled without loading metric rules", "event", f.ID, "error", err)
+					}
 					return nil // malformed payload is settled rather than blocking catch-up
+				}
+				if d.CaughtUp != nil && d.CaughtUp(ctx) != nil {
+					return d.Rules.QueueRelease(ctx, rel)
 				}
 				_, err := d.Rules.HandleRelease(ctx, rel, nil)
 				if err != nil {

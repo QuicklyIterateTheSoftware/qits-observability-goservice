@@ -155,3 +155,30 @@ FROM metric_rule_point;
 -- name: DeleteMetricRulePointsByPair :execrows
 DELETE FROM metric_rule_point
 WHERE source_key = $1 AND metric = $2;
+
+-- name: GetMetricRulePendingReleaseForUpdate :one
+SELECT * FROM metric_rule_pending_release
+WHERE repository_id = $1
+FOR UPDATE;
+
+-- name: UpsertMetricRulePendingRelease :exec
+INSERT INTO metric_rule_pending_release (
+  repository_id, project_id, repo_name, version, package_type, package_name, queued_at
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7
+)
+ON CONFLICT (repository_id) DO UPDATE SET
+  project_id = EXCLUDED.project_id,
+  repo_name = EXCLUDED.repo_name,
+  version = EXCLUDED.version,
+  package_type = EXCLUDED.package_type,
+  package_name = EXCLUDED.package_name,
+  queued_at = EXCLUDED.queued_at;
+
+-- name: ListMetricRulePendingReleases :many
+SELECT * FROM metric_rule_pending_release
+ORDER BY queued_at, repository_id;
+
+-- name: DeleteMetricRulePendingRelease :exec
+DELETE FROM metric_rule_pending_release
+WHERE repository_id = $1 AND version = $2;

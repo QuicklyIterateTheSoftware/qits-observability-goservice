@@ -2,6 +2,8 @@ package rules
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -41,13 +43,63 @@ type EventPublisher interface {
 }
 
 // Release describes a SoftwareRelease event payload.
+//
+// The repository's id arrives as `repoId`, with `repository` carrying the same
+// id (qits-release-service's events.SoftwareRelease). No publisher has ever sent
+// `repositoryId`: reading that key is what kept every metric rule from loading
+// since the Go port (qits-4266).
 type Release struct {
-	RepositoryID string `json:"repositoryId"`
+	RepositoryID string `json:"-"`
 	ProjectID    string `json:"projectId"`
 	RepoName     string `json:"repoName"`
 	Version      string `json:"version"`
 	PackageType  string `json:"packageType"`
 	PackageName  string `json:"packageName"`
+}
+
+// UnmarshalJSON reads a SoftwareRelease payload: the repository id from
+// `repoId`, else from `repository`.
+func (r *Release) UnmarshalJSON(b []byte) error {
+	type plain Release
+	var wire struct {
+		plain
+		RepoID     string `json:"repoId"`
+		Repository string `json:"repository"`
+	}
+	if err := json.Unmarshal(b, &wire); err != nil {
+		return err
+	}
+	*r = Release(wire.plain)
+	r.RepositoryID = strings.TrimSpace(wire.RepoID)
+	if r.RepositoryID == "" {
+		r.RepositoryID = strings.TrimSpace(wire.Repository)
+	}
+	return nil
+}
+
+// complete reports whether rel names everything a load needs, and logs a WARN
+// naming what is missing when it does not.
+func (s *Service) complete(rel Release) bool {
+	var missing []string
+	if strings.TrimSpace(rel.RepositoryID) == "" {
+		missing = append(missing, "repoId")
+	}
+	if strings.TrimSpace(rel.ProjectID) == "" {
+		missing = append(missing, "projectId")
+	}
+	if strings.TrimSpace(rel.RepoName) == "" {
+		missing = append(missing, "repoName")
+	}
+	if strings.TrimSpace(rel.Version) == "" {
+		missing = append(missing, "version")
+	}
+	if len(missing) == 0 {
+		return true
+	}
+	s.Log.Warn("SoftwareRelease skipped: metric rules cannot be loaded without these fields",
+		"missing", strings.Join(missing, ","), "repoName", rel.RepoName, "version", rel.Version,
+		"packageName", rel.PackageName)
+	return false
 }
 
 func (r Release) isDocker() bool {
@@ -69,6 +121,8 @@ type Service struct {
 
 	interestMu sync.RWMutex
 	interests  map[string][]ruleInterest
+
+	releaseMu sync.Mutex
 
 	pendingMu sync.Mutex
 	flushMu   sync.Mutex
@@ -275,11 +329,15 @@ func (s *Service) FlushPoints(ctx context.Context) int {
 }
 
 // HandleRelease processes a SoftwareRelease event using src (or s.DeclSource if src is nil).
+// An incomplete release is logged at WARN and skipped. Loads are serialised, so
+// a live release and a drained queued one cannot race past each other's
+// version check.
 func (s *Service) HandleRelease(ctx context.Context, rel Release, src DeclarationSource) ([]Transition, error) {
-	if strings.TrimSpace(rel.RepositoryID) == "" || strings.TrimSpace(rel.ProjectID) == "" ||
-		strings.TrimSpace(rel.RepoName) == "" || strings.TrimSpace(rel.Version) == "" {
+	if !s.complete(rel) {
 		return nil, nil
 	}
+	s.releaseMu.Lock()
+	defer s.releaseMu.Unlock()
 	if src == nil {
 		src = s.DeclSource
 	}
@@ -387,6 +445,44 @@ func (s *Service) HandleRelease(ctx context.Context, rel Release, src Declaratio
 	s.refreshAndSeed(ctx, rel.RepositoryID)
 	s.onTransitions(ctx, changed)
 	return changed, nil
+}
+
+// QueueRelease holds a SoftwareRelease that arrived during a catch-up, keeping
+// only the newest per repository; ApplyPendingReleases loads it later. An
+// incomplete release is logged at WARN and skipped.
+func (s *Service) QueueRelease(ctx context.Context, rel Release) error {
+	if !s.complete(rel) {
+		return nil
+	}
+	_, err := s.Store.QueueRelease(ctx, rel, s.Now())
+	return err
+}
+
+// ApplyPendingReleases loads every queued release (one per repository, the
+// newest seen) and returns how many it settled. A release whose declarations
+// cannot be read for good (a non-retryable githost answer) is logged and
+// settled; a retryable failure stops the pass and keeps the rest queued.
+func (s *Service) ApplyPendingReleases(ctx context.Context) (int, error) {
+	pending, err := s.Store.PendingReleases(ctx)
+	if err != nil {
+		return 0, err
+	}
+	settled := 0
+	for _, rel := range pending {
+		if _, err := s.HandleRelease(ctx, rel, nil); err != nil {
+			var re *peers.ReadError
+			if !errors.As(err, &re) || re.Retryable {
+				return settled, err
+			}
+			s.Log.Warn("queued release settled without loading: non-retryable githost read error",
+				"repositoryId", rel.RepositoryID, "repoName", rel.RepoName, "version", rel.Version, "error", err)
+		}
+		if err := s.Store.DropPendingRelease(ctx, rel); err != nil {
+			return settled, err
+		}
+		settled++
+	}
+	return settled, nil
 }
 
 func (s *Service) refreshAndSeed(ctx context.Context, repositoryID string) {
