@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -359,6 +360,8 @@ func TestParseDeclaration(t *testing.T) {
 		{map[string]string{telemetry.SeriesLimitKey: "1.5"}, 0, 0, telemetry.SeriesLimitKey},
 		{map[string]string{telemetry.SeriesTTLKey: "0s"}, 0, 0, telemetry.SeriesTTLKey},
 		{map[string]string{telemetry.SeriesTTLKey: "15"}, 0, 0, telemetry.SeriesTTLKey},
+		{map[string]string{telemetry.SeriesTTLKey: "59s"}, 0, 0, telemetry.SeriesTTLKey},
+		{map[string]string{telemetry.SeriesTTLKey: "1m"}, 0, time.Minute, ""},
 	}
 	for _, c := range cases {
 		d := telemetry.ParseDeclaration(c.md)
@@ -375,6 +378,143 @@ func TestParseDeclaration(t *testing.T) {
 	}
 	if (telemetry.MetricDeclaration{}).Expired(0, 1<<60) {
 		t.Errorf("no TTL must never expire")
+	}
+}
+
+func TestDeclaredMetricsPerSourceAreCapped(t *testing.T) {
+	f := newDeclFixture(t, 2)
+	f.add(t,
+		f.point("m1", "a", limitOf("1")),
+		f.point("m2", "a", limitOf("1")),
+		f.point("m3", "a", limitOf("1")), // a third declared metric: over the cap of 2
+	)
+	f.add(t, f.point("m4", "a", limitOf("1")))
+	decls, err := f.ring.LoadDeclarations(context.Background(), declSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decls) != 2 || decls["m1"].Limit != 1 || decls["m2"].Limit != 1 {
+		t.Fatalf("declarations = %v, want only m1 and m2", decls)
+	}
+	if n := strings.Count(f.logs.String(), "declarations cap reached"); n != 1 {
+		t.Fatalf("want one warning for the declarations cap, got %d:\n%s", n, f.logs)
+	}
+	// m3 and m4 behave as undeclared: they share the cap of 2.
+	if got := f.series(t, "m3"); len(got) != 1 {
+		t.Fatalf("m3 series = %v, want 1 in the shared cap", got)
+	}
+}
+
+func TestMetadataIsBounded(t *testing.T) {
+	f := newDeclFixture(t, 500)
+	md := map[string]string{"qits.long": strings.Repeat("x", telemetry.MaxMetadataValueBytes+1)}
+	for i := 0; i < 20; i++ {
+		md[fmt.Sprintf("qits.k%02d", i)] = "v"
+	}
+	f.add(t, f.point("m", "a", md))
+	f.add(t, f.point("m", "a", md))
+	decls, err := f.ring.LoadDeclarations(context.Background(), declSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decls["m"].Metadata
+	if len(got) != telemetry.MaxMetadataKeys || got["qits.k00"] != "v" || got["qits.k15"] != "v" {
+		t.Fatalf("metadata = %v, want qits.k00..qits.k15", got)
+	}
+	if _, has := got["qits.long"]; has {
+		t.Fatalf("the long value must be dropped")
+	}
+	if n := strings.Count(f.logs.String(), "over its bounds"); n != 1 {
+		t.Fatalf("want one warning for the bounds, got %d:\n%s", n, f.logs)
+	}
+
+	// Decoding bounds the metadata too, so the live stream stays small.
+	var kvs []*commonpb.KeyValue
+	for i := 0; i < 20; i++ {
+		kvs = append(kvs, strKV(fmt.Sprintf("qits.k%02d", i), "v"))
+	}
+	req := &colmetricspb.ExportMetricsServiceRequest{ResourceMetrics: []*metricspb.ResourceMetrics{{
+		ScopeMetrics: []*metricspb.ScopeMetrics{{Metrics: []*metricspb.Metric{{
+			Name: "m", Metadata: kvs,
+			Data: &metricspb.Metric_Gauge{Gauge: &metricspb.Gauge{DataPoints: []*metricspb.NumberDataPoint{{}}}},
+		}}}},
+	}}}
+	if pts := telemetry.DecodeMetrics(req, 1); len(pts[0].Metadata) != telemetry.MaxMetadataKeys {
+		t.Fatalf("decoded metadata has %d keys, want %d", len(pts[0].Metadata), telemetry.MaxMetadataKeys)
+	}
+	if out, cut := telemetry.BoundMetadata(map[string]string{"qits.a": "b"}); cut || len(out) != 1 {
+		t.Fatalf("small metadata must pass unchanged")
+	}
+}
+
+func TestDeclarationNeedsAnAcceptedSeries(t *testing.T) {
+	f := newDeclFixture(t, 1)
+	f.add(t, f.point("cpu", "a", nil))                                           // fills the shared cap
+	f.add(t, f.point("x", "a", map[string]string{"qits.chart": "pie"}))          // dropped: no series, no declaration
+	f.add(t, f.point("y", "a", map[string]string{telemetry.SeriesTTLKey: "5m"})) // dropped too
+	decls, err := f.ring.LoadDeclarations(context.Background(), declSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decls) != 0 {
+		t.Fatalf("declarations = %v, want none: no series of x or y was accepted", decls)
+	}
+	// With its own limit the series is accepted, so the declaration is stored.
+	f.add(t, f.point("x", "a", map[string]string{"qits.chart": "pie", telemetry.SeriesLimitKey: "1"}))
+	decls, err = f.ring.LoadDeclarations(context.Background(), declSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decls["x"].Limit != 1 || decls["x"].Metadata["qits.chart"] != "pie" {
+		t.Fatalf("declarations = %v, want x with limit 1", decls)
+	}
+}
+
+func TestShortTTLIsIgnored(t *testing.T) {
+	f := newDeclFixture(t, 500)
+	md := map[string]string{telemetry.SeriesTTLKey: "1s"}
+	f.add(t, f.point("m", "a", md))
+	f.clk.advance(10 * time.Second)
+	f.add(t, f.point("m", "b", md))
+	if got := f.series(t, "m"); strings.Join(got, ",") != "a,b" {
+		t.Fatalf("series = %v, want a,b: a TTL under 1m is ignored", got)
+	}
+	if n := strings.Count(f.logs.String(), "key="+telemetry.SeriesTTLKey); n != 1 {
+		t.Fatalf("want one warning for the short TTL, got %d:\n%s", n, f.logs)
+	}
+}
+
+func TestDeclarationGoesWhenItsPointsRotateOut(t *testing.T) {
+	pool := testkit.OpenDB(t)
+	clk := &clock{now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}
+	ring := telemetry.NewRingStore(pool, telemetry.RingConfig{
+		SegmentCount:   2,
+		KindQuotaBytes: 4000, // 2000 bytes per segment
+		Now:            clk.Now,
+	})
+	ctx := context.Background()
+	add := func(p telemetry.MetricPoint) {
+		t.Helper()
+		if err := ring.AddMetrics(ctx, []telemetry.MetricPoint{p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	declaredPoint := makeGaugeMetric("svc-d", "old", "a", 1, clk.now.UnixMilli())
+	declaredPoint.Metadata = map[string]string{"qits.chart": "pie"}
+	add(declaredPoint)
+	if decls, err := ring.LoadDeclarations(ctx, declSource); err != nil || len(decls) != 1 {
+		t.Fatalf("declarations = %v, %v; want old", decls, err)
+	}
+	// Fill both segments with another metric until old's points rotate out.
+	for i := 0; i < 100; i++ {
+		add(makeGaugeMetric("svc-d", "new", "a", float64(i), clk.now.UnixMilli()))
+	}
+	decls, err := ring.LoadDeclarations(ctx, declSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decls) != 0 {
+		t.Fatalf("declarations = %v, want none: old has no stored points left", decls)
 	}
 }
 

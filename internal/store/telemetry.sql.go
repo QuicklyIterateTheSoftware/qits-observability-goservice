@@ -83,6 +83,20 @@ func (q *Queries) DeleteMetricDeclarationsBySource(ctx context.Context, source s
 	return err
 }
 
+const deleteMetricDeclarationsWithoutPoints = `-- name: DeleteMetricDeclarationsWithoutPoints :exec
+DELETE FROM telemetry_metric_declarations d
+WHERE d.source = $1
+  AND NOT EXISTS (
+    SELECT 1 FROM telemetry_metrics m
+    WHERE m.source = d.source AND m.name = d.name
+  )
+`
+
+func (q *Queries) DeleteMetricDeclarationsWithoutPoints(ctx context.Context, source string) error {
+	_, err := q.db.Exec(ctx, deleteMetricDeclarationsWithoutPoints, source)
+	return err
+}
+
 const deleteRingStateBySource = `-- name: DeleteRingStateBySource :exec
 DELETE FROM telemetry_ring_state
 WHERE source = $1

@@ -165,3 +165,11 @@ FROM telemetry_metric_declarations d
 LEFT JOIN telemetry_metrics m ON m.source = d.source AND m.name = d.name
 GROUP BY d.source, d.name, d.metadata, m.series_key
 ORDER BY d.source ASC, d.name ASC;
+
+-- name: DeleteMetricDeclarationsWithoutPoints :exec
+DELETE FROM telemetry_metric_declarations d
+WHERE d.source = $1
+  AND NOT EXISTS (
+    SELECT 1 FROM telemetry_metrics m
+    WHERE m.source = d.source AND m.name = d.name
+  );

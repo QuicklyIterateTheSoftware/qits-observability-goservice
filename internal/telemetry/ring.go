@@ -533,7 +533,7 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 	if err != nil {
 		return err
 	}
-	decls, err := r.applyDeclarationsLocked(ctx, source, points)
+	decls, changes, err := r.planDeclarationsLocked(ctx, source, points)
 	if err != nil {
 		return err
 	}
@@ -605,6 +605,9 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 		})
 	}
 
+	if err := r.commitDeclarationsLocked(ctx, source, changes, known); err != nil {
+		return err
+	}
 	if droppedSeries > 0 {
 		if err := r.q.AddRingDroppedSeriesCount(ctx, store.AddRingDroppedSeriesCountParams{
 			Source:             source,
@@ -625,15 +628,17 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 		"attributes", "resource_attributes", "histogram", "received_at_millis", "size_bytes",
 	}
 
+	rotated := false
 	onRotate := func() {
 		// After truncating a metric segment, refresh known series on next ingest
 		// so evicted series free up their cap slots.
 		r.cacheMu.Lock()
 		delete(r.knownSeries, source)
 		r.cacheMu.Unlock()
+		rotated = true
 	}
 
-	return r.writeBatched(ctx, source, KindMetrics, partKey, len(prepared),
+	err = r.writeBatched(ctx, source, KindMetrics, partKey, len(prepared),
 		func(i int) int64 { return int64(prepared[i].size) },
 		func(seg int16, i int) []any {
 			row := prepared[i]
@@ -651,6 +656,23 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 		cols,
 		onRotate,
 	)
+	if err != nil || !rotated {
+		return err
+	}
+	return r.pruneDeclarationsLocked(ctx, source)
+}
+
+// pruneDeclarationsLocked removes the declarations of metrics with no stored
+// points left, so declarations cannot outlive their data. It runs after a
+// rotation truncated a segment. Caller must hold r.sourceMutex(source).
+func (r *RingStore) pruneDeclarationsLocked(ctx context.Context, source string) error {
+	if err := r.q.DeleteMetricDeclarationsWithoutPoints(ctx, source); err != nil {
+		return fmt.Errorf("prune metric declarations(%s): %w", source, err)
+	}
+	r.cacheMu.Lock()
+	delete(r.declared, source)
+	r.cacheMu.Unlock()
+	return nil
 }
 
 // getOrLoadSeriesLocked returns the source's series set. It is loaded from
@@ -713,14 +735,22 @@ func (r *RingStore) LoadDeclarations(ctx context.Context, source string) (map[st
 	return m, nil
 }
 
-// applyDeclarationsLocked stores the newest declaration of each metric in the
-// batch (the last point of a metric wins) and returns the source's declarations.
-// A metric that now declares nothing loses its stored declaration.
+// declarationChange is a declaration to store (md set) or to remove (md nil).
+type declarationChange struct {
+	name string
+	md   map[string]string
+	decl MetricDeclaration
+}
+
+// planDeclarationsLocked reads the newest declaration of each metric in the
+// batch (the last point of a metric wins). It returns the declarations to use
+// for this batch and the changes to store once the batch is counted.
+// A metric that now declares nothing loses its declaration.
 // Caller must hold r.sourceMutex(source).
-func (r *RingStore) applyDeclarationsLocked(ctx context.Context, source string, points []MetricPoint) (map[string]MetricDeclaration, error) {
+func (r *RingStore) planDeclarationsLocked(ctx context.Context, source string, points []MetricPoint) (map[string]MetricDeclaration, []declarationChange, error) {
 	decls, err := r.getOrLoadDeclarationsLocked(ctx, source)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	newest := map[string]map[string]string{}
 	var order []string
@@ -730,34 +760,84 @@ func (r *RingStore) applyDeclarationsLocked(ctx context.Context, source string, 
 		}
 		newest[pt.Name] = pt.Metadata
 	}
-	now := r.cfg.Now().UTC().Truncate(time.Microsecond)
+	effective := decls // cloned before the first change: the cache moves only on commit
+	cloned := false
+	var changes []declarationChange
+	added := 0
 	for _, name := range order {
-		md := newest[name]
+		md, cut := BoundMetadata(newest[name])
+		if cut {
+			r.warnOnce(r.warnedDecl, source+"\x00"+name+"\x00bounds",
+				"telemetry metric metadata over its bounds; dropping extra keys and long values",
+				"source", source, "metric", name, "maxKeys", MaxMetadataKeys, "maxValueBytes", MaxMetadataValueBytes)
+		}
 		old, had := decls[name]
 		if (had && sameMetadata(old.Metadata, md)) || (!had && len(md) == 0) {
 			continue
 		}
+		if !cloned {
+			effective, cloned = maps.Clone(decls), true
+		}
 		if len(md) == 0 {
-			if err := r.q.DeleteMetricDeclaration(ctx, store.DeleteMetricDeclarationParams{Source: source, Name: name}); err != nil {
-				return nil, fmt.Errorf("delete metric declaration(%s, %s): %w", source, name, err)
-			}
-			delete(decls, name)
+			delete(effective, name)
+			changes = append(changes, declarationChange{name: name})
 			continue
 		}
-		raw, err := json.Marshal(md)
-		if err != nil {
-			return nil, err
-		}
-		if err := r.q.UpsertMetricDeclaration(ctx, store.UpsertMetricDeclarationParams{
-			Source: source, Name: name, Metadata: raw, UpdatedAt: now,
-		}); err != nil {
-			return nil, fmt.Errorf("store metric declaration(%s, %s): %w", source, name, err)
+		// At most MaxMetricSeries declared metrics per source, so a sender
+		// cannot grow the table without bound.
+		if !had {
+			if len(decls)+added >= r.cfg.MaxMetricSeries {
+				r.warnOnce(r.warnedDecl, source+"\x00declarations",
+					"telemetry metric declarations cap reached for source; ignoring new declarations",
+					"source", source, "cap", r.cfg.MaxMetricSeries)
+				continue
+			}
+			added++
 		}
 		d := ParseDeclaration(maps.Clone(md))
-		decls[name] = d
 		r.warnInvalidOnce(source, name, d)
+		effective[name] = d
+		changes = append(changes, declarationChange{name: name, md: md, decl: d})
 	}
-	return decls, nil
+	return effective, changes, nil
+}
+
+// commitDeclarationsLocked stores the planned changes. A declaration is stored
+// only for a metric that has a series: one accepted in this batch, or one
+// already stored. So a metric whose every series was dropped leaves nothing.
+// Caller must hold r.sourceMutex(source).
+func (r *RingStore) commitDeclarationsLocked(ctx context.Context, source string, changes []declarationChange, known *sourceSeries) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	decls, err := r.getOrLoadDeclarationsLocked(ctx, source)
+	if err != nil {
+		return err
+	}
+	now := r.cfg.Now().UTC().Truncate(time.Microsecond)
+	for _, c := range changes {
+		if c.md == nil {
+			if err := r.q.DeleteMetricDeclaration(ctx, store.DeleteMetricDeclarationParams{Source: source, Name: c.name}); err != nil {
+				return fmt.Errorf("delete metric declaration(%s, %s): %w", source, c.name, err)
+			}
+			delete(decls, c.name)
+			continue
+		}
+		if known.perMetric[c.name] == 0 {
+			continue
+		}
+		raw, err := json.Marshal(c.md)
+		if err != nil {
+			return err
+		}
+		if err := r.q.UpsertMetricDeclaration(ctx, store.UpsertMetricDeclarationParams{
+			Source: source, Name: c.name, Metadata: raw, UpdatedAt: now,
+		}); err != nil {
+			return fmt.Errorf("store metric declaration(%s, %s): %w", source, c.name, err)
+		}
+		decls[c.name] = c.decl
+	}
+	return nil
 }
 
 // expireSeriesLocked removes the series that outlived the TTL their metric declares,
@@ -781,12 +861,17 @@ func (r *RingStore) expireSeriesLocked(known *sourceSeries, decls map[string]Met
 }
 
 func (r *RingStore) warnCapOnce(key, msg string, args ...any) {
+	r.warnOnce(r.warnedCap, key, msg, args...)
+}
+
+// warnOnce logs msg the first time key is seen in warned.
+func (r *RingStore) warnOnce(warned map[string]bool, key, msg string, args ...any) {
 	r.cacheMu.Lock()
 	defer r.cacheMu.Unlock()
-	if r.warnedCap[key] {
+	if warned[key] {
 		return
 	}
-	r.warnedCap[key] = true
+	warned[key] = true
 	r.cfg.Log.Warn(msg, args...)
 }
 
