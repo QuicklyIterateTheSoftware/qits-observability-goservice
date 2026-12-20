@@ -22,6 +22,9 @@ var entityDocs = entitydocs.Options{
 		"metric_rule": entitydocs.Domain(
 			"getMetricRule", "listMetricRules",
 		),
+		"metric_rule_pending_release": entitydocs.Technical(
+			"Release-listener queue holding the newest SoftwareRelease per repository seen during a catch-up, loaded once the consumer reaches the head of the log.",
+		),
 		"metric_rule_point": entitydocs.Technical(
 			"Raw metric history evaluated by metric rules; readers see it only aggregated in getMetricRule points.",
 		),

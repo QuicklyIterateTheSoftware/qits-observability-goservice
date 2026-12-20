@@ -69,6 +69,16 @@ erDiagram
     text version "not null"
     boolean warming_up "not null"
   }
+  %% metric_rule_pending_release: qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRulePendingRelease (service)
+  metric_rule_pending_release {
+    text repository_id PK "not null"
+    text package_name "not null"
+    text package_type "not null"
+    text project_id "not null"
+    timestamptz queued_at "not null"
+    text repo_name "not null"
+    text version "not null"
+  }
   %% metric_rule_point: qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRulePoint (service)
   metric_rule_point {
     text source_key PK "not null"
