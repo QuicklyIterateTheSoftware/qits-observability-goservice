@@ -101,7 +101,12 @@ func Load() (Config, error) {
 		return fmt.Sprintf("https://%s.qits.%s%s", label, domain, suffix)
 	}
 
-	githostURL := strings.TrimRight(strings.TrimSpace(os.Getenv("QITS_OBSERVABILITY_GITHOST_URL")), "/")
+	// The githost is addressed at https://githost.qits.<domain>, as
+	// qits-projects and qits-release address it: that host gets the
+	// service's bearer by default (httpx.BearerAllowed). The wire alias is
+	// the fallback only when no domain is known; peers.NewGitHostBlobs
+	// admits whatever origin is configured to the bearer (qits-4266).
+	githostURL := peer("QITS_OBSERVABILITY_GITHOST_URL", "githost", "")
 	if githostURL == "" {
 		githostURL = fmt.Sprintf("http://%s-qits-githost-goservice:8080", env)
 	}

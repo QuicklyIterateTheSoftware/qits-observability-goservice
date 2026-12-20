@@ -154,9 +154,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 
 	var declSource rules.DeclarationSource
 	if cfg.GithostEnabled && cfg.GithostURL != "" {
-		ghClient := httpx.NewClient(tokens)
-		ghClient.Timeout = cfg.GithostTimeout
-		declSource = &peers.GitHostBlobs{BaseURL: cfg.GithostURL, Client: ghClient}
+		declSource = peers.NewGitHostBlobs(cfg.GithostURL, tokens, cfg.GithostTimeout)
 	}
 	var issueDesk rules.IssueDesk
 	if cfg.ProjectsEnabled && cfg.ProjectsURL != "" {

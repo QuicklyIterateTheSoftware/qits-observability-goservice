@@ -7,7 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
 )
 
 // CommitSHAHeader is returned by qits-githost-goservice on blob reads.
@@ -31,6 +35,23 @@ func (e *ReadError) Error() string { return e.Msg }
 type GitHostBlobs struct {
 	BaseURL string
 	Client  *http.Client
+}
+
+// NewGitHostBlobs builds the reader with a client that sends the service's
+// bearer to baseURL's origin. httpx.NewClient alone sends it only to https
+// hosts under qits.<domain>, so a configured wire alias such as
+// http://dev-qits-githost-goservice:8080 got no bearer and every read
+// answered 401 (qits-4266). The base URL is the operator's setting and names
+// the platform's githost, so its origin may get the bearer.
+func NewGitHostBlobs(baseURL string, tokens httpx.TokenSource, timeout time.Duration) *GitHostBlobs {
+	t := &httpx.Transport{Tokens: tokens}
+	if u, err := url.Parse(strings.TrimSpace(baseURL)); err == nil && u.Scheme != "" && u.Host != "" {
+		t.AllowedHosts = []string{u.Scheme + "://" + u.Host}
+	}
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	return &GitHostBlobs{BaseURL: baseURL, Client: &http.Client{Transport: t, Timeout: timeout}}
 }
 
 // Read fetches path at refs/tags/<version>. Returns (nil, nil) on 404.
