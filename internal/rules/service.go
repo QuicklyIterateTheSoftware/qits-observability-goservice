@@ -822,7 +822,13 @@ func formatNum(v *float64) string {
 	if math.IsNaN(*v) || math.IsInf(*v, 0) {
 		return strconv.FormatFloat(*v, 'g', -1, 64)
 	}
-	return strconv.FormatFloat(*v, 'g', 6, 64)
+	// Six significant digits, written plainly between 1e-6 and 1e12 as the Java
+	// RuleIssues.number did (1234567 is "1234570", never "1.23457e+06").
+	rounded, _ := strconv.ParseFloat(strconv.FormatFloat(*v, 'g', 6, 64), 64)
+	if abs := math.Abs(rounded); abs >= 1e-6 && abs < 1e12 {
+		return strconv.FormatFloat(rounded, 'f', -1, 64)
+	}
+	return strconv.FormatFloat(rounded, 'g', -1, 64)
 }
 
 func deref(s *string) string {
