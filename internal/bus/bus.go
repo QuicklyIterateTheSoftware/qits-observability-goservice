@@ -8,7 +8,9 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -114,9 +116,35 @@ func (p *Publisher) Publish(ctx context.Context, name string, payload any) error
 	if b == nil {
 		return nil
 	}
+	id, at := stamp(payload)
 	_, err := b.Publish(ctx, eventstream.Event{
-		Name:    name,
-		Payload: payload,
+		ID:         id,
+		Name:       name,
+		OccurredAt: at,
+		Payload:    payload,
 	})
 	return err
+}
+
+// stamp reads the event's own eventId and occurredAt from its payload, so the
+// envelope carries them as the Java QitsEvent did: an ErrorIssueOpened
+// happened at the issue's first_seen and a RuleStateChanged at the
+// transition, not when the flush got round to publishing it. A payload
+// without them (or with an eventId that is no UUID) leaves the bus to pick.
+func stamp(payload any) (string, time.Time) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", time.Time{}
+	}
+	var head struct {
+		EventID    string    `json:"eventId"`
+		OccurredAt time.Time `json:"occurredAt"`
+	}
+	if json.Unmarshal(raw, &head) != nil {
+		return "", time.Time{}
+	}
+	if _, err := uuid.Parse(head.EventID); err != nil {
+		head.EventID = ""
+	}
+	return head.EventID, head.OccurredAt
 }
