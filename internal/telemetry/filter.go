@@ -92,11 +92,14 @@ func (f *Filter) IsEmpty() bool {
 
 // ParseSubscribeFrame parses a whole WebSocket frame {"subscribe": [...]}.
 func ParseSubscribeFrame(raw []byte) (*Filter, error) {
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return nil, fmt.Errorf("not JSON: %w", err)
+	if !json.Valid(raw) {
+		var v any
+		return nil, fmt.Errorf("not JSON: %w", json.Unmarshal(raw, &v))
 	}
-	if obj == nil {
+	// Valid JSON that is not an object (an array, a string, null) is refused
+	// with the same reason as Java's TelemetryFilter.parse, not as "not JSON".
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return nil, fmt.Errorf("a frame must be a JSON object: {\"subscribe\": [...]}")
 	}
 	sub, ok := obj["subscribe"]
@@ -173,7 +176,7 @@ func parseCondition(raw json.RawMessage, where string) (filterCondition, error) 
 	switch op {
 	case opExists:
 		var b bool
-		if len(valRaw) == 0 || json.Unmarshal(valRaw, &b) != nil {
+		if len(valRaw) == 0 || string(valRaw) == "null" || json.Unmarshal(valRaw, &b) != nil {
 			return filterCondition{}, fmt.Errorf("%s: 'exists' needs a boolean value", where)
 		}
 		return filterCondition{field: field, key: key, op: op, exists: b}, nil
@@ -221,7 +224,7 @@ func parseMinSeverityJSON(raw json.RawMessage, where string) (int32, error) {
 }
 
 func jsonText(raw json.RawMessage) (string, bool) {
-	if len(raw) == 0 {
+	if len(raw) == 0 || string(raw) == "null" {
 		return "", false
 	}
 	var s string
