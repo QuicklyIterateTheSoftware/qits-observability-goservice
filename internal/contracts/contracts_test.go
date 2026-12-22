@@ -27,7 +27,10 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	contracts.RoleFindingsFail = true
+	testkit.Main(m)
+}
 
 func start(t *testing.T) (*testkit.Env, *providerStates, func(*http.Request)) {
 	env := testkit.Start(t)
@@ -52,7 +55,6 @@ func TestOpenAPI(t *testing.T) {
 // in golden-masters/index.json against the PostgreSQL-backed Go service.
 func TestGoldenMasters(t *testing.T) {
 	env, s, prepare := start(t)
-	handlers := s.handlers()
 	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
 		BaseURL: env.URL,
 		Prepare: prepare,
@@ -61,14 +63,28 @@ func TestGoldenMasters(t *testing.T) {
 			// are published asynchronously off the request thread.
 			return nil
 		},
-		Setup: func(t *testing.T, state string) map[string]any {
-			setup, ok := handlers[state]
-			if !ok {
-				t.Fatalf("no provider state %q", state)
-			}
-			s.t = t
-			env.Reset(t)
-			return setup()
+		Setup: s.setUp,
+	})
+}
+
+// setUp empties the service and brings it into one state of the golden masters.
+func (p *providerStates) setUp(t *testing.T, state string) map[string]any {
+	setup, ok := p.handlers()[state]
+	if !ok {
+		t.Fatalf("no provider state %q", state)
+	}
+	p.t = t
+	p.env.Reset(t)
+	return setup()
+}
+
+// TestRoles holds the roles docs/openapi.yml names to the running service.
+func TestRoles(t *testing.T) {
+	env, s, _ := start(t)
+	contracts.CheckRoles(t, contracts.RolesOptions{
+		Golden: contracts.GoldenOptions{BaseURL: env.URL, Setup: s.setUp},
+		Authorization: func(t *testing.T, roles ...string) string {
+			return "Bearer " + env.Idp.Mint(t, "caller", roles...)
 		},
 	})
 }
