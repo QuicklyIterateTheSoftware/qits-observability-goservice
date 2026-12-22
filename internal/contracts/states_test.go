@@ -72,6 +72,7 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 			return map[string]any{"project": "contract", "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
 		},
 		"daily memory of two platform services": p.dailyMemory,
+		"a metric rule with an open issue":      p.ruleWithOpenIssue,
 	}
 }
 
@@ -655,6 +656,17 @@ func (p *providerStates) metricRules() map[string]any {
 		"ruleId":       "latency-p95",
 		"project":      rulesProjectID,
 	}
+}
+
+// ruleWithOpenIssue is metricRules with the issue the desk opened for
+// latency-p95 still open (qits-4748), so a consumer can show its link.
+func (p *providerStates) ruleWithOpenIssue() map[string]any {
+	params := p.metricRules()
+	issue := "contract-00000001-9"
+	if ok, err := p.env.RuleStore.SetOpenIssue(context.Background(), rulesRepoID, "latency-p95", &issue); !ok || err != nil {
+		p.t.Fatalf("SetOpenIssue: %v %v", ok, err)
+	}
+	return params
 }
 
 func latencyHistogram(at uint64, route string, buckets ...uint64) *metricspb.Metric {

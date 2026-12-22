@@ -4,6 +4,36 @@
   "publishesRecorded": true,
   "states": [
     {
+      "name": "a metric rule with an open issue",
+      "slug": "a-metric-rule-with-an-open-issue",
+      "params": {
+        "project": "00000000-0000-4000-8000-0000000000b1",
+        "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+        "ruleId": "latency-p95"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMetricRule",
+          "method": "GET",
+          "path": "/observability/api/rules/{repositoryId}/{ruleId}",
+          "status": 200,
+          "file": "a-metric-rule-with-an-open-issue/getMetricRule.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.rule.since",
+              "$.rule.coveredFrom",
+              "$.transitions[*].at",
+              "$.points[*].at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "an empty telemetry buffer",
       "slug": "an-empty-telemetry-buffer",
       "params": {
