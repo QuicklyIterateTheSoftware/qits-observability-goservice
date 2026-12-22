@@ -69,6 +69,22 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"metric rules of a deployed repository":    p.metricRules,
 		"a metric rule with an open issue":         p.ruleWithOpenIssue,
 		"daily memory of two platform services":    p.dailyMemory,
+
+		// The same rows, read with each of the other filters a page offers (qits-4751).
+		"daily memory of two platform services, today":   p.with(p.dailyMemory, "days", "1"),
+		"daily memory of two platform services, 7 days":  p.with(p.dailyMemory, "days", "7"),
+		"daily memory of two platform services, 35 days": p.with(p.dailyMemory, "days", "35"),
+		"stored error issues, the dismissed ones":        p.with(p.storedErrorIssues, "state", "DISMISSED"),
+		"stored error issues, all of them":               p.with(p.storedErrorIssues, "state", "ALL"),
+	}
+}
+
+// with is the state setup, with one parameter set to value.
+func (p *providerStates) with(setup func() map[string]any, param, value string) func() map[string]any {
+	return func() map[string]any {
+		params := setup()
+		params[param] = value
+		return params
 	}
 }
 

@@ -1,0 +1,25 @@
+{
+  "issues": [
+    {
+      "fingerprint": "00112233445566778899aabbccddeeff",
+      "state": "DISMISSED",
+      "serviceName": "qits-example",
+      "exceptionType": "java.util.concurrent.TimeoutException",
+      "location": "eu.example.ReportJob.run",
+      "message": "report timed out",
+      "sampleMessage": "report timed out",
+      "sampleTraceId": null,
+      "firstSeen": "2026-01-01T00:00:00Z",
+      "lastSeen": "2026-01-01T00:00:00Z",
+      "firstVersion": "2026.1231.120000",
+      "lastVersion": "2026.1231.120000",
+      "occurrences": 2,
+      "regressions": 1,
+      "regressedAt": "2026-01-01T00:00:00Z",
+      "dismissedAt": "2026-01-01T00:00:00Z",
+      "dismissedBy": "operator"
+    }
+  ],
+  "total": 1,
+  "truncated": false
+}

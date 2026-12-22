@@ -204,6 +204,90 @@
       ]
     },
     {
+      "name": "daily memory of two platform services, 35 days",
+      "slug": "daily-memory-of-two-platform-services-35-days",
+      "params": {
+        "days": "35"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMemoryReport",
+          "method": "GET",
+          "path": "/observability/api/memory",
+          "query": {
+            "days": "{days}"
+          },
+          "status": 200,
+          "file": "daily-memory-of-two-platform-services-35-days/getMemoryReport.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.services[*].versions[*].firstSeenAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "daily memory of two platform services, 7 days",
+      "slug": "daily-memory-of-two-platform-services-7-days",
+      "params": {
+        "days": "7"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMemoryReport",
+          "method": "GET",
+          "path": "/observability/api/memory",
+          "query": {
+            "days": "{days}"
+          },
+          "status": 200,
+          "file": "daily-memory-of-two-platform-services-7-days/getMemoryReport.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.services[*].versions[*].firstSeenAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "daily memory of two platform services, today",
+      "slug": "daily-memory-of-two-platform-services-today",
+      "params": {
+        "days": "1"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMemoryReport",
+          "method": "GET",
+          "path": "/observability/api/memory",
+          "query": {
+            "days": "{days}"
+          },
+          "status": 200,
+          "file": "daily-memory-of-two-platform-services-today/getMemoryReport.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.services[*].versions[*].firstSeenAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "metric history from one platform service",
       "slug": "metric-history-from-one-platform-service",
       "params": {
@@ -367,6 +451,72 @@
           "frozen": {
             "ids": [],
             "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stored error issues, all of them",
+      "slug": "stored-error-issues-all-of-them",
+      "params": {
+        "dismissedFingerprint": "00112233445566778899aabbccddeeff",
+        "fingerprint": "0123456789abcdef0123456789abcdef",
+        "service": "qits-example",
+        "state": "ALL",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listErrorIssues",
+          "method": "GET",
+          "path": "/observability/api/error-issues",
+          "query": {
+            "state": "{state}"
+          },
+          "status": 200,
+          "file": "stored-error-issues-all-of-them/listErrorIssues.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.issues[*].firstSeen",
+              "$.issues[*].lastSeen"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stored error issues, the dismissed ones",
+      "slug": "stored-error-issues-the-dismissed-ones",
+      "params": {
+        "dismissedFingerprint": "00112233445566778899aabbccddeeff",
+        "fingerprint": "0123456789abcdef0123456789abcdef",
+        "service": "qits-example",
+        "state": "DISMISSED",
+        "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listErrorIssues",
+          "method": "GET",
+          "path": "/observability/api/error-issues",
+          "query": {
+            "state": "{state}"
+          },
+          "status": 200,
+          "file": "stored-error-issues-the-dismissed-ones/listErrorIssues.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.issues[*].firstSeen",
+              "$.issues[*].lastSeen"
+            ],
             "strings": [],
             "listFilteredTo": null
           }
