@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "commands": {
+    "observe issues dismiss": {
+      "args": [
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "observe issues list": {
+      "args": [
+        {
+          "names": [
+            "--limit"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--service"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--state"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "observe rules show": {
+      "args": [
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "\u003c2\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "observe sources": {},
+    "observe store": {}
+  }
+}

@@ -897,18 +897,45 @@ paths:
   /observability/api/error-issues:
     get:
       operationId: listErrorIssues
+      x-qits-action:
+        version: 1
+        command: observe issues list
+        summary: "The stored error issues, the last seen first: fingerprint, state,
+          service, how often it occurred, when it was last seen, and its exception
+          type and message."
+        notes:
+        - The fingerprint is what show and dismiss take.
+        examples:
+        - qits observe issues list
+        - qits observe issues list --state ALL --service qits-ci
+        - qits observe issues list --state DISMISSED -o json
+        args:
+          state: {}
+          service: {}
+          limit: {}
+        output:
+          rows: issues
+          columns: [fingerprint, state, serviceName, occurrences, lastSeen, exceptionType,
+            message]
+          warn: { truncated: There are more issues. Raise --limit for more. }
       parameters:
       - name: limit
+        description: "At most n issues, 1 to 1000. Default: 200."
         in: query
         schema:
           type: integer
           format: int32
           default: 200
+          minimum: 1
+          maximum: 1000
       - name: service
+        description: Only issues of this service.name.
         in: query
         schema:
           type: string
       - name: state
+        description: "Only issues in this state: OPEN, DISMISSED or ALL. Default:
+          OPEN."
         in: query
         schema:
           type: string
@@ -920,6 +947,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListErrorIssuesResponse"
+        "400":
+          description: limit is not 1 to 1000, or state is none of the three
         "401":
           description: Not Authorized
         "403":
@@ -971,8 +1000,23 @@ paths:
   /observability/api/error-issues/{fingerprint}/dismiss:
     post:
       operationId: dismissErrorIssue
+      x-qits-action:
+        version: 1
+        command: observe issues dismiss
+        summary: "Dismiss an error issue: it is closed until its fingerprint occurs
+          again, when it opens again as a regression and keeps its history."
+        notes:
+        - "A person decides this: qits:admin, qits:admin-agent or qits:desk-admin may,
+          and the agent credential (qits:agent) is refused with HTTP 403."
+        examples:
+        - qits observe issues dismiss 0123456789abcdef0123456789abcdef
+        args:
+          fingerprint: { position: 1, completes: observe issues list }
+        output:
+          columns: [fingerprint, state]
       parameters:
       - name: fingerprint
+        description: "The issue's fingerprint, 32 lower-case hex characters."
         in: path
         required: true
         schema:
@@ -984,10 +1028,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorIssueDto"
+        "400":
+          description: The fingerprint is not 32 lower-case hex characters
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: No such error issue
       summary: Dismiss
       tags:
       - Error Issue Controller
@@ -1079,13 +1127,37 @@ paths:
   /observability/api/rules/{repositoryId}/{ruleId}:
     get:
       operationId: getMetricRule
+      x-qits-action:
+        version: 1
+        command: observe rules show
+        summary: "One metric rule in full: its state and value, the metric it watches
+          and how, its thresholds, the version that declared it, then its state transitions
+          and the points of its recent evaluation (time, value, state), in the order
+          the service sends them."
+        notes:
+        - "The table counts the transitions and points. -o json prints the service's
+          answer: {\"rule\": ..., \"transitions\": [...], \"points\": [...]}."
+        examples:
+        - qits observe rules show 00000000-0000-4000-8000-0000000000a1 latency-p95
+        - qits observe rules show <repositoryId> <ruleId> -o json
+        args:
+          repositoryId: { position: 1 }
+          ruleId: { position: 2 }
+        output:
+          columns: [rule.repoName, rule.ruleId, rule.description, rule.state, rule.since,
+            rule.value, rule.repositoryId, rule.projectId, rule.application, rule.metric,
+            rule.where, rule.aggregation, rule.window, rule.direction, rule.warn, rule.crit,
+            rule.warmingUp, rule.coveredFrom, rule.error, rule.note, rule.version, rule.commitSha,
+            rule.openIssue, transitions, points]
       parameters:
       - name: repositoryId
+        description: "The repository's id, as `qits observe rules list` shows it."
         in: path
         required: true
         schema:
           type: string
       - name: ruleId
+        description: "The rule's id within its repository."
         in: path
         required: true
         schema:
@@ -1101,6 +1173,8 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: No such metric rule
       summary: Get
       tags:
       - Metric Rule Controller
@@ -1418,6 +1492,20 @@ paths:
   /observability/api/telemetry/sources:
     get:
       operationId: listTelemetrySources
+      x-qits-action:
+        version: 1
+        command: observe sources
+        summary: "List the buckets qits-observability holds telemetry in: each one's
+          key, kind (SERVICE, WORKSPACE or UNSCOPED), label, repository and workspace
+          ids, and how many spans, logs and metric series it holds."
+        notes:
+        - The key is what --source takes; pass it back as it is.
+        examples:
+        - qits observe sources
+        - qits observe sources -o json
+        output:
+          rows: sources
+          columns: [key, kind, label, spans, logs, metricSeries, newestReceivedAt]
       responses:
         "200":
           description: OK
@@ -1441,6 +1529,21 @@ paths:
   /observability/api/telemetry/store:
     get:
       operationId: getTelemetryStore
+      x-qits-action:
+        version: 1
+        command: observe store
+        summary: "Show the telemetry buffer's own state: since when it runs, its size
+          and limits, how many buckets it holds, and how many records it evicted or
+          dropped."
+        notes:
+        - -o json adds the caps per bucket and each metric that declares its own series
+          limit.
+        examples:
+        - qits observe store
+        - qits observe store -o json
+        output:
+          columns: [startedAt, totalBytes, maxTotalBytes, maxBytesPerSource, sourceCount,
+            evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints]
       responses:
         "200":
           description: OK
@@ -1564,6 +1667,23 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+x-qits-action-groups:
+  observe issues:
+    summary: "Stored error issues: every ERROR log of a platform service, folded by
+      its fingerprint into one issue with a count, hourly counts, versions and a sample
+      stack trace."
+    notes:
+    - An issue stays OPEN until a person dismisses it, and opens again when it recurs.
+    - list reads the issues, show one issue in full and the tickets made from it, dismiss
+      closes one.
+  observe rules:
+    summary: "Metric rules: the thresholds a deployed repository declares over its own
+      metrics, evaluated by qits-observability."
+    notes:
+    - A rule is OK, WARN or CRIT, has NO_DATA when its metric has not arrived, and is
+      INVALID when it cannot be evaluated.
+    - list reads the rules, not-OK first; show one rule with its transitions and evaluation
+      points.
 x-qits-subtrees:
   /observability/api/otel/v1/:
     post:
