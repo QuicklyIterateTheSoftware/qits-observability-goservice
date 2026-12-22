@@ -60,6 +60,15 @@ type providerStates struct {
 
 func (p *providerStates) handlers() map[string]func() map[string]any {
 	return map[string]func() map[string]any{
+		"a metric rule with an open issue": p.ruleWithOpenIssue,
+
+		// The same rows, read with each of the other filters a page offers (qits-4751).
+		"daily memory of two platform services, today":   p.with(p.dailyMemory, "days", "1"),
+		"daily memory of two platform services, 7 days":  p.with(p.dailyMemory, "days", "7"),
+		"daily memory of two platform services, 35 days": p.with(p.dailyMemory, "days", "35"),
+		"stored error issues, the dismissed ones":        p.with(p.storedErrorIssues, "state", "DISMISSED"),
+		"stored error issues, all of them":               p.with(p.storedErrorIssues, "state", "ALL"),
+
 		"an empty telemetry buffer":                p.emptyBuffer,
 		"telemetry from one platform service":      p.oneService,
 		"telemetry records of every kind":          p.recordsOfEveryKind,
@@ -72,7 +81,15 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 			return map[string]any{"project": "contract", "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
 		},
 		"daily memory of two platform services": p.dailyMemory,
-		"a metric rule with an open issue":      p.ruleWithOpenIssue,
+	}
+}
+
+// with is the state setup, with one parameter set to value.
+func (p *providerStates) with(setup func() map[string]any, param, value string) func() map[string]any {
+	return func() map[string]any {
+		params := setup()
+		params[param] = value
+		return params
 	}
 }
 
