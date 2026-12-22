@@ -939,6 +939,7 @@ paths:
         in: query
         schema:
           type: string
+          enum: [OPEN, DISMISSED, ALL]
           default: OPEN
       responses:
         "200":
