@@ -60,15 +60,7 @@ type providerStates struct {
 
 func (p *providerStates) handlers() map[string]func() map[string]any {
 	return map[string]func() map[string]any{
-		"an empty telemetry buffer":                p.emptyBuffer,
-		"telemetry from one platform service":      p.oneService,
-		"telemetry records of every kind":          p.recordsOfEveryKind,
-		"telemetry from two platform services":     p.twoServices,
-		"stored error issues":                      p.storedErrorIssues,
-		"metric history from one platform service": p.metricHistory,
-		"metric rules of a deployed repository":    p.metricRules,
-		"a metric rule with an open issue":         p.ruleWithOpenIssue,
-		"daily memory of two platform services":    p.dailyMemory,
+		"a metric rule with an open issue": p.ruleWithOpenIssue,
 
 		// The same rows, read with each of the other filters a page offers (qits-4751).
 		"daily memory of two platform services, today":   p.with(p.dailyMemory, "days", "1"),
@@ -76,6 +68,15 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"daily memory of two platform services, 35 days": p.with(p.dailyMemory, "days", "35"),
 		"stored error issues, the dismissed ones":        p.with(p.storedErrorIssues, "state", "DISMISSED"),
 		"stored error issues, all of them":               p.with(p.storedErrorIssues, "state", "ALL"),
+
+		"an empty telemetry buffer":                p.emptyBuffer,
+		"telemetry from one platform service":      p.oneService,
+		"telemetry records of every kind":          p.recordsOfEveryKind,
+		"telemetry from two platform services":     p.twoServices,
+		"stored error issues":                      p.storedErrorIssues,
+		"metric history from one platform service": p.metricHistory,
+		"metric rules of a deployed repository":    p.metricRules,
+		"daily memory of two platform services":    p.dailyMemory,
 	}
 }
 
