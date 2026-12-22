@@ -3,6 +3,7 @@
     {
       "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01",
       "serviceName": "qits-example",
+      "message": "GET /invoices: invoice store unreachable",
       "errorSpans": [
         {
           "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01",
@@ -24,17 +25,17 @@
               "name": "exception",
               "epochNanos": 1767225600700000000,
               "attributes": {
-                "exception.type": "java.lang.IllegalStateException",
                 "exception.message": "invoice store unreachable",
-                "exception.stacktrace": "java.lang.IllegalStateException: invoice store unreachable\n\tat eu.example.InvoiceResource.list(InvoiceResource.java:42)\n"
+                "exception.stacktrace": "java.lang.IllegalStateException: invoice store unreachable\n\tat eu.example.InvoiceResource.list(InvoiceResource.java:42)\n",
+                "exception.type": "java.lang.IllegalStateException"
               },
               "exception": true
             }
           ],
           "resourceAttributes": {
+            "deployment.environment.name": "dev",
             "service.name": "qits-example",
-            "service.version": "2026.1231.120000",
-            "deployment.environment.name": "dev"
+            "service.version": "2026.1231.120000"
           }
         }
       ],
@@ -49,13 +50,13 @@
           "serviceName": "qits-example",
           "source": "_service/qits-example",
           "attributes": {
-            "exception.type": "java.lang.IllegalStateException",
-            "exception.message": "invoice store unreachable"
+            "exception.message": "invoice store unreachable",
+            "exception.type": "java.lang.IllegalStateException"
           },
           "resourceAttributes": {
+            "deployment.environment.name": "dev",
             "service.name": "qits-example",
-            "service.version": "2026.1231.120000",
-            "deployment.environment.name": "dev"
+            "service.version": "2026.1231.120000"
           }
         }
       ]

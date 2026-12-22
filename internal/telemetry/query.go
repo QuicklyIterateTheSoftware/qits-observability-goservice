@@ -419,11 +419,30 @@ func (q *QueryService) ErrorsIn(ctx context.Context, sourceKey, service string, 
 		groups = append(groups, TelemetryErrorGroupDto{
 			TraceID:     tid,
 			ServiceName: svc,
+			Message:     firstMessage(spList, lgList),
 			ErrorSpans:  spDtos,
 			ErrorLogs:   lgDtos,
 		})
 	}
 	return paginateHead(groups, limit), nil
+}
+
+// firstMessage is what the first span says, else the first log.
+func firstMessage(spans []StoredSpan, logs []StoredLog) string {
+	text := ""
+	if len(spans) > 0 {
+		text = spans[0].Name
+		if spans[0].StatusMessage != "" {
+			text += ": " + spans[0].StatusMessage
+		}
+	} else if len(logs) > 0 {
+		text = logs[0].Body
+	}
+	text, _, _ = strings.Cut(strings.TrimSpace(text), "\n")
+	if r := []rune(text); len(r) > 300 {
+		text = string(r[:300]) + "…"
+	}
+	return strings.TrimSpace(text)
 }
 
 // TracesIn implements listTelemetryTraces.

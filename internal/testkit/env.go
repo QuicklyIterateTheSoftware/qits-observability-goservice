@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
+	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
@@ -140,6 +141,13 @@ type Env struct {
 	URL           string
 }
 
+// ProjectID is the id of the project "contract", the one the server knows.
+const ProjectID = "00000000-0000-4000-8000-0000000000b1"
+
+func projects(context.Context) ([]peers.Project, error) {
+	return []peers.Project{{ID: ProjectID, Slug: "contract", Name: "Contract"}}, nil
+}
+
 // Start boots a migrated DB, fake IDP, and the full HTTP server.
 func Start(t *testing.T) *Env {
 	t.Helper()
@@ -187,6 +195,7 @@ func Start(t *testing.T) *Env {
 		Rules:         rulesSvc,
 		Memory:        memoryTracker,
 		Probes:        &health.Registry{},
+		Projects:      projects,
 		Now:           clk.Now,
 		Log:           log,
 	})

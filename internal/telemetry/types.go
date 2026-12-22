@@ -529,6 +529,7 @@ type TelemetryTraceSummaryDto struct {
 type TelemetryErrorGroupDto struct {
 	TraceID     string             `json:"traceId"`
 	ServiceName string             `json:"serviceName"`
+	Message     string             `json:"message"` // what the first error says, in one line
 	ErrorSpans  []TelemetrySpanDto `json:"errorSpans"`
 	ErrorLogs   []TelemetryLogDto  `json:"errorLogs"`
 }

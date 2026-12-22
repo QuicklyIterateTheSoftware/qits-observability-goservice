@@ -14,25 +14,25 @@ import (
 )
 
 const (
-	MaxMessageLength      = 200
-	MaxSampleMessage      = 1000
-	MaxSampleStacktrace   = 16384
-	DefaultInAppPrefix    = "eu.wohlben.qits."
+	MaxMessageLength    = 200
+	MaxSampleMessage    = 1000
+	MaxSampleStacktrace = 16384
+	DefaultInAppPrefix  = "eu.wohlben.qits."
 )
 
 var (
-	reFingerprint   = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	reFrame         = regexp.MustCompile(`(?m)^\s*at ([\w$.]+)\.([\w$<>]+)\(`)
-	reLambda        = regexp.MustCompile(`^lambda\$(.+)\$\d+$`)
-	reGenerated     = regexp.MustCompile(`\$\$.*$`)
-	reProxy         = regexp.MustCompile(`(_Subclass|_ClientProxy)+$`)
-	reHashSuffix    = regexp.MustCompile(`_[A-Za-z0-9_-]{20,}.*$`)
-	reAnonSuffix    = regexp.MustCompile(`(\$\d+)+$`)
-	reUUID          = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
-	reHexRun        = regexp.MustCompile(`[0-9a-fA-F]{8,}`)
-	reQuoted        = regexp.MustCompile(`'[^']*'|"[^"]*"`)
-	reDigits        = regexp.MustCompile(`\d+`)
-	reWhitespace    = regexp.MustCompile(`\s+`)
+	reFingerprint = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	reFrame       = regexp.MustCompile(`(?m)^\s*at ([\w$.]+)\.([\w$<>]+)\(`)
+	reLambda      = regexp.MustCompile(`^lambda\$(.+)\$\d+$`)
+	reGenerated   = regexp.MustCompile(`\$\$.*$`)
+	reProxy       = regexp.MustCompile(`(_Subclass|_ClientProxy)+$`)
+	reHashSuffix  = regexp.MustCompile(`_[A-Za-z0-9_-]{20,}.*$`)
+	reAnonSuffix  = regexp.MustCompile(`(\$\d+)+$`)
+	reUUID        = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+	reHexRun      = regexp.MustCompile(`[0-9a-fA-F]{8,}`)
+	reQuoted      = regexp.MustCompile(`'[^']*'|"[^"]*"`)
+	reDigits      = regexp.MustCompile(`\d+`)
+	reWhitespace  = regexp.MustCompile(`\s+`)
 )
 
 // Fingerprint holds the 32-hex fingerprint and the normalized parts that produced it.

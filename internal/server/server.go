@@ -3,11 +3,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +26,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/docs"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
+	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -72,10 +75,12 @@ type Deps struct {
 	IssueAgg      *issues.Aggregator
 	Rules         *rules.Service
 	Memory        *memory.Tracker
-	Probes        *health.Registry
-	MaxBodyBytes  int64
-	Now           func() time.Time
-	Log           *slog.Logger
+	// Projects lists the projects, for their slugs and names; nil without qits-projects.
+	Projects     func(context.Context) ([]peers.Project, error)
+	Probes       *health.Registry
+	MaxBodyBytes int64
+	Now          func() time.Time
+	Log          *slog.Logger
 }
 
 // Mux is the subset of *http.ServeMux needed to register routes (compatible with contracts.Mux).
@@ -109,6 +114,8 @@ func Register(mux Mux, d Deps) {
 	if sm == nil {
 		sm = sourcemap.NewMapper(nil, d.Log)
 	}
+
+	named := &names{projects: d.Projects, rules: d.Rules, now: nowFn}
 
 	// Non-application subtree: health probes + OpenAPI document.
 	q := http.NewServeMux()
@@ -284,6 +291,10 @@ func Register(mux Mux, d Deps) {
 
 	mux.Handle("GET /observability/api/telemetry/errors", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		bucket, ok := bucketOf(w, q)
+		if !ok {
+			return
+		}
 		limit, ok := parseCheckedLimit(w, q.Get("limit"))
 		if !ok {
 			return
@@ -294,7 +305,7 @@ func Register(mux Mux, d Deps) {
 		}
 		page, err := d.Query.ErrorsIn(
 			r.Context(),
-			telemetry.SourceKey(q.Get("source"), q.Get("repositoryId"), q.Get("workspaceId")),
+			bucket,
 			q.Get("service"),
 			sinceMin,
 			limit,
@@ -364,6 +375,10 @@ func Register(mux Mux, d Deps) {
 
 	mux.Handle("GET /observability/api/telemetry/slow-spans", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		bucket, ok := bucketOf(w, q)
+		if !ok {
+			return
+		}
 		limit, ok := parseCheckedLimit(w, q.Get("limit"))
 		if !ok {
 			return
@@ -379,7 +394,7 @@ func Register(mux Mux, d Deps) {
 		}
 		page, err := d.Query.SlowSpansIn(
 			r.Context(),
-			telemetry.SourceKey(q.Get("source"), q.Get("repositoryId"), q.Get("workspaceId")),
+			bucket,
 			q.Get("service"),
 			thresholdMs,
 			sinceMin,
@@ -443,9 +458,13 @@ func Register(mux Mux, d Deps) {
 
 	mux.Handle("GET /observability/api/telemetry/metrics", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		bucket, ok := bucketOf(w, q)
+		if !ok {
+			return
+		}
 		items, err := d.Query.MetricsIn(
 			r.Context(),
-			telemetry.SourceKey(q.Get("source"), q.Get("repositoryId"), q.Get("workspaceId")),
+			bucket,
 			q.Get("name"),
 			q.Get("service"),
 		)
@@ -459,9 +478,13 @@ func Register(mux Mux, d Deps) {
 
 	mux.Handle("GET /observability/api/telemetry/metrics/series", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		bucket, ok := bucketOf(w, q)
+		if !ok {
+			return
+		}
 		items, err := d.Query.MetricSeriesIn(
 			r.Context(),
-			telemetry.SourceKey(q.Get("source"), q.Get("repositoryId"), q.Get("workspaceId")),
+			bucket,
 			q.Get("name"),
 			q.Get("service"),
 			q["attr"],
@@ -690,13 +713,23 @@ func Register(mux Mux, d Deps) {
 			writeError(w, http.StatusServiceUnavailable, "this process has no metric-rule store")
 			return
 		}
-		list, err := d.Rules.List(r.Context(), optQuery(q.Get("project")), optQuery(q.Get("repositoryId")), stateFilter)
+		project, err := named.project(r.Context(), q.Get("project"))
+		if err != nil {
+			writeRefusal(w, d, err)
+			return
+		}
+		repository, err := named.repository(r.Context(), project, q.Get("repositoryId"))
+		if err != nil {
+			writeRefusal(w, d, err)
+			return
+		}
+		list, err := d.Rules.List(r.Context(), optQuery(project), optQuery(repository), stateFilter)
 		if err != nil {
 			logWarn(d.Log, "listMetricRules failed", err)
 			writeError(w, http.StatusInternalServerError, "failed listing metric rules")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"rules": list})
+		writeJSON(w, http.StatusOK, map[string]any{"rules": named.shown(r.Context(), list)})
 	}))
 
 	mux.Handle("GET /observability/api/rules/{repositoryId}/{ruleId}", gate(ReadRoles, func(w http.ResponseWriter, r *http.Request) {
@@ -704,8 +737,17 @@ func Register(mux Mux, d Deps) {
 			writeError(w, http.StatusServiceUnavailable, "this process has no metric-rule store")
 			return
 		}
-		repoID := r.PathValue("repositoryId")
 		ruleID := r.PathValue("ruleId")
+		project, err := named.project(r.Context(), r.URL.Query().Get("project"))
+		if err != nil {
+			writeRefusal(w, d, err)
+			return
+		}
+		repoID, err := named.repository(r.Context(), project, r.PathValue("repositoryId"))
+		if err != nil {
+			writeRefusal(w, d, err)
+			return
+		}
 		rule, transitions, points, err := d.Rules.Get(r.Context(), repoID, ruleID)
 		if errors.Is(err, rules.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "no metric rule "+repoID+"/"+ruleID)
@@ -717,7 +759,7 @@ func Register(mux Mux, d Deps) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"rule":        rule,
+			"rule":        named.shown(r.Context(), []rules.MetricRuleDto{rule})[0],
 			"transitions": transitions,
 			"points":      points,
 		})
@@ -765,6 +807,21 @@ func writeTelemetryErr(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, "internal server error")
 	}
+}
+
+// bucketOf is the key of the bucket a request names. Naming none is a mistake
+// and no empty bucket.
+func bucketOf(w http.ResponseWriter, q url.Values) (string, bool) {
+	named := func(name string) bool { return strings.TrimSpace(q.Get(name)) != "" }
+	switch repository, workspace := named("repositoryId"), named("workspaceId"); {
+	case named("source"), repository && workspace:
+		return telemetry.SourceKey(q.Get("source"), q.Get("repositoryId"), q.Get("workspaceId")), true
+	case repository || workspace:
+		writeError(w, http.StatusBadRequest, "repositoryId and workspaceId go together: give both, or source")
+	default:
+		writeError(w, http.StatusBadRequest, "name the bucket: source (a key as the list of sources has it), or repositoryId with workspaceId")
+	}
+	return "", false
 }
 
 func parseCheckedLimit(w http.ResponseWriter, raw string) (int, bool) {

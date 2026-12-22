@@ -342,6 +342,7 @@ type Transition struct {
 type MetricRuleDto struct {
 	RepositoryID string            `json:"repositoryId"`
 	ProjectID    string            `json:"projectId"`
+	ProjectSlug  *string           `json:"projectSlug"` // null when qits-projects did not answer
 	RepoName     string            `json:"repoName"`
 	Application  *string           `json:"application"`
 	RuleID       string            `json:"ruleId"`

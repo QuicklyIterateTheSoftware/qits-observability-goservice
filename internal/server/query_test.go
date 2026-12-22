@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
@@ -47,6 +48,9 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 		eq(t, "traceId", at(v, "groups", 0, "traceId"), traceIDA)
 		eq(t, "errorSpans", size(v, "groups", 0, "errorSpans"), 1)
 		eq(t, "errorLogs body", at(v, "groups", 0, "errorLogs", 0, "body"), "rest error log")
+		if text, _ := at(v, "groups", 0, "message").(string); !strings.HasPrefix(text, at(v, "groups", 0, "errorSpans", 0, "name").(string)) {
+			t.Errorf("message %q does not start with the span's name", text)
+		}
 	})
 
 	t.Run("a trace returns its spans and correlated logs", func(t *testing.T) {

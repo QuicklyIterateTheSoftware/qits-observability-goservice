@@ -157,10 +157,12 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		declSource = peers.NewGitHostBlobs(cfg.GithostURL, tokens, cfg.GithostTimeout)
 	}
 	var issueDesk rules.IssueDesk
+	var projects func(context.Context) ([]peers.Project, error)
 	if cfg.ProjectsEnabled && cfg.ProjectsURL != "" {
 		pjClient := httpx.NewClient(tokens)
 		pjClient.Timeout = cfg.ProjectsTimeout
-		issueDesk = &peers.ProjectsIssueDoors{BaseURL: cfg.ProjectsURL, Client: pjClient}
+		doors := &peers.ProjectsIssueDoors{BaseURL: cfg.ProjectsURL, Client: pjClient}
+		issueDesk, projects = doors, doors.Projects
 	}
 	ruleStore := rules.NewStore(pool)
 	rulesSvc := rules.NewService(ruleStore, querySvc, declSource, issueDesk, pub, cfg.BoardURL, cfg.RulesMaxPending, nil, log)
@@ -228,6 +230,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		IssueAgg:      issueAgg,
 		Rules:         rulesSvc,
 		Memory:        memoryTracker,
+		Projects:      projects,
 		Probes:        &probes,
 		MaxBodyBytes:  cfg.MaxBodyBytes,
 		Log:           log,

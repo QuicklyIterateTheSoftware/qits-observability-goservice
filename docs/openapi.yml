@@ -338,6 +338,9 @@ components:
           type: string
         projectId:
           type: string
+        projectSlug:
+          type: string
+          description: "The project's slug; null when qits-projects did not answer"
         repoName:
           type: string
         application:
@@ -478,6 +481,9 @@ components:
           type: string
         serviceName:
           type: string
+        message:
+          type: string
+          description: "What the first error says, in one line"
         errorSpans:
           type: array
           items:
@@ -1048,6 +1054,23 @@ paths:
   /observability/api/memory:
     get:
       operationId: getMemoryReport
+      x-qits-action:
+        version: 1
+        command: observe memory
+        summary: "Container memory per service, from the daily memory table qits-observability keeps for 35 days: the limit in force, the peak anon memory over the last --days days (container.memory.anon, the process's own memory), the cgroup peak (container.memory.peak, which includes the page cache), the OOM kills and how often the limit was hit (memory.events max, which counts page cache reclaim too). Days kept before the table recorded anon memory show it as unknown. Every service container is read, Java and Go alike."
+        notes:
+        - "With --service, -o json also has that service's deployed versions (peak anon, cgroup peak, limit, kills and hits each) and its days."
+        - "`qits maintenance memory-limits` shows what qits-maintenance makes of it: the decision for each application's limit."
+        examples:
+        - "qits observe memory"
+        - "qits observe memory --days 3"
+        - "qits observe memory --service qits-workspaces-goservice -o json"
+        args:
+          days: {}
+          service: {}
+        output:
+          rows: services
+          columns: [service, limitBytes, workingSetPeakBytes, peakBytes, oomKills, limitHits]
       description: "Per service: the memory limit in force, the peak, the working-set
         peak (container.memory.anon), OOM kills and limit hits over the last `days`
         UTC days, and per version when it was first seen, from the daily memory table
@@ -1056,6 +1079,7 @@ paths:
       parameters:
       - name: days
         in: query
+        description: "How many UTC days back, today included: 1 to 35."
         schema:
           type: integer
           format: int32
@@ -1064,6 +1088,7 @@ paths:
           maximum: 35
       - name: service
         in: query
+        description: "Only this service (its service.name, such as qits-workspaces-goservice), with its versions and days."
         schema:
           type: string
       responses:
@@ -1092,19 +1117,40 @@ paths:
   /observability/api/rules:
     get:
       operationId: listMetricRules
+      x-qits-action:
+        version: 1
+        command: observe rules list
+        summary: "The metric rules of every deployed repository, the ones that are not OK first: state, since when, repository, rule, the value, the warn and crit thresholds and the description. The last columns say when a rule is warming up (its window is not covered yet), carries a note, or has an error."
+        notes:
+        - "The repository and the rule id are what show takes."
+        examples:
+        - "qits observe rules list"
+        - "qits observe rules list --project qits --state CRIT"
+        - "qits observe rules list --repository-id qits-ci-goservice -o json"
+        args:
+          project: { completes: projects list }
+          repositoryId: {}
+          state: {}
+        output:
+          rows: rules
+          columns: [state, since, repoName, ruleId, value, warn, crit, description, warmingUp, error, note]
       parameters:
       - name: project
         in: query
+        description: "Only the rules of this project: its slug or name; its id works too."
         schema:
           type: string
       - name: repositoryId
         in: query
+        description: "Only the rules of this repository: its name, or its id. A name that several projects have needs project (409)."
         schema:
           type: string
       - name: state
         in: query
+        description: "Only rules in this state, in any case."
         schema:
           type: string
+          enum: [OK, WARN, CRIT, NO_DATA, INVALID]
       responses:
         "200":
           description: OK
@@ -1112,10 +1158,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListMetricRulesResponse"
+        "400":
+          description: No such state
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: "No such project, or no repository with metric rules has the name"
+        "409":
+          description: "Several projects have the name, or a repository of the name"
+        "503":
+          description: "qits-projects could not be asked for the project"
       summary: List
       tags:
       - Metric Rule Controller
@@ -1139,20 +1193,21 @@ paths:
         - "The table counts the transitions and points. -o json prints the service's
           answer: {\"rule\": ..., \"transitions\": [...], \"points\": [...]}."
         examples:
-        - qits observe rules show 00000000-0000-4000-8000-0000000000a1 latency-p95
-        - qits observe rules show <repositoryId> <ruleId> -o json
+        - qits observe rules show qits-ci-goservice latency-p95
+        - qits observe rules show qits-ci-goservice latency-p95 --project qits -o json
         args:
           repositoryId: { position: 1 }
           ruleId: { position: 2 }
+          project: { completes: projects list }
         output:
           columns: [rule.repoName, rule.ruleId, rule.description, rule.state, rule.since,
-            rule.value, rule.repositoryId, rule.projectId, rule.application, rule.metric,
+            rule.value, rule.repositoryId, rule.projectSlug, rule.application, rule.metric,
             rule.where, rule.aggregation, rule.window, rule.direction, rule.warn, rule.crit,
             rule.warmingUp, rule.coveredFrom, rule.error, rule.note, rule.version, rule.commitSha,
             rule.openIssue, transitions, points]
       parameters:
       - name: repositoryId
-        description: "The repository's id, as `qits observe rules list` shows it."
+        description: "The repository's name, or its id. A name that several projects have needs project (409)."
         in: path
         required: true
         schema:
@@ -1161,6 +1216,11 @@ paths:
         description: "The rule's id within its repository."
         in: path
         required: true
+        schema:
+          type: string
+      - name: project
+        description: "The repository's project: its slug or name; its id works too. Needed when several projects have a repository of the name."
+        in: query
         schema:
           type: string
       responses:
@@ -1175,7 +1235,11 @@ paths:
         "403":
           description: Not Allowed
         "404":
-          description: No such metric rule
+          description: "No such metric rule, project or repository"
+        "409":
+          description: "Several projects have the name, or a repository of the name"
+        "503":
+          description: "qits-projects could not be asked for the project"
       summary: Get
       tags:
       - Metric Rule Controller
@@ -1188,32 +1252,59 @@ paths:
   /observability/api/telemetry/errors:
     get:
       operationId: listTelemetryErrors
+      x-qits-action:
+        version: 1
+        command: observe errors
+        summary: "Recent errors in one bucket, grouped by trace: spans with an error status, their exception events with stack traces, and ERROR logs. Start here when a failure needs explaining; follow a trace with `qits observe query --filter 'trace=<id>'`."
+        notes:
+        - "Name the bucket: --source, or --repository-id with --workspace-id."
+        - "The table shows each trace, its service, the first message and how many error spans and logs it has; -o json has every span, event and log in full."
+        examples:
+        - "qits observe errors --source _service/qits-ci --since-minutes 30"
+        - "qits observe errors --repository-id <repo> --workspace-id <workspace> -o json"
+        args:
+          source: { completes: observe sources }
+          repositoryId: {}
+          workspaceId: {}
+          service: {}
+          sinceMinutes: {}
+          limit: {}
+        output:
+          rows: groups
+          columns: [traceId, serviceName, message, errorSpans, errorLogs]
+          warn: { truncated: "There are more traces. Raise --limit for them." }
       parameters:
       - name: limit
         in: query
+        description: "At most n traces, 1 to 1000."
         schema:
           type: integer
           format: int32
           default: 200
       - name: repositoryId
         in: query
+        description: "With workspaceId, the bucket of one workspace: its repository's id."
         schema:
           type: string
       - name: service
         in: query
+        description: "Only records of this service.name."
         schema:
           type: string
       - name: sinceMinutes
         in: query
+        description: "Only errors received in the last n minutes. Default: everything buffered."
         schema:
           type: integer
           format: int32
       - name: source
         in: query
+        description: "The bucket: a key as `qits observe sources` lists it, such as _service/qits-ci. Wins over repositoryId and workspaceId."
         schema:
           type: string
       - name: workspaceId
         in: query
+        description: "With repositoryId, the bucket of one workspace: its id."
         schema:
           type: string
       responses:
@@ -1223,6 +1314,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListTelemetryErrorsResponse"
+        "400":
+          description: "No bucket is named, or a number is out of its range"
         "401":
           description: Not Authorized
         "403":
@@ -1313,18 +1406,22 @@ paths:
           type: string
       - name: repositoryId
         in: query
+        description: "With workspaceId, the bucket of one workspace: its repository's id."
         schema:
           type: string
       - name: service
         in: query
+        description: "Only records of this service.name."
         schema:
           type: string
       - name: source
         in: query
+        description: "The bucket: a key as `qits observe sources` lists it, such as _service/qits-ci. Wins over repositoryId and workspaceId."
         schema:
           type: string
       - name: workspaceId
         in: query
+        description: "With repositoryId, the bucket of one workspace: its id."
         schema:
           type: string
       responses:
@@ -1334,6 +1431,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListTelemetryMetricsResponse"
+        "400":
+          description: No bucket is named
         "401":
           description: Not Authorized
         "403":
@@ -1363,18 +1462,22 @@ paths:
           type: string
       - name: repositoryId
         in: query
+        description: "With workspaceId, the bucket of one workspace: its repository's id."
         schema:
           type: string
       - name: service
         in: query
+        description: "Only records of this service.name."
         schema:
           type: string
       - name: source
         in: query
+        description: "The bucket: a key as `qits observe sources` lists it, such as _service/qits-ci. Wins over repositoryId and workspaceId."
         schema:
           type: string
       - name: workspaceId
         in: query
+        description: "With repositoryId, the bucket of one workspace: its id."
         schema:
           type: string
       responses:
@@ -1431,23 +1534,49 @@ paths:
   /observability/api/telemetry/slow-spans:
     get:
       operationId: listSlowSpans
+      x-qits-action:
+        version: 1
+        command: observe slow-spans
+        summary: "Spans in one bucket that took at least --threshold-ms, slowest first: duration, service, span name, status and trace."
+        notes:
+        - "Name the bucket: --source, or --repository-id with --workspace-id."
+        - "-o json has each span's attributes and events too."
+        examples:
+        - "qits observe slow-spans --source _service/qits-ci --threshold-ms 1000"
+        - "qits observe slow-spans --repository-id <repo> --workspace-id <workspace> --since-minutes 10"
+        args:
+          source: { completes: observe sources }
+          repositoryId: {}
+          workspaceId: {}
+          service: {}
+          thresholdMs: {}
+          sinceMinutes: {}
+          limit: {}
+        output:
+          rows: spans
+          columns: [durationMs, serviceName, name, status, traceId]
+          warn: { truncated: "There are more spans. Raise --limit for them." }
       parameters:
       - name: limit
         in: query
+        description: "At most n spans, 1 to 1000."
         schema:
           type: integer
           format: int32
           default: 200
       - name: repositoryId
         in: query
+        description: "With workspaceId, the bucket of one workspace: its repository's id."
         schema:
           type: string
       - name: service
         in: query
+        description: "Only records of this service.name."
         schema:
           type: string
       - name: sinceMinutes
         in: query
+        description: "Only spans received in the last n minutes. Default: everything buffered."
         schema:
           type: integer
           format: int32
@@ -1458,16 +1587,19 @@ paths:
           default: duration
       - name: source
         in: query
+        description: "The bucket: a key as `qits observe sources` lists it, such as _service/qits-ci. Wins over repositoryId and workspaceId."
         schema:
           type: string
       - name: thresholdMs
         in: query
+        description: "The shortest duration to list, in milliseconds."
         schema:
           type: integer
           format: int64
           default: 500
       - name: workspaceId
         in: query
+        description: "With repositoryId, the bucket of one workspace: its id."
         schema:
           type: string
       responses:
@@ -1477,6 +1609,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListSlowSpansResponse"
+        "400":
+          description: "No bucket is named, or a number is out of its range"
         "401":
           description: Not Authorized
         "403":

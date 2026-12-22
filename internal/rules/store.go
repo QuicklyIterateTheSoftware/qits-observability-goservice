@@ -276,6 +276,19 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 	return transitions, nil
 }
 
+// RepositoriesNamed are the repositories with metric rules that have the name.
+func (s *Store) RepositoriesNamed(ctx context.Context, name string) ([]Repository, error) {
+	rows, err := s.q.ListMetricRuleRepositoriesNamed(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Repository, len(rows))
+	for i, row := range rows {
+		out[i] = Repository{ID: row.RepositoryID, ProjectID: row.ProjectID}
+	}
+	return out, nil
+}
+
 // List returns matching MetricRules.
 func (s *Store) List(ctx context.Context, projectID, repoID, state *string) ([]MetricRule, error) {
 	rows, err := s.q.ListMetricRules(ctx, store.ListMetricRulesParams{
@@ -487,15 +500,15 @@ func (s *Store) InsertPoints(ctx context.Context, points []RulePoint) (int64, er
 		}
 		val := pt.Value
 		n, err := qtx.InsertMetricRulePoint(ctx, store.InsertMetricRulePointParams{
-			SourceKey:  pt.SourceKey,
-			SeriesKey:  pt.SeriesKey,
-			ObservedAt: pt.ObservedAt.UTC().Truncate(time.Microsecond),
-			Metric:     pt.Metric,
-			Attributes: attrs,
-			MetricType: pt.Type,
+			SourceKey:   pt.SourceKey,
+			SeriesKey:   pt.SeriesKey,
+			ObservedAt:  pt.ObservedAt.UTC().Truncate(time.Microsecond),
+			Metric:      pt.Metric,
+			Attributes:  attrs,
+			MetricType:  pt.Type,
 			Temporality: pt.Temporality,
-			Value:      &val,
-			Histogram:  hist,
+			Value:       &val,
+			Histogram:   hist,
 		})
 		if err != nil {
 			return 0, err
