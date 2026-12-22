@@ -47,11 +47,11 @@ type Config struct {
 	StreamDispatchBacklog int
 
 	// Error issues (epic qits-2538).
-	InAppPrefixes      []string
-	IssuesFlushEvery   time.Duration
-	IssuesPurgeEvery   time.Duration
-	IssuesMaxPending   int
-	IssuesHourRetain   time.Duration
+	InAppPrefixes    []string
+	IssuesFlushEvery time.Duration
+	IssuesPurgeEvery time.Duration
+	IssuesMaxPending int
+	IssuesHourRetain time.Duration
 
 	// The daily memory table (qits-3830).
 	MemoryFlushEvery time.Duration
@@ -59,11 +59,11 @@ type Config struct {
 	MemoryRetain     time.Duration
 
 	// Metric rules (qits-3215).
-	RulesFlushEvery      time.Duration
-	RulesEvaluateEvery   time.Duration
-	RulesPurgeEvery      time.Duration
-	RulesIssueEvery      time.Duration
-	RulesMaxPending      int
+	RulesFlushEvery       time.Duration
+	RulesEvaluateEvery    time.Duration
+	RulesPurgeEvery       time.Duration
+	RulesIssueEvery       time.Duration
+	RulesMaxPending       int
 	RulesTransitionRetain time.Duration
 
 	// Peer service origins.

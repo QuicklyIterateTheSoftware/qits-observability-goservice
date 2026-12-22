@@ -60,9 +60,9 @@ func TestDatabaseGone(t *testing.T) {
 		queryBase + "/metrics/series?source=_service/x&name=m":   "internal server error",
 		issuesBase: "failed listing error issues",
 		issuesBase + "/0123456789abcdef0123456789abcdef": "failed reading error issue",
-		rulesBase:                   "failed listing metric rules",
-		rulesBase + "/repo/rule":    "failed reading metric rule",
-		"/observability/api/memory": "failed reading the memory table",
+		rulesBase: "failed listing metric rules",
+		rulesBase + "/00000000-0000-4000-8000-0000000000a1/rule": "failed reading metric rule",
+		"/observability/api/memory":                              "failed reading the memory table",
 	} {
 		r := admin.status(path, http.StatusInternalServerError)
 		eq(t, path, r.message(), msg)

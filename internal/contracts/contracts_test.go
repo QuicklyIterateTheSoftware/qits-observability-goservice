@@ -200,6 +200,22 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			},
 		},
 		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("listMetricRules"),
+			State:       "two projects exist",
+			OperationID: "listProjects",
+			Client:      "internal/peers.ProjectsIssueDoors.Projects",
+			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
+			Call:        listProjects,
+		},
+		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("getMetricRule"),
+			State:       "two projects exist",
+			OperationID: "listProjects",
+			Client:      "internal/peers.ProjectsIssueDoors.Projects",
+			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
+			Call:        listProjects,
+		},
+		contracts.GoldenRow{
 			Trigger:     contracts.OnSchedule("the metric rule issue pass"),
 			State:       "a ticket with a comment",
 			OperationID: "addWorkComment",
@@ -273,6 +289,15 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		githostPact,
 		projectsPact,
 	)
+}
+
+func listProjects(ctx context.Context, base string, _ contracts.Operation) error {
+	doors := &peers.ProjectsIssueDoors{BaseURL: base + "/projects/api", Client: http.DefaultClient}
+	list, err := doors.Projects(ctx)
+	if err == nil && len(list) != 2 {
+		return fmt.Errorf("expected two projects, got %d", len(list))
+	}
+	return err
 }
 
 func TestOwnPacts(t *testing.T) {

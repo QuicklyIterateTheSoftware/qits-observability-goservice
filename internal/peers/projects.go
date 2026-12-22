@@ -149,3 +149,53 @@ func trimDetail(b []byte) string {
 	}
 	return s
 }
+
+// Project is one project, with the names people use for it.
+type Project struct {
+	ID, Slug, Name string
+}
+
+// Projects lists all projects.
+func (p *ProjectsIssueDoors) Projects(ctx context.Context) ([]Project, error) {
+	base := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+	if base == "" {
+		return nil, fmt.Errorf("no address is configured for qits-projects")
+	}
+	target := base + "/projects"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := p.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("could not GET %s: %w", target, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return nil, fmt.Errorf("could not read %s: %w", target, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("qits-projects answered %d to GET /projects: %s", resp.StatusCode, trimDetail(body))
+	}
+	var doc struct {
+		Entries []struct {
+			Project struct {
+				ID   string `json:"id"`
+				Slug string `json:"slug"`
+				Name string `json:"name"`
+			} `json:"project"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return nil, fmt.Errorf("qits-projects answered GET /projects with no project list: %w", err)
+	}
+	out := make([]Project, 0, len(doc.Entries))
+	for _, e := range doc.Entries {
+		if e.Project.ID != "" && e.Project.Slug != "" {
+			out = append(out, Project(e.Project))
+		}
+	}
+	return out, nil
+}

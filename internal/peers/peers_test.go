@@ -258,3 +258,21 @@ func TestProjectsResolve(t *testing.T) {
 		t.Fatal("unbuildable request must fail")
 	}
 }
+
+func TestProjectsList(t *testing.T) {
+	p, rec := projectsServer(t, 200, `{"entries":[{"project":{"id":"1","slug":"qits","name":"Qits"}},{"project":{"id":"2"}},{}]}`)
+	list, err := p.Projects(context.Background())
+	if err != nil || len(list) != 1 || list[0] != (Project{"1", "qits", "Qits"}) {
+		t.Fatal(list, err)
+	}
+	if rec.method != "GET" || rec.path != "/projects/api/projects" || rec.auth != "Bearer a-service-token" {
+		t.Errorf("%+v", rec)
+	}
+	refused, _ := projectsServer(t, 503, "busy")
+	broken, _ := projectsServer(t, 200, "[")
+	for _, p := range []*ProjectsIssueDoors{{}, {BaseURL: closedURL(t)}, {BaseURL: "http://bad host"}, refused, broken} {
+		if _, err := p.Projects(context.Background()); err == nil {
+			t.Errorf("%+v: no error", p)
+		}
+	}
+}

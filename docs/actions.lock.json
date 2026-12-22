@@ -1,6 +1,46 @@
 {
   "version": 1,
   "commands": {
+    "observe errors": {
+      "args": [
+        {
+          "names": [
+            "--limit"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--repository-id"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--service"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--since-minutes"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--source"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--workspace-id"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "observe issues dismiss": {
       "args": [
         {
@@ -34,8 +74,52 @@
         }
       ]
     },
+    "observe memory": {
+      "args": [
+        {
+          "names": [
+            "--days"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--service"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "observe rules list": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--repository-id"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--state"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "observe rules show": {
       "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        },
         {
           "names": [
             "\u003c1\u003e"
@@ -49,6 +133,52 @@
           ],
           "type": "string",
           "required": true
+        }
+      ]
+    },
+    "observe slow-spans": {
+      "args": [
+        {
+          "names": [
+            "--limit"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--repository-id"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--service"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--since-minutes"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--source"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--threshold-ms"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--workspace-id"
+          ],
+          "type": "string"
         }
       ]
     },

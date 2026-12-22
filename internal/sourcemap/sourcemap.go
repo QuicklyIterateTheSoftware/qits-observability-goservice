@@ -70,12 +70,12 @@ func ParseSourceMap(r io.Reader, maxBytes int64) (*SourceMap, error) {
 		return nil, fmt.Errorf("source map exceeds %d bytes", maxBytes)
 	}
 	var doc struct {
-		Version    int              `json:"version"`
-		SourceRoot string           `json:"sourceRoot"`
-		Sources    []string         `json:"sources"`
-		Names      []string         `json:"names"`
-		Mappings   *string          `json:"mappings"`
-		Sections   json.RawMessage  `json:"sections"`
+		Version    int             `json:"version"`
+		SourceRoot string          `json:"sourceRoot"`
+		Sources    []string        `json:"sources"`
+		Names      []string        `json:"names"`
+		Mappings   *string         `json:"mappings"`
+		Sections   json.RawMessage `json:"sections"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, err
@@ -335,9 +335,9 @@ type Mapper struct {
 	budget        time.Duration
 	log           *slog.Logger
 
-	mu      sync.Mutex
-	maps    map[string]*cachedMap
-	vers    map[string]*cachedVersions
+	mu   sync.Mutex
+	maps map[string]*cachedMap
+	vers map[string]*cachedVersions
 }
 
 type cachedMap struct {

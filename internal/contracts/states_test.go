@@ -39,7 +39,7 @@ const (
 	dismissedFingerprint   = "00112233445566778899aabbccddeeff"
 
 	rulesRepoID      = "00000000-0000-4000-8000-0000000000a1"
-	rulesProjectID   = "00000000-0000-4000-8000-0000000000b1"
+	rulesProjectID   = testkit.ProjectID
 	undeployedRepoID = "00000000-0000-4000-8000-0000000000a2"
 	rulesVersion     = "2026.1231.120000"
 	latencyMetric    = "http.server.request.duration"
@@ -67,7 +67,11 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"stored error issues":                      p.storedErrorIssues,
 		"metric history from one platform service": p.metricHistory,
 		"metric rules of a deployed repository":    p.metricRules,
-		"daily memory of two platform services":    p.dailyMemory,
+		"metric rules asked for by the names of project and repository": func() map[string]any {
+			params := p.metricRules()
+			return map[string]any{"project": "contract", "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
+		},
+		"daily memory of two platform services": p.dailyMemory,
 	}
 }
 

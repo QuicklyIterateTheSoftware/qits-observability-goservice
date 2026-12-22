@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	deploymentsFile      = ".config/qits/deployments.yml"
-	rulesFile            = ".config/qits/observability.yml"
+	deploymentsFile       = ".config/qits/deployments.yml"
+	rulesFile             = ".config/qits/observability.yml"
 	issueDescriptionLimit = 280
 )
 
@@ -109,15 +109,15 @@ func (r Release) isDocker() bool {
 // Service coordinates metric rule release loading, ingest recording, evaluation,
 // graphing, RuleStateChanged publishing, CRIT issue reconciliation, and purging.
 type Service struct {
-	Store       *Store
-	Query       *telemetry.QueryService
-	DeclSource  DeclarationSource
-	Desk        IssueDesk
-	Publisher   EventPublisher
-	BoardURL    string
-	MaxPending  int
-	Now         func() time.Time
-	Log         *slog.Logger
+	Store      *Store
+	Query      *telemetry.QueryService
+	DeclSource DeclarationSource
+	Desk       IssueDesk
+	Publisher  EventPublisher
+	BoardURL   string
+	MaxPending int
+	Now        func() time.Time
+	Log        *slog.Logger
 
 	interestMu sync.RWMutex
 	interests  map[string][]ruleInterest
@@ -204,6 +204,16 @@ func (s *Service) List(ctx context.Context, project, repositoryID, state *string
 		out[i] = DtoOf(r)
 	}
 	return out, nil
+}
+
+// Repository is a repository that has metric rules.
+type Repository struct {
+	ID, ProjectID string
+}
+
+// RepositoriesNamed are the repositories with metric rules that have the name.
+func (s *Service) RepositoriesNamed(ctx context.Context, name string) ([]Repository, error) {
+	return s.Store.RepositoriesNamed(ctx, name)
 }
 
 // Get implements GET /observability/api/rules/{repositoryId}/{ruleId}.

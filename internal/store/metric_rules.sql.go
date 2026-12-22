@@ -420,6 +420,38 @@ func (q *Queries) ListMetricRulePoints(ctx context.Context, arg ListMetricRulePo
 	return items, nil
 }
 
+const listMetricRuleRepositoriesNamed = `-- name: ListMetricRuleRepositoriesNamed :many
+SELECT DISTINCT repository_id, project_id FROM metric_rule
+WHERE repo_name = $1
+ORDER BY project_id, repository_id
+LIMIT 20
+`
+
+type ListMetricRuleRepositoriesNamedRow struct {
+	RepositoryID string
+	ProjectID    string
+}
+
+func (q *Queries) ListMetricRuleRepositoriesNamed(ctx context.Context, repoName string) ([]ListMetricRuleRepositoriesNamedRow, error) {
+	rows, err := q.db.Query(ctx, listMetricRuleRepositoriesNamed, repoName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMetricRuleRepositoriesNamedRow
+	for rows.Next() {
+		var i ListMetricRuleRepositoriesNamedRow
+		if err := rows.Scan(&i.RepositoryID, &i.ProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMetricRuleTransitions = `-- name: ListMetricRuleTransitions :many
 SELECT repository_id, rule_id, at, from_state, to_state, value FROM metric_rule_transition
 WHERE repository_id = $1 AND rule_id = $2

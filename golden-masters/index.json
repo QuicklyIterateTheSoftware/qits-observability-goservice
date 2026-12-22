@@ -219,6 +219,59 @@
       ]
     },
     {
+      "name": "metric rules asked for by the names of project and repository",
+      "slug": "metric-rules-asked-for-by-the-names-of-project-and-repository",
+      "params": {
+        "project": "contract",
+        "repositoryName": "qits-example-service",
+        "ruleId": "latency-p95"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMetricRule",
+          "method": "GET",
+          "path": "/observability/api/rules/{repositoryName}/{ruleId}",
+          "query": {
+            "project": "{project}"
+          },
+          "status": 200,
+          "file": "metric-rules-asked-for-by-the-names-of-project-and-repository/getMetricRule.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.rule.since",
+              "$.rule.coveredFrom",
+              "$.transitions[*].at",
+              "$.points[*].at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listMetricRules",
+          "method": "GET",
+          "path": "/observability/api/rules",
+          "query": {
+            "project": "{project}",
+            "repositoryId": "{repositoryName}"
+          },
+          "status": 200,
+          "file": "metric-rules-asked-for-by-the-names-of-project-and-repository/listMetricRules.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.rules[*].since",
+              "$.rules[*].coveredFrom"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "metric rules of a deployed repository",
       "slug": "metric-rules-of-a-deployed-repository",
       "params": {

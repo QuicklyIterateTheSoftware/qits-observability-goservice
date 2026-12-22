@@ -14,10 +14,10 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-func strPtr(s string) *string    { return &s }
-func f64Ptr(v float64) *float64  { return &v }
-func int32Ptr(v int32) *int32    { return &v }
-func int64Ptr(v int64) *int64    { return &v }
+func strPtr(s string) *string   { return &s }
+func f64Ptr(v float64) *float64 { return &v }
+func int32Ptr(v int32) *int32   { return &v }
+func int64Ptr(v int64) *int64   { return &v }
 
 func TestParseRuleFileValidationAndDuplicates(t *testing.T) {
 	yaml := `rules:

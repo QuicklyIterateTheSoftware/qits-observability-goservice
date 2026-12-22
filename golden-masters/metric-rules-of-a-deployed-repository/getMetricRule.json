@@ -1,45 +1,4 @@
 {
-  "rule": {
-    "repositoryId": "00000000-0000-4000-8000-0000000000a1",
-    "projectId": "00000000-0000-4000-8000-0000000000b1",
-    "repoName": "qits-example-service",
-    "application": "qits-example",
-    "ruleId": "latency-p95",
-    "description": "invoices p95 latency",
-    "metric": "http.server.request.duration",
-    "where": {
-      "http.route": "/invoices"
-    },
-    "aggregation": "p95",
-    "window": "5m",
-    "warn": 0.5,
-    "crit": 1.0,
-    "direction": "above",
-    "state": "CRIT",
-    "since": "2026-01-01T00:00:00Z",
-    "value": 1.2749999999999995,
-    "warmingUp": true,
-    "coveredFrom": "2026-01-01T00:00:00Z",
-    "error": null,
-    "note": null,
-    "version": "2026.1231.120000",
-    "commitSha": "sha-2026.1231.120000",
-    "openIssue": null
-  },
-  "transitions": [
-    {
-      "at": "2026-01-01T00:00:00Z",
-      "from": "NO_DATA",
-      "to": "CRIT",
-      "value": 1.2749999999999995
-    },
-    {
-      "at": "2026-01-01T00:00:00Z",
-      "from": null,
-      "to": "NO_DATA",
-      "value": null
-    }
-  ],
   "points": [
     {
       "at": "2026-01-01T00:00:00Z",
@@ -340,6 +299,48 @@
       "at": "2026-01-01T00:00:00Z",
       "value": 1.2749999999999995,
       "state": "CRIT"
+    }
+  ],
+  "rule": {
+    "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+    "projectId": "00000000-0000-4000-8000-0000000000b1",
+    "projectSlug": "contract",
+    "repoName": "qits-example-service",
+    "application": "qits-example",
+    "ruleId": "latency-p95",
+    "description": "invoices p95 latency",
+    "metric": "http.server.request.duration",
+    "where": {
+      "http.route": "/invoices"
+    },
+    "aggregation": "p95",
+    "window": "5m",
+    "warn": 0.5,
+    "crit": 1,
+    "direction": "above",
+    "state": "CRIT",
+    "since": "2026-01-01T00:00:00Z",
+    "value": 1.2749999999999995,
+    "warmingUp": true,
+    "coveredFrom": "2026-01-01T00:00:00Z",
+    "error": null,
+    "note": null,
+    "version": "2026.1231.120000",
+    "commitSha": "sha-2026.1231.120000",
+    "openIssue": null
+  },
+  "transitions": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "from": "NO_DATA",
+      "to": "CRIT",
+      "value": 1.2749999999999995
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "from": null,
+      "to": "NO_DATA",
+      "value": null
     }
   ]
 }

@@ -56,6 +56,12 @@ WHERE (sqlc.narg('project_id')::text IS NULL OR project_id = sqlc.narg('project_
   AND (sqlc.narg('state')::varchar IS NULL OR state = sqlc.narg('state'))
 ORDER BY repository_id ASC, rule_id ASC;
 
+-- name: ListMetricRuleRepositoriesNamed :many
+SELECT DISTINCT repository_id, project_id FROM metric_rule
+WHERE repo_name = $1
+ORDER BY project_id, repository_id
+LIMIT 20;
+
 -- name: InsertMetricRule :exec
 INSERT INTO metric_rule (
   repository_id, rule_id, project_id, repo_name, application,
