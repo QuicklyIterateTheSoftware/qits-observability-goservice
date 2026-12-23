@@ -167,7 +167,7 @@ func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclared
 			if !decl.Declares() {
 				continue
 			}
-			dto := TelemetryDeclaredMetricDto{Source: row.Source, Metric: row.Name}
+			dto := TelemetryDeclaredMetricDto{Source: row.Source, Metric: row.Name, SeriesLimit: nil, SeriesTTL: nil, Series: 0}
 			if decl.Limit > 0 {
 				limit := int32(decl.Limit)
 				dto.SeriesLimit = &limit

@@ -323,6 +323,7 @@ func MetricDtoOf(p MetricPoint) TelemetryMetricDto {
 		Attributes:         attrs,
 		ResourceAttributes: res,
 		Metadata:           metadataOf(p.Metadata),
+		Count:              nil, Sum: nil, Min: nil, Max: nil, Bounds: nil, Counts: nil, Scale: nil, ZeroCount: nil, Positive: nil, Negative: nil,
 	}
 	if h := p.Histogram; h != nil {
 		c := h.Count
@@ -352,6 +353,7 @@ func MetricSeriesDtoOf(points []MetricPoint) TelemetryMetricSeriesDto {
 		pt := TelemetryMetricSeriesPointDto{
 			EpochNanos: p.EpochNanos,
 			Value:      p.Value,
+			Count:      nil, Sum: nil, Min: nil, Max: nil, Bounds: nil, Counts: nil, Scale: nil, ZeroCount: nil, Positive: nil, Negative: nil,
 		}
 		if h := p.Histogram; h != nil {
 			c := h.Count
