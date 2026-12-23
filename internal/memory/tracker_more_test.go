@@ -59,7 +59,7 @@ func TestOfferFiltersAndFallsBackToReceiveTime(t *testing.T) {
 	if s.OOMEvents != 4 || s.PeakBytes != nil || s.LimitBytes == nil || *s.LimitBytes != 512 {
 		t.Fatalf("service = %+v", s)
 	}
-	if v := s.Versions[0]; v.FirstSeenAt == nil || *v.FirstSeenAt != "2026-01-01T01:00:00Z" {
+	if v := s.Versions[0]; v.FirstSeenAt == nil || v.FirstSeenAt.Format(time.RFC3339) != "2026-01-01T01:00:00Z" {
 		t.Fatalf("first sighting from the receive time: %+v", v)
 	}
 }

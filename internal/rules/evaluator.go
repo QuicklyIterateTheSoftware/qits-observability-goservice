@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 )
 
 // Aggregation names the supported rule aggregations.
@@ -77,7 +79,7 @@ func Margin(window time.Duration) time.Duration {
 
 // Evaluation is the result of evaluating a rule at a given instant.
 type Evaluation struct {
-	State       string
+	State       apigen.MetricRuleState
 	Value       *float64
 	WarmingUp   bool
 	CoveredFrom *time.Time
@@ -88,7 +90,7 @@ type Evaluation struct {
 type Step struct {
 	At    time.Time
 	Value *float64
-	State string
+	State apigen.MetricRuleState
 }
 
 // Evaluate evaluates def over points at now, matching Java RuleEvaluator verbatim.
@@ -160,7 +162,7 @@ func Evaluate(def Definition, points []RulePoint, now time.Time) Evaluation {
 	if val == nil {
 		n := note
 		cf := coveredFrom.UTC()
-		return Evaluation{State: StateNoData, WarmingUp: warmingUp, CoveredFrom: &cf, Note: &n}
+		return Evaluation{State: apigen.MetricRuleStateNoData, WarmingUp: warmingUp, CoveredFrom: &cf, Note: &n}
 	}
 	cf := coveredFrom.UTC()
 	return Evaluation{
@@ -187,15 +189,15 @@ func Steps(def Definition, points []RulePoint, from, to time.Time, count int) []
 }
 
 // Judge maps a computed value against def's warn/crit thresholds.
-func Judge(def Definition, value float64) string {
+func Judge(def Definition, value float64) apigen.MetricRuleState {
 	above := def.EffectiveDirection() != DirectionBelow
 	if def.Crit != nil && beyond(value, *def.Crit, above) {
-		return StateCrit
+		return apigen.MetricRuleStateCrit
 	}
 	if def.Warn != nil && beyond(value, *def.Warn, above) {
-		return StateWarn
+		return apigen.MetricRuleStateWarn
 	}
-	return StateOK
+	return apigen.MetricRuleStateOk
 }
 
 func beyond(v, threshold float64, above bool) bool {
@@ -206,11 +208,11 @@ func beyond(v, threshold float64, above bool) bool {
 }
 
 func evalInvalid(msg string) Evaluation {
-	return Evaluation{State: StateInvalid, Note: &msg}
+	return Evaluation{State: apigen.MetricRuleStateInvalid, Note: &msg}
 }
 
 func evalNoData(msg string) Evaluation {
-	return Evaluation{State: StateNoData, Note: &msg}
+	return Evaluation{State: apigen.MetricRuleStateNoData, Note: &msg}
 }
 
 func evalGauge(agg Aggregation, inWindow []RulePoint) *float64 {

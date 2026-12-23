@@ -200,7 +200,7 @@ func TestTrackerKeepsTheWorkingSetAndFirstSighting(t *testing.T) {
 		t.Errorf("daily = %+v", s.Daily)
 	}
 	v := s.Versions[0]
-	if v.FirstSeenAt == nil || *v.FirstSeenAt != "2026-01-01T09:30:15Z" || *v.WorkingSetPeakBytes != 90 {
+	if v.FirstSeenAt == nil || v.FirstSeenAt.Format(time.RFC3339) != "2026-01-01T09:30:15Z" || *v.WorkingSetPeakBytes != 90 {
 		t.Errorf("version first seen %v, working set %v", v.FirstSeenAt, v.WorkingSetPeakBytes)
 	}
 }
@@ -226,17 +226,6 @@ func TestBuildLeavesTheNewFieldsNullOnOlderRows(t *testing.T) {
 	s := rep.Services[0]
 	if s.WorkingSetPeakBytes != nil || s.Versions[0].WorkingSetPeakBytes != nil || s.Versions[0].FirstSeenAt != nil {
 		t.Errorf("rows before qits-3831 should report null: %+v", s)
-	}
-	raw, err := json.Marshal(s.Versions[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]any
-	_ = json.Unmarshal(raw, &m)
-	for _, k := range []string{"workingSetPeakBytes", "firstSeenAt"} {
-		if v, ok := m[k]; !ok || v != nil {
-			t.Errorf("%s = %v (present %v), want an explicit null", k, v, ok)
-		}
 	}
 }
 
@@ -270,7 +259,7 @@ func TestMemoryReportAdmitsAServiceClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rep.Services) != 1 || *rep.Services[0].WorkingSetPeakBytes != 120 ||
-		*rep.Services[0].Versions[0].FirstSeenAt != "2026-01-01T01:00:00Z" {
+		rep.Services[0].Versions[0].FirstSeenAt.Format(time.RFC3339) != "2026-01-01T01:00:00Z" {
 		t.Errorf("report = %+v", rep.Services)
 	}
 	other := get(env.Idp.Mint(t, "someone", "qits:user"))

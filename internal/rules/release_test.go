@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -172,7 +173,7 @@ func TestReplayAppliesOnlyTheNewestReleasePerRepository(t *testing.T) {
 	if !read["2026.1210.100000"] || !read["2026.1202.100000"] || read["2026.1201.100000"] || read["2026.1205.100000"] {
 		t.Fatalf("replay read superseded versions: %v", decl.reads)
 	}
-	list, err := svc.List(ctx, nil, strPtr("repo-a"), nil)
+	list, err := svc.List(ctx, nil, strPtr("repo-a"), apigen.MetricRuleState{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestReplayAppliesOnlyTheNewestReleasePerRepository(t *testing.T) {
 	if _, err := svc.HandleRelease(ctx, release("repo-a", "2026.1205.100000"), nil); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := svc.List(ctx, nil, strPtr("repo-a"), nil); len(list) != 1 || list[0].RuleID != "newest-rule" {
+	if list, _ := svc.List(ctx, nil, strPtr("repo-a"), apigen.MetricRuleState{}); len(list) != 1 || list[0].RuleID != "newest-rule" {
 		t.Fatalf("an older release overwrote the newest: %+v", list)
 	}
 }

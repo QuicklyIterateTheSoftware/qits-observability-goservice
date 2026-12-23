@@ -1,35 +1,40 @@
-# Edit by hand. internal/contracts (TestOpenAPI, TestRoles) holds it to the code.
+# Edit by hand, then run openapigen (README.md): internal/apigen, the types and routes the
+# service is made of, is generated from it. Properties stand in the order they are sent,
+# and required says that a field is always there.
 ---
 openapi: 3.1.0
 components:
   schemas:
     ErrorIssueDetailDto:
       type: object
+      required: [fingerprint, state, serviceName, exceptionType, location, message, sampleMessage,
+        sampleTraceId, firstSeen, lastSeen, firstVersion, lastVersion, occurrences, regressions,
+        regressedAt, dismissedAt, dismissedBy, sampleStacktrace, hourly]
       properties:
         fingerprint:
           type: string
         state:
-          type: string
+          $ref: "#/components/schemas/ErrorIssueState"
         serviceName:
           type: string
         exceptionType:
-          type: string
+          type: [string, "null"]
         location:
-          type: string
+          type: [string, "null"]
         message:
           type: string
         sampleMessage:
-          type: string
+          type: [string, "null"]
         sampleTraceId:
-          type: string
+          type: [string, "null"]
         firstSeen:
           $ref: "#/components/schemas/Instant"
         lastSeen:
           $ref: "#/components/schemas/Instant"
         firstVersion:
-          type: string
+          type: [string, "null"]
         lastVersion:
-          type: string
+          type: [string, "null"]
         occurrences:
           type: integer
           format: int64
@@ -37,44 +42,49 @@ components:
           type: integer
           format: int32
         regressedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         dismissedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         dismissedBy:
-          type: string
+          type: [string, "null"]
         sampleStacktrace:
-          type: string
+          type: [string, "null"]
         hourly:
           type: array
           items:
             $ref: "#/components/schemas/ErrorIssueHourDto"
     ErrorIssueDto:
       type: object
+      required: [fingerprint, state, serviceName, exceptionType, location, message, sampleMessage,
+        sampleTraceId, firstSeen, lastSeen, firstVersion, lastVersion, occurrences, regressions,
+        regressedAt, dismissedAt, dismissedBy]
       properties:
         fingerprint:
           type: string
         state:
-          type: string
+          $ref: "#/components/schemas/ErrorIssueState"
         serviceName:
           type: string
         exceptionType:
-          type: string
+          type: [string, "null"]
         location:
-          type: string
+          type: [string, "null"]
         message:
           type: string
         sampleMessage:
-          type: string
+          type: [string, "null"]
         sampleTraceId:
-          type: string
+          type: [string, "null"]
         firstSeen:
           $ref: "#/components/schemas/Instant"
         lastSeen:
           $ref: "#/components/schemas/Instant"
         firstVersion:
-          type: string
+          type: [string, "null"]
         lastVersion:
-          type: string
+          type: [string, "null"]
         occurrences:
           type: integer
           format: int64
@@ -82,13 +92,16 @@ components:
           type: integer
           format: int32
         regressedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         dismissedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         dismissedBy:
-          type: string
+          type: [string, "null"]
     ErrorIssueHourDto:
       type: object
+      required: [hour, count]
       properties:
         hour:
           $ref: "#/components/schemas/Instant"
@@ -97,19 +110,21 @@ components:
           format: int64
     GetMetricRuleResponse:
       type: object
+      required: [points, rule, transitions]
       properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricRuleValueDto"
         rule:
           $ref: "#/components/schemas/MetricRuleDto"
         transitions:
           type: array
           items:
             $ref: "#/components/schemas/MetricRuleTransitionDto"
-        points:
-          type: array
-          items:
-            $ref: "#/components/schemas/MetricRuleValueDto"
     GetTelemetryTraceResponse:
       type: object
+      required: [trace]
       properties:
         trace:
           $ref: "#/components/schemas/TelemetryTraceDto"
@@ -120,6 +135,7 @@ components:
       - 2022-03-10T16:15:50Z
     ListErrorIssuesResponse:
       type: object
+      required: [issues, total, truncated]
       properties:
         issues:
           type: array
@@ -132,6 +148,7 @@ components:
           type: boolean
     ListMetricRulesResponse:
       type: object
+      required: [rules]
       properties:
         rules:
           type: array
@@ -139,6 +156,7 @@ components:
             $ref: "#/components/schemas/MetricRuleDto"
     ListSlowSpansResponse:
       type: object
+      required: [spans, total, truncated]
       properties:
         spans:
           type: array
@@ -151,6 +169,7 @@ components:
           type: boolean
     ListTelemetryErrorsResponse:
       type: object
+      required: [groups, total, truncated]
       properties:
         groups:
           type: array
@@ -163,6 +182,7 @@ components:
           type: boolean
     ListTelemetryMetricSeriesResponse:
       type: object
+      required: [series]
       properties:
         series:
           type: array
@@ -170,6 +190,7 @@ components:
             $ref: "#/components/schemas/TelemetryMetricSeries"
     ListTelemetryMetricsResponse:
       type: object
+      required: [metrics]
       properties:
         metrics:
           type: array
@@ -177,6 +198,7 @@ components:
             $ref: "#/components/schemas/TelemetryMetricDto"
     ListTelemetrySourcesResponse:
       type: object
+      required: [sources]
       properties:
         sources:
           type: array
@@ -184,35 +206,37 @@ components:
             $ref: "#/components/schemas/TelemetrySource"
     ListTelemetryTracesResponse:
       type: object
+      required: [total, traces, truncated]
       properties:
+        total:
+          type: integer
+          format: int32
         traces:
           type: array
           items:
             $ref: "#/components/schemas/TelemetryTraceSummary"
-        total:
-          type: integer
-          format: int32
         truncated:
           type: boolean
     MemoryDayDto:
       type: object
       description: One UTC day of a service.
+      required: [day, peakBytes, workingSetPeakBytes, limitBytes, oomKills, limitHits, oomEvents]
       properties:
         day:
           type: string
           format: date
         peakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
         workingSetPeakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.anon (bytes), the working set without
             page cache that a memory limit is judged on (qits-3831); null when none
             was read.
         limitBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: container.memory.limit in force (bytes); null when unlimited or unread.
         oomKills:
@@ -230,6 +254,7 @@ components:
     MemoryReportResponse:
       type: object
       description: The daily memory table (qits-3830) over the last `days` UTC days.
+      required: [days, from, until, services]
       properties:
         days:
           type: integer
@@ -247,21 +272,23 @@ components:
     MemoryServiceDto:
       type: object
       description: One service's memory over the window; limitBytes is the newest limit read.
+      required: [service, peakBytes, workingSetPeakBytes, limitBytes, oomKills, limitHits,
+        oomEvents, peakDay, versions, daily]
       properties:
         service:
           type: string
         peakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
         workingSetPeakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.anon (bytes), the working set without
             page cache that a memory limit is judged on (qits-3831); null when none
             was read.
         limitBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: container.memory.limit in force (bytes); null when unlimited or unread.
         oomKills:
@@ -277,7 +304,7 @@ components:
           format: int64
           description: Times the OOM killer was invoked (memory.events oom).
         peakDay:
-          type: string
+          type: [string, "null"]
           format: date
         versions:
           type: array
@@ -290,21 +317,23 @@ components:
     MemoryVersionDto:
       type: object
       description: One deployed version of a service.
+      required: [version, peakBytes, workingSetPeakBytes, limitBytes, oomKills, limitHits,
+        oomEvents, firstDay, lastDay, firstSeenAt]
       properties:
         version:
           type: string
         peakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.peak (bytes); null when none was read.
         workingSetPeakBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: Highest container.memory.anon (bytes), the working set without
             page cache that a memory limit is judged on (qits-3831); null when none
             was read.
         limitBytes:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: container.memory.limit in force (bytes); null when unlimited or unread.
         oomKills:
@@ -326,90 +355,101 @@ components:
           type: string
           format: date
         firstSeenAt:
-          type: string
+          type: [string, "null"]
           format: date-time
           description: The version's earliest reading within the window (UTC), to the
             sample, so a version's age is known by the hour (qits-3831); null when the
             rows of its firstDay were written before the first sighting was kept.
     MetricRuleDto:
       type: object
+      required: [repositoryId, projectSlug, repoName, application, ruleId, description, metric,
+        where, aggregation, window, warn, crit, direction, state, since, value, warmingUp,
+        coveredFrom, error, note, version, commitSha, openIssue]
       properties:
         repositoryId:
           type: string
         projectSlug:
-          type: string
+          type: [string, "null"]
           description: "The project's slug; null when qits-projects did not answer"
         repoName:
           type: string
         application:
-          type: string
+          type: [string, "null"]
         ruleId:
           type: string
         description:
-          type: string
+          type: [string, "null"]
         metric:
-          type: string
+          type: [string, "null"]
         where:
           type: object
           additionalProperties:
             type: string
         aggregation:
-          type: string
+          type: [string, "null"]
         window:
-          type: string
+          type: [string, "null"]
         warn:
-          type: number
+          type: [number, "null"]
           format: double
         crit:
-          type: number
+          type: [number, "null"]
           format: double
         direction:
           type: string
         state:
-          type: string
+          $ref: "#/components/schemas/MetricRuleState"
         since:
           $ref: "#/components/schemas/Instant"
         value:
-          type: number
+          type: [number, "null"]
           format: double
         warmingUp:
           type: boolean
         coveredFrom:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         error:
-          type: string
+          type: [string, "null"]
         note:
-          type: string
+          type: [string, "null"]
         version:
           type: string
         commitSha:
-          type: string
+          type: [string, "null"]
         openIssue:
-          type: string
+          type: [string, "null"]
     MetricRuleTransitionDto:
       type: object
+      required: [at, from, to, value]
       properties:
         at:
           $ref: "#/components/schemas/Instant"
         from:
-          type: string
+          oneOf:
+          - $ref: "#/components/schemas/MetricRuleState"
+          - type: "null"
         to:
-          type: string
+          oneOf:
+          - $ref: "#/components/schemas/MetricRuleState"
+          - type: "null"
         value:
-          type: number
+          type: [number, "null"]
           format: double
     MetricRuleValueDto:
       type: object
+      required: [at, value, state]
       properties:
         at:
           $ref: "#/components/schemas/Instant"
         value:
-          type: number
+          type: [number, "null"]
           format: double
         state:
-          type: string
+          $ref: "#/components/schemas/MetricRuleState"
     SearchTelemetryLogsResponse:
       type: object
+      required: [logs, total, truncated]
       properties:
         logs:
           type: array
@@ -429,17 +469,14 @@ components:
           description: "The groups of a live subscribe frame, exactly as README \"\
             The live stream\" defines them: [{\"conditions\": [{\"field\", \"op\"\
             , \"value\", \"key\"?}]}]. Groups OR, conditions AND; [] matches nothing."
-          type: array
-          items: {}
+          x-qits-raw: true
         since:
           type: string
           description: "Inclusive lower bound, an ISO-8601 instant. Absent: no lower\
             \ bound."
-          format: date-time
         until:
           type: string
           description: "Inclusive upper bound, an ISO-8601 instant. Absent: now."
-          format: date-time
         limit:
           type: integer
           format: int32
@@ -449,6 +486,7 @@ components:
           description: "A key from /telemetry/sources. Absent: every source."
     SearchTelemetryRecordsResponse:
       type: object
+      required: [records, truncated, bufferedSince]
       properties:
         records:
           type: array
@@ -457,9 +495,11 @@ components:
         truncated:
           type: boolean
         bufferedSince:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
     SpanEvent:
       type: object
+      required: [name, epochNanos, attributes, exception]
       properties:
         name:
           type: string
@@ -474,6 +514,7 @@ components:
           type: boolean
     TelemetryErrorGroupDto:
       type: object
+      required: [traceId, serviceName, message, errorSpans, errorLogs]
       properties:
         traceId:
           type: string
@@ -492,6 +533,7 @@ components:
             $ref: "#/components/schemas/TelemetryLogDto"
     TelemetryExponentialBuckets:
       type: object
+      required: [offset, counts]
       properties:
         offset:
           type: integer
@@ -503,6 +545,8 @@ components:
             format: int64
     TelemetryLogDto:
       type: object
+      required: [epochNanos, severityNumber, severityText, body, traceId, spanId, serviceName,
+        source, attributes, resourceAttributes]
       properties:
         epochNanos:
           type: integer
@@ -532,6 +576,9 @@ components:
             type: string
     TelemetryMetricDto:
       type: object
+      required: [name, description, unit, type, temporality, value, epochNanos, serviceName,
+        attributes, resourceAttributes, count, sum, min, max, bounds, counts, scale, zeroCount,
+        positive, negative, metadata]
       properties:
         name:
           type: string
@@ -542,7 +589,7 @@ components:
         type:
           type: string
         temporality:
-          type: string
+          type: [string, "null"]
         value:
           type: number
           format: double
@@ -560,37 +607,41 @@ components:
           additionalProperties:
             type: string
         count:
-          type: integer
+          type: [integer, "null"]
           format: int64
         sum:
-          type: number
+          type: [number, "null"]
           format: double
         min:
-          type: number
+          type: [number, "null"]
           format: double
         max:
-          type: number
+          type: [number, "null"]
           format: double
         bounds:
-          type: array
+          type: [array, "null"]
           items:
             type: number
             format: double
         counts:
-          type: array
+          type: [array, "null"]
           items:
             type: integer
             format: int64
         scale:
-          type: integer
+          type: [integer, "null"]
           format: int32
         zeroCount:
-          type: integer
+          type: [integer, "null"]
           format: int64
         positive:
-          $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          oneOf:
+          - $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          - type: "null"
         negative:
-          $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          oneOf:
+          - $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          - type: "null"
         metadata:
           description: >-
             The qits.* keys the sender declared for this metric in the OTLP
@@ -601,6 +652,8 @@ components:
             type: string
     TelemetryMetricSeries:
       type: object
+      required: [name, description, unit, type, temporality, serviceName, attributes, points,
+        metadata]
       properties:
         name:
           type: string
@@ -611,7 +664,7 @@ components:
         type:
           type: string
         temporality:
-          type: string
+          type: [string, "null"]
         serviceName:
           type: string
         attributes:
@@ -632,6 +685,8 @@ components:
             type: string
     TelemetryMetricSeriesPoint:
       type: object
+      required: [epochNanos, value, count, sum, min, max, bounds, counts, scale, zeroCount,
+        positive, negative]
       properties:
         epochNanos:
           type: integer
@@ -640,40 +695,46 @@ components:
           type: number
           format: double
         count:
-          type: integer
+          type: [integer, "null"]
           format: int64
         sum:
-          type: number
+          type: [number, "null"]
           format: double
         min:
-          type: number
+          type: [number, "null"]
           format: double
         max:
-          type: number
+          type: [number, "null"]
           format: double
         bounds:
-          type: array
+          type: [array, "null"]
           items:
             type: number
             format: double
         counts:
-          type: array
+          type: [array, "null"]
           items:
             type: integer
             format: int64
         scale:
-          type: integer
+          type: [integer, "null"]
           format: int32
         zeroCount:
-          type: integer
+          type: [integer, "null"]
           format: int64
         positive:
-          $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          oneOf:
+          - $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          - type: "null"
         negative:
-          $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          oneOf:
+          - $ref: "#/components/schemas/TelemetryExponentialBuckets"
+          - type: "null"
     TelemetrySource:
       type: object
       description: One addressable bucket of the telemetry buffer.
+      required: [key, kind, label, repositoryId, workspaceId, services, spans, logs, metricSeries,
+        bytes, oldestReceivedAt, newestReceivedAt]
       properties:
         key:
           type: string
@@ -682,9 +743,9 @@ components:
         label:
           type: string
         repositoryId:
-          type: string
+          type: [string, "null"]
         workspaceId:
-          type: string
+          type: [string, "null"]
         services:
           type: array
           items:
@@ -702,9 +763,15 @@ components:
           type: integer
           format: int64
         oldestReceivedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
         newestReceivedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+        shedCount:
+          description: Records dropped before they were stored, as too many came in. Absent when none was.
+          type: integer
+          format: int64
     TelemetrySourceKind:
       type: string
       enum:
@@ -713,6 +780,7 @@ components:
       - UNSCOPED
     TelemetrySourceService:
       type: object
+      required: [name, spans, logs, metricSeries]
       properties:
         name:
           type: string
@@ -727,6 +795,8 @@ components:
           format: int32
     TelemetrySpanDto:
       type: object
+      required: [traceId, spanId, parentSpanId, serviceName, scopeName, name, kind,
+        startEpochNanos, durationMs, status, statusMessage, attributes, events, resourceAttributes]
       properties:
         traceId:
           type: string
@@ -766,6 +836,7 @@ components:
             type: string
     TelemetryStoreCaps:
       type: object
+      required: [spansPerSource, logsPerSource, metricSeriesPerSource, pointsPerSeries]
       properties:
         spansPerSource:
           type: integer
@@ -782,6 +853,8 @@ components:
     TelemetryStoreState:
       description: The in-memory buffer's own state.
       type: object
+      required: [startedAt, totalBytes, maxTotalBytes, maxBytesPerSource, caps, sourceCount,
+        evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints, declaredMetrics]
       properties:
         startedAt:
           $ref: "#/components/schemas/Instant"
@@ -820,6 +893,7 @@ components:
             $ref: "#/components/schemas/TelemetryDeclaredMetric"
     TelemetryDeclaredMetric:
       type: object
+      required: [source, metric, seriesLimit, seriesTtl, series]
       properties:
         source:
           type: string
@@ -838,6 +912,7 @@ components:
           format: int32
     TelemetryStreamFrame:
       type: object
+      required: [kind, receivedAtMillis, source, record]
       properties:
         kind:
           type: string
@@ -849,6 +924,7 @@ components:
         record: {}
     TelemetryTraceDto:
       type: object
+      required: [traceId, spans, logs]
       properties:
         traceId:
           type: string
@@ -863,6 +939,8 @@ components:
     TelemetryTraceSummary:
       type: object
       description: One row of the trace list.
+      required: [traceId, rootName, rootService, rootRoute, services, startEpochNanos, durationMs,
+        spanCount, errorSpanCount, hasException, rootMissing]
       properties:
         traceId:
           type: string
@@ -871,7 +949,7 @@ components:
         rootService:
           type: string
         rootRoute:
-          type: string
+          type: [string, "null"]
         services:
           type: array
           items:
@@ -892,6 +970,19 @@ components:
           type: boolean
         rootMissing:
           type: boolean
+    ErrorIssueState:
+      type: string
+      enum: [OPEN, DISMISSED]
+    ErrorMessage:
+      type: object
+      description: Why a call was not answered.
+      required: [message]
+      properties:
+        message:
+          type: string
+    MetricRuleState:
+      type: string
+      enum: [OK, WARN, CRIT, NO_DATA, INVALID]
   securitySchemes:
     SecurityScheme:
       type: openIdConnect
@@ -954,10 +1045,20 @@ paths:
                 $ref: "#/components/schemas/ListErrorIssuesResponse"
         "400":
           description: limit is not 1 to 1000, or state is none of the three
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "503":
+          description: This process has no error-issue store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: List
       tags:
       - Error Issue Controller
@@ -989,10 +1090,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorIssueDetailDto"
+        "400":
+          description: "hours is not 1 to 720, or the fingerprint is not 32 lower-case hex characters"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: No such error issue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "503":
+          description: This process has no error-issue store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: Get
       tags:
       - Error Issue Controller
@@ -1035,12 +1154,26 @@ paths:
                 $ref: "#/components/schemas/ErrorIssueDto"
         "400":
           description: The fingerprint is not 32 lower-case hex characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
         "404":
           description: No such error issue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "503":
+          description: This process has no error-issue store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: Dismiss
       tags:
       - Error Issue Controller
@@ -1098,10 +1231,20 @@ paths:
                 $ref: "#/components/schemas/MemoryReportResponse"
         "400":
           description: days is not 1 to 35
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "503":
+          description: This process has no memory table
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: Memory report
       tags:
       - Memory Controller
@@ -1147,8 +1290,7 @@ paths:
         in: query
         description: "Only rules in this state, in any case."
         schema:
-          type: string
-          enum: [OK, WARN, CRIT, NO_DATA, INVALID]
+          $ref: "#/components/schemas/MetricRuleState"
       responses:
         "200":
           description: OK
@@ -1158,16 +1300,32 @@ paths:
                 $ref: "#/components/schemas/ListMetricRulesResponse"
         "400":
           description: No such state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
         "404":
           description: "No such project, or no repository with metric rules has the name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "409":
           description: "Several projects have the name, or a repository of the name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "503":
           description: "qits-projects could not be asked for the project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: List
       tags:
       - Metric Rule Controller
@@ -1234,10 +1392,22 @@ paths:
           description: Not Allowed
         "404":
           description: "No such metric rule, project or repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "409":
           description: "Several projects have the name, or a repository of the name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "503":
           description: "qits-projects could not be asked for the project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: Get
       tags:
       - Metric Rule Controller
@@ -1314,6 +1484,10 @@ paths:
                 $ref: "#/components/schemas/ListTelemetryErrorsResponse"
         "400":
           description: "No bucket is named, or a number is out of its range"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
@@ -1381,6 +1555,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SearchTelemetryLogsResponse"
+        "400":
+          description: "A number is out of its range, or minSeverity or fingerprint is none"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
@@ -1431,6 +1611,10 @@ paths:
                 $ref: "#/components/schemas/ListTelemetryMetricsResponse"
         "400":
           description: No bucket is named
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
@@ -1485,6 +1669,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListTelemetryMetricSeriesResponse"
+        "400":
+          description: "No bucket or no name is named, or an attr is not key=value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
@@ -1520,6 +1710,10 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
       summary: Search Records
       tags:
       - Workspace Telemetry Controller
@@ -1609,6 +1803,10 @@ paths:
                 $ref: "#/components/schemas/ListSlowSpansResponse"
         "400":
           description: "No bucket is named, or a number is out of its range"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":
@@ -1746,6 +1944,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListTelemetryTracesResponse"
+        "400":
+          description: A number is out of its range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: Not Authorized
         "403":

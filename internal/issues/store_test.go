@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -109,7 +110,7 @@ func TestApplyMergeRules(t *testing.T) {
 		t.Fatalf("regression: %+v %v", out, err)
 	}
 	got, _ = st.Get(ctx, fp, t0)
-	if got.State != issues.StateOpen || got.Regressions != 1 || !got.RegressedAt.Equal(flushAt) ||
+	if got.State != apigen.ErrorIssueStateOpen || got.Regressions != 1 || !got.RegressedAt.Equal(flushAt) ||
 		*got.DismissedBy != "alice" || got.Occurrences != 5 || *got.LastVersion != "v3" {
 		t.Fatalf("reopened: %+v", got)
 	}
@@ -130,12 +131,12 @@ func TestStoreReadsAndErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, err := st.List(ctx, nil, sp("qits-a"), 1)
+	page, err := st.List(ctx, apigen.ErrorIssueState{}, sp("qits-a"), 1)
 	if err != nil || len(page.Issues) != 1 || page.Total != 2 || !page.Truncated ||
 		page.Issues[0].Fingerprint != "c0000000000000000000000000000002" {
 		t.Fatalf("List: %+v %v", page, err)
 	}
-	if _, err := st.List(ctx, nil, nil, -1); err == nil {
+	if _, err := st.List(ctx, apigen.ErrorIssueState{}, nil, -1); err == nil {
 		t.Fatal("a negative limit must fail the query")
 	}
 
@@ -150,7 +151,7 @@ func TestStoreReadsAndErrors(t *testing.T) {
 			_, e := st.Apply(c, []issues.Delta{delta("d0", t0, t0, nil, 1)}, t0)
 			return e
 		},
-		"list": func(c context.Context) error { _, e := st.List(c, nil, nil, 10); return e },
+		"list": func(c context.Context) error { _, e := st.List(c, apigen.ErrorIssueState{}, nil, 10); return e },
 		"get":  func(c context.Context) error { _, e := st.Get(c, "c0000000000000000000000000000001", t0); return e },
 		"dismiss": func(c context.Context) error {
 			_, e := st.Dismiss(c, "c0000000000000000000000000000001", nil, t0)
@@ -165,7 +166,7 @@ func TestStoreReadsAndErrors(t *testing.T) {
 	if err := st.Clear(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ := st.List(ctx, nil, nil, 10); page.Total != 0 {
+	if page, _ := st.List(ctx, apigen.ErrorIssueState{}, nil, 10); page.Total != 0 {
 		t.Fatalf("after Clear: %+v", page)
 	}
 }
@@ -211,7 +212,7 @@ func TestApplyAndDismissRollBackOnDatabaseRefusals(t *testing.T) {
 		})
 	}
 	got, err := st.Get(ctx, fp, t0.Add(-time.Hour))
-	if err != nil || got.Occurrences != 1 || got.State != issues.StateOpen {
+	if err != nil || got.Occurrences != 1 || got.State != apigen.ErrorIssueStateOpen {
 		t.Fatalf("every refused window rolled back: %+v %v", got, err)
 	}
 	if _, err := st.Get(ctx, "e00000000000000000000000000000ff", t0); !errors.Is(err, issues.ErrNotFound) {
@@ -263,7 +264,7 @@ func TestAFailedFlushDropsItsWindow(t *testing.T) {
 	if n := agg.Flush(ctx); n != 0 {
 		t.Fatalf("the failed window must not be retried: %d", n)
 	}
-	if page, _ := st.List(ctx, nil, nil, 10); page.Total != 0 {
+	if page, _ := st.List(ctx, apigen.ErrorIssueState{}, nil, 10); page.Total != 0 {
 		t.Fatalf("nothing was written: %+v", page)
 	}
 	var nilAgg *issues.Aggregator

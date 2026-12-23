@@ -1,11 +1,13 @@
 package rules_test
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 )
 
@@ -80,15 +82,16 @@ func evValue(t *testing.T, def rules.Definition, pts []rules.RulePoint) float64 
 	return *ev.Value
 }
 
-func evState(def rules.Definition, pts []rules.RulePoint) string {
+func evState(def rules.Definition, pts []rules.RulePoint) apigen.MetricRuleState {
 	return rules.Evaluate(def, pts, evalNow).State
 }
 
-func deref(s *string) string {
+// deref is what s points to, as text.
+func deref[T any](s *T) string {
 	if s == nil {
 		return "<nil>"
 	}
-	return *s
+	return fmt.Sprint(*s)
 }
 
 func near(t *testing.T, what string, want, got, eps float64) {
@@ -269,7 +272,7 @@ func TestEvaluatorCumulativeExponentialHistogramDiffsByBucketIndex(t *testing.T)
 	// Without a sum on either side the step's sum is unknown, and avg has no value.
 	noSum := expPt(cumulative, 10, 4, nil, nil, nil, 1, []int64{2, 2})
 	ev := rules.Evaluate(evRule("m", "avg", nil, f64Ptr(1000)), []rules.RulePoint{before, noSum}, evalNow)
-	if ev.State != rules.StateNoData || ev.Value != nil || !strings.Contains(deref(ev.Note), "no sum") {
+	if ev.State != apigen.MetricRuleStateNoData || ev.Value != nil || !strings.Contains(deref(ev.Note), "no sum") {
 		t.Fatalf("avg without a sum: state=%s value=%v note=%s", ev.State, ev.Value, deref(ev.Note))
 	}
 }
@@ -280,7 +283,7 @@ func TestEvaluatorWindowWithNoObservationHasNoPercentile(t *testing.T) {
 		explicitPt("a", cumulative, 10, 1, 2, 0, 0, 0),
 	}
 	ev := rules.Evaluate(evRule("m", "p95", nil, f64Ptr(1)), pts, evalNow)
-	if ev.State != rules.StateNoData || !strings.Contains(deref(ev.Note), "no observation") {
+	if ev.State != apigen.MetricRuleStateNoData || !strings.Contains(deref(ev.Note), "no observation") {
 		t.Fatalf("p95 of an empty window: state=%s note=%s", ev.State, deref(ev.Note))
 	}
 	near(t, "count", 0, evValue(t, evRule("m", "count", nil, f64Ptr(1000)), pts), 0)
@@ -295,15 +298,15 @@ func TestEvaluatorThresholdsAboveAndBelow(t *testing.T) {
 	cases := []struct {
 		name string
 		def  rules.Definition
-		want string
+		want apigen.MetricRuleState
 	}{
-		{"under both", evRule("m", "last", f64Ptr(6), f64Ptr(8)), rules.StateOK},
-		{"over warn", evRule("m", "last", f64Ptr(4), f64Ptr(8)), rules.StateWarn},
-		{"over crit", evRule("m", "last", f64Ptr(2), f64Ptr(4)), rules.StateCrit},
-		{"at is not beyond", evRule("m", "last", f64Ptr(5), nil), rules.StateOK},
-		{"below warn", evRuleFull("m", nil, "last", "5m", f64Ptr(6), f64Ptr(4), strPtr("below")), rules.StateWarn},
-		{"below crit", evRuleFull("m", nil, "last", "5m", f64Ptr(8), f64Ptr(6), strPtr("below")), rules.StateCrit},
-		{"crit only, upper case direction", evRuleFull("m", nil, "last", "5m", nil, f64Ptr(1), strPtr(" ABOVE ")), rules.StateCrit},
+		{"under both", evRule("m", "last", f64Ptr(6), f64Ptr(8)), apigen.MetricRuleStateOk},
+		{"over warn", evRule("m", "last", f64Ptr(4), f64Ptr(8)), apigen.MetricRuleStateWarn},
+		{"over crit", evRule("m", "last", f64Ptr(2), f64Ptr(4)), apigen.MetricRuleStateCrit},
+		{"at is not beyond", evRule("m", "last", f64Ptr(5), nil), apigen.MetricRuleStateOk},
+		{"below warn", evRuleFull("m", nil, "last", "5m", f64Ptr(6), f64Ptr(4), strPtr("below")), apigen.MetricRuleStateWarn},
+		{"below crit", evRuleFull("m", nil, "last", "5m", f64Ptr(8), f64Ptr(6), strPtr("below")), apigen.MetricRuleStateCrit},
+		{"crit only, upper case direction", evRuleFull("m", nil, "last", "5m", nil, f64Ptr(1), strPtr(" ABOVE ")), apigen.MetricRuleStateCrit},
 	}
 	for _, c := range cases {
 		if got := evState(c.def, pts); got != c.want {
@@ -314,38 +317,38 @@ func TestEvaluatorThresholdsAboveAndBelow(t *testing.T) {
 
 func TestEvaluatorNoPointInTheWindowIsNoDataNeverOK(t *testing.T) {
 	ev := rules.Evaluate(evRule("m", "last", f64Ptr(6), f64Ptr(8)), []rules.RulePoint{gaugePt("a", 400, 1)}, evalNow)
-	if ev.State != rules.StateNoData || ev.Value != nil {
+	if ev.State != apigen.MetricRuleStateNoData || ev.Value != nil {
 		t.Fatalf("stale point: %+v", ev)
 	}
-	if s := evState(evRule("m", "last", f64Ptr(6), f64Ptr(8)), nil); s != rules.StateNoData {
+	if s := evState(evRule("m", "last", f64Ptr(6), f64Ptr(8)), nil); s != apigen.MetricRuleStateNoData {
 		t.Fatalf("no point at all: %s", s)
 	}
 	// A point of another metric, and one from the future, are not the rule's.
 	other := gaugePt("a", 10, 1)
 	other.Metric = "other"
 	future := gaugePt("a", -10, 1)
-	if s := evState(evRule("m", "last", f64Ptr(6), f64Ptr(8)), []rules.RulePoint{other, future}); s != rules.StateNoData {
+	if s := evState(evRule("m", "last", f64Ptr(6), f64Ptr(8)), []rules.RulePoint{other, future}); s != apigen.MetricRuleStateNoData {
 		t.Fatalf("foreign and future points: %s", s)
 	}
 }
 
 func TestEvaluatorAggregationThatDoesNotFitTheTypeIsInvalid(t *testing.T) {
 	ev := rules.Evaluate(evRule("m", "p95", nil, f64Ptr(1)), []rules.RulePoint{gaugePt("a", 10, 1)}, evalNow)
-	if ev.State != rules.StateInvalid || !strings.Contains(deref(ev.Note), "p95") {
+	if ev.State != apigen.MetricRuleStateInvalid || !strings.Contains(deref(ev.Note), "p95") {
 		t.Fatalf("p95 of a gauge: %s %s", ev.State, deref(ev.Note))
 	}
-	if s := evState(evRule("m", "rate", nil, f64Ptr(1)), []rules.RulePoint{numberPt("a", "UP_DOWN_COUNTER", cumulative, 10, 1)}); s != rules.StateInvalid {
+	if s := evState(evRule("m", "rate", nil, f64Ptr(1)), []rules.RulePoint{numberPt("a", "UP_DOWN_COUNTER", cumulative, 10, 1)}); s != apigen.MetricRuleStateInvalid {
 		t.Fatalf("rate of an up-down counter: %s", s)
 	}
 	// Series of several types cannot be judged together.
 	mixed := []rules.RulePoint{gaugePt("a", 10, 1), numberPt("b", "COUNTER", deltaTemp, 10, 1)}
 	ev = rules.Evaluate(evRule("m", "avg", nil, f64Ptr(1)), mixed, evalNow)
-	if ev.State != rules.StateInvalid || !strings.Contains(deref(ev.Note), "[COUNTER, GAUGE]") {
+	if ev.State != apigen.MetricRuleStateInvalid || !strings.Contains(deref(ev.Note), "[COUNTER, GAUGE]") {
 		t.Fatalf("mixed types: %s %s", ev.State, deref(ev.Note))
 	}
 	// A definition that does not validate is INVALID before any point is read.
 	ev = rules.Evaluate(rules.Definition{ID: "x"}, nil, evalNow)
-	if ev.State != rules.StateInvalid || deref(ev.Note) != "metric is required" {
+	if ev.State != apigen.MetricRuleStateInvalid || deref(ev.Note) != "metric is required" {
 		t.Fatalf("invalid definition: %s %s", ev.State, deref(ev.Note))
 	}
 }
@@ -368,7 +371,7 @@ func TestEvaluatorStepsEvaluateAsOfEachStep(t *testing.T) {
 	if len(steps) != 2 {
 		t.Fatalf("steps: %+v", steps)
 	}
-	if *steps[0].Value != 2 || steps[0].State != rules.StateWarn || *steps[1].Value != 3 {
+	if *steps[0].Value != 2 || steps[0].State != apigen.MetricRuleStateWarn || *steps[1].Value != 3 {
 		t.Fatalf("steps: %+v %+v", steps[0], steps[1])
 	}
 	if got := rules.Steps(def, pts, evalNow, evalNow, 2); len(got) != 0 {
@@ -426,7 +429,7 @@ func TestAggregationParsingAndFit(t *testing.T) {
 }
 
 func TestJudgeWithoutThresholdsIsOK(t *testing.T) {
-	if s := rules.Judge(rules.Definition{}, 1e9); s != rules.StateOK {
+	if s := rules.Judge(rules.Definition{}, 1e9); s != apigen.MetricRuleStateOk {
 		t.Fatalf("Judge = %s", s)
 	}
 }

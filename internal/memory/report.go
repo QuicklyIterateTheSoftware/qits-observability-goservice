@@ -20,10 +20,10 @@ const dayLayout = "2006-01-02"
 // the peak, the working-set peak and the OOM kills and limit hits over the
 // last Days days.
 type Report struct {
-	Days     int             `json:"days"`
-	From     string          `json:"from"`
-	Until    string          `json:"until"`
-	Services []ServiceMemory `json:"services"`
+	Days     int
+	From     string
+	Until    string
+	Services []ServiceMemory
 }
 
 // Totals are what a service, a version or a day sums to. A counter is the
@@ -32,37 +32,37 @@ type Report struct {
 // highest container.memory.anon (qits-3831), the figure a limit is judged
 // on; PeakBytes (memory.peak) includes the page cache.
 type Totals struct {
-	PeakBytes           *int64 `json:"peakBytes"`
-	WorkingSetPeakBytes *int64 `json:"workingSetPeakBytes"`
-	LimitBytes          *int64 `json:"limitBytes"`
-	OOMKills            int64  `json:"oomKills"`
-	LimitHits           int64  `json:"limitHits"`
-	OOMEvents           int64  `json:"oomEvents"`
+	PeakBytes           *int64
+	WorkingSetPeakBytes *int64
+	LimitBytes          *int64
+	OOMKills            int64
+	LimitHits           int64
+	OOMEvents           int64
 }
 
 // ServiceMemory is one service of a Report.
 type ServiceMemory struct {
-	Service string `json:"service"`
+	Service string
 	Totals
-	PeakDay  *string         `json:"peakDay"`
-	Versions []VersionMemory `json:"versions"`
-	Daily    []DayMemory     `json:"daily"`
+	PeakDay  *string
+	Versions []VersionMemory
+	Daily    []DayMemory
 }
 
 // VersionMemory is one deployed version of a service. FirstSeenAt is the
-// earliest reading of the version within the window (RFC 3339, UTC); null
+// earliest reading of the version within the window, to the second (UTC); nil
 // when the rows of its first day predate qits-3831 and hold no sighting.
 type VersionMemory struct {
-	Version string `json:"version"`
+	Version string
 	Totals
-	FirstDay    string  `json:"firstDay"`
-	LastDay     string  `json:"lastDay"`
-	FirstSeenAt *string `json:"firstSeenAt"`
+	FirstDay    string
+	LastDay     string
+	FirstSeenAt *time.Time
 }
 
 // DayMemory is one day of a service.
 type DayMemory struct {
-	Day string `json:"day"`
+	Day string
 	Totals
 }
 
@@ -190,7 +190,7 @@ func serviceOf(name string, cs []counted) ServiceMemory {
 		// A sighting later than the version's first day means its earlier
 		// rows predate the column: the true first reading is unknown.
 		if fs := firstSeen[name]; fs != nil && DayOf(*fs).Format(dayLayout) == v.FirstDay {
-			at := fs.UTC().Format(time.RFC3339)
+			at := fs.UTC().Truncate(time.Second)
 			v.FirstSeenAt = &at
 		}
 		sm.Versions = append(sm.Versions, *v)

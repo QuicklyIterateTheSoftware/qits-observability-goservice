@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 )
 
@@ -328,21 +329,11 @@ func TestParseWindow(t *testing.T) {
 	}
 }
 
-func TestStateParsingAndRank(t *testing.T) {
-	order := []string{rules.StateCrit, rules.StateWarn, rules.StateNoData, rules.StateInvalid, rules.StateOK, "BOGUS"}
+func TestStateRank(t *testing.T) {
+	order := []apigen.MetricRuleState{apigen.MetricRuleStateCrit, apigen.MetricRuleStateWarn, apigen.MetricRuleStateNoData, apigen.MetricRuleStateInvalid, apigen.MetricRuleStateOk, {}}
 	for i, s := range order {
 		if rules.StateRank(s) != i {
 			t.Errorf("StateRank(%s) = %d, want %d", s, rules.StateRank(s), i)
-		}
-		got, ok := rules.ParseState(" " + strings.ToLower(s) + " ")
-		if s == "BOGUS" {
-			if ok {
-				t.Errorf("ParseState(bogus) = %q", got)
-			}
-			continue
-		}
-		if !ok || got != s {
-			t.Errorf("ParseState(%s) = %q %v", s, got, ok)
 		}
 	}
 }
@@ -427,18 +418,18 @@ func TestDtoOfMapsEveryFieldAndDefaults(t *testing.T) {
 	covered := since.Add(time.Minute)
 	r := rules.MetricRule{
 		RepositoryID: "repo", RuleID: "r", ProjectID: "p", RepoName: "n", Application: strPtr("app"),
-		Version: "v", CommitSHA: strPtr("sha"), State: rules.StateWarn, StateSince: since,
+		Version: "v", CommitSHA: strPtr("sha"), State: apigen.MetricRuleStateWarn, StateSince: since,
 		LastValue: f64Ptr(1), WarmingUp: true, CoveredFrom: &covered, OpenIssue: strPtr("q-1"),
 		Definition: rules.Definition{ID: "r", Metric: strPtr("m"), Direction: strPtr("below")},
 	}
-	dto := rules.DtoOf(r)
+	dto := rules.DtoOf(r, nil)
 	if dto.Direction != "below" || dto.Where == nil || dto.Since.Location() != time.UTC || dto.CoveredFrom.Location() != time.UTC ||
-		dto.OpenIssue == nil || *dto.CommitSHA != "sha" || !dto.WarmingUp {
+		dto.OpenIssue == nil || *dto.CommitSha != "sha" || !dto.WarmingUp {
 		t.Fatalf("dto: %+v", dto)
 	}
 	r.Definition.Direction = nil
 	r.CoveredFrom = nil
-	dto = rules.DtoOf(r)
+	dto = rules.DtoOf(r, nil)
 	if dto.Direction != "above" || dto.CoveredFrom != nil {
 		t.Fatalf("defaults: %+v", dto)
 	}

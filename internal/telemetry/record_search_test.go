@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 )
 
@@ -65,9 +66,18 @@ func rsFilter(t testing.TB, groups string) *telemetry.Filter {
 	return f
 }
 
+// recordOf is the record of a frame, as T.
+func recordOf[T any](frame telemetry.TelemetryStreamFrame) T {
+	var out T
+	if err := json.Unmarshal(frame.Record, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
 const rsEverything = `[{"conditions":[]}]`
 
-func rsSearch(t *testing.T, f *queryFixture, filter *telemetry.Filter, source string, since *time.Time, until time.Time, limit int) telemetry.RecordSearchResult {
+func rsSearch(t *testing.T, f *queryFixture, filter *telemetry.Filter, source string, since *time.Time, until time.Time, limit int) apigen.SearchTelemetryRecordsResponse {
 	t.Helper()
 	res, err := f.query.SearchRecords(context.Background(), filter, source, since, until, limit)
 	if err != nil {
@@ -76,10 +86,10 @@ func rsSearch(t *testing.T, f *queryFixture, filter *telemetry.Filter, source st
 	return res
 }
 
-func rsBodies(r telemetry.RecordSearchResult) []string {
+func rsBodies(r apigen.SearchTelemetryRecordsResponse) []string {
 	out := []string{}
 	for _, fr := range r.Records {
-		out = append(out, fr.Record.(telemetry.TelemetryLogDto).Body)
+		out = append(out, recordOf[telemetry.TelemetryLogDto](fr).Body)
 	}
 	return out
 }
@@ -110,7 +120,7 @@ func TestRecordSearchWindowAndTruncation(t *testing.T) {
 		g := newQueryFixture(t, telemetry.RingConfig{})
 		g.spans(t, rsSpan(qT0.Add(50*time.Second), "starts inside", rsCI), rsSpan(qT0.Add(-40*time.Second), "starts before", rsCI))
 		r := rsSearch(t, g, everything, "", &since, until, 100)
-		if len(r.Records) != 1 || r.Records[0].Record.(telemetry.TelemetrySpanDto).Name != "starts inside" || r.Records[0].Kind != "span" {
+		if len(r.Records) != 1 || recordOf[telemetry.TelemetrySpanDto](r.Records[0]).Name != "starts inside" || r.Records[0].Kind != "span" {
 			t.Errorf("records = %+v", r.Records)
 		}
 	})

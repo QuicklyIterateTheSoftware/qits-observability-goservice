@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -10,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 )
@@ -52,16 +52,6 @@ type refusal struct {
 }
 
 func (r *refusal) Error() string { return r.message }
-
-func writeRefusal(w http.ResponseWriter, d Deps, err error) {
-	var refused *refusal
-	if errors.As(err, &refused) {
-		writeError(w, refused.status, refused.message)
-		return
-	}
-	logWarn(d.Log, "an id could not be looked up", err)
-	writeError(w, http.StatusInternalServerError, "failed looking up an id")
-}
 
 // list is the project list, at most projectsKept old, or read now.
 func (n *names) list(ctx context.Context, fresh bool) ([]peers.Project, error) {
@@ -175,16 +165,19 @@ func (n *names) slugs(ctx context.Context) map[string]string {
 	return out
 }
 
-// shown adds the project's slug to rules.
-func (n *names) shown(ctx context.Context, list []rules.MetricRuleDto) []rules.MetricRuleDto {
+// shown are the answers for list, with their projects' slugs.
+func (n *names) shown(ctx context.Context, list ...rules.MetricRule) []apigen.MetricRuleDto {
+	out := make([]apigen.MetricRuleDto, len(list))
 	if len(list) == 0 {
-		return list
+		return out
 	}
 	slugs := n.slugs(ctx)
-	for i := range list {
-		if slug := slugs[list[i].ProjectID]; slug != "" {
-			list[i].ProjectSlug = &slug
+	for i, r := range list {
+		var slug *string
+		if s := slugs[r.ProjectID]; s != "" {
+			slug = &s
 		}
+		out[i] = rules.DtoOf(r, slug)
 	}
-	return list
+	return out
 }

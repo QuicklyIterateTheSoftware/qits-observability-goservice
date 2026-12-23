@@ -160,12 +160,11 @@ func (lf *LiveFeed) dispatchSpans(spans []StoredSpan) {
 				continue
 			}
 			if encoded == "" {
-				b, err := json.Marshal(TelemetryStreamFrame{
-					Kind:             FilterKindSpan,
-					ReceivedAtMillis: sp.ReceivedAtMillis,
-					Source:           KeyFor(sp.ResourceAttributes),
-					Record:           SpanDtoOf(sp),
-				})
+				frame, err := frameOf(FilterKindSpan, sp.ReceivedAtMillis, KeyFor(sp.ResourceAttributes), SpanDtoOf(sp))
+				if err != nil {
+					break
+				}
+				b, err := json.Marshal(frame)
 				if err != nil {
 					break
 				}
@@ -185,12 +184,11 @@ func (lf *LiveFeed) dispatchLogs(logs []StoredLog) {
 				continue
 			}
 			if encoded == "" {
-				b, err := json.Marshal(TelemetryStreamFrame{
-					Kind:             FilterKindLog,
-					ReceivedAtMillis: lg.ReceivedAtMillis,
-					Source:           KeyFor(lg.ResourceAttributes),
-					Record:           LogDtoOf(lg),
-				})
+				frame, err := frameOf(FilterKindLog, lg.ReceivedAtMillis, KeyFor(lg.ResourceAttributes), LogDtoOf(lg))
+				if err != nil {
+					break
+				}
+				b, err := json.Marshal(frame)
 				if err != nil {
 					break
 				}
@@ -210,12 +208,11 @@ func (lf *LiveFeed) dispatchMetrics(points []MetricPoint) {
 				continue
 			}
 			if encoded == "" {
-				b, err := json.Marshal(TelemetryStreamFrame{
-					Kind:             FilterKindMetric,
-					ReceivedAtMillis: pt.ReceivedAtMillis,
-					Source:           KeyFor(pt.ResourceAttributes),
-					Record:           MetricDtoOf(pt),
-				})
+				frame, err := frameOf(FilterKindMetric, pt.ReceivedAtMillis, KeyFor(pt.ResourceAttributes), MetricDtoOf(pt))
+				if err != nil {
+					break
+				}
+				b, err := json.Marshal(frame)
 				if err != nil {
 					break
 				}

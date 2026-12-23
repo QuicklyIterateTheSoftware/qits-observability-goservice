@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/store"
 )
 
@@ -143,7 +144,7 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 				Definition:   defJSON,
 				Error:        rule.Error,
 				Note:         &firstNote,
-				State:        firstState,
+				State:        firstState.String(),
 				StateSince:   at,
 				WarmingUp:    false,
 				UpdatedAt:    at,
@@ -171,7 +172,11 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 		}
 		delete(held, rule.RuleID)
 
-		nextState := existing.State
+		before, err := apigen.ParseMetricRuleState(existing.State)
+		if err != nil {
+			return nil, err
+		}
+		nextState := before
 		nextNote := existing.Note
 		nextSince := existing.StateSince
 		nextVal := existing.LastValue
@@ -181,11 +186,11 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 		if rule.Error != nil || rule.Application == nil {
 			nextState = firstState
 			nextNote = &firstNote
-		} else if existing.State == StateInvalid || existing.Application == nil {
-			nextState = StateNoData
+		} else if before == apigen.MetricRuleStateInvalid || existing.Application == nil {
+			nextState = apigen.MetricRuleStateNoData
 			nextNote = &firstNote
 		}
-		changed := nextState != existing.State
+		changed := nextState != before
 		if changed {
 			nextSince = at
 			nextVal = nil
@@ -203,7 +208,7 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 			Definition:   defJSON,
 			Error:        rule.Error,
 			Note:         nextNote,
-			State:        nextState,
+			State:        nextState.String(),
 			StateSince:   nextSince,
 			LastValue:    nextVal,
 			WarmingUp:    nextWarm,
@@ -213,7 +218,7 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 			return nil, err
 		}
 		if changed {
-			fromCopy := existing.State
+			fromCopy := before
 			toCopy := nextState
 			when, err := writeTransition(ctx, qtx, src.RepositoryID, rule.RuleID, &fromCopy, nextState, nil, at)
 			if err != nil {
@@ -247,7 +252,10 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 		if d, err := ParseDefinitionJSON(gone.Definition); err == nil {
 			desc = d.Description
 		}
-		fromCopy := gone.State
+		fromCopy, err := apigen.ParseMetricRuleState(gone.State)
+		if err != nil {
+			return nil, err
+		}
 		transitions = append(transitions, Transition{
 			RepositoryID: gone.RepositoryID,
 			ProjectID:    gone.ProjectID,
@@ -289,12 +297,16 @@ func (s *Store) RepositoriesNamed(ctx context.Context, name string) ([]Repositor
 	return out, nil
 }
 
-// List returns matching MetricRules.
-func (s *Store) List(ctx context.Context, projectID, repoID, state *string) ([]MetricRule, error) {
+// List returns matching MetricRules; the zero state is every one.
+func (s *Store) List(ctx context.Context, projectID, repoID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
+	var held *string
+	if !state.IsZero() {
+		held = new(state.String())
+	}
 	rows, err := s.q.ListMetricRules(ctx, store.ListMetricRulesParams{
 		ProjectID:    projectID,
 		RepositoryID: repoID,
-		State:        state,
+		State:        held,
 	})
 	if err != nil {
 		return nil, err
@@ -308,7 +320,7 @@ func (s *Store) List(ctx context.Context, projectID, repoID, state *string) ([]M
 		out = append(out, mr)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		ri, rj := ruleStateRank(out[i].State), ruleStateRank(out[j].State)
+		ri, rj := StateRank(out[i].State), StateRank(out[j].State)
 		if ri != rj {
 			return ri < rj
 		}
@@ -321,23 +333,6 @@ func (s *Store) List(ctx context.Context, projectID, repoID, state *string) ([]M
 		return out[i].RuleID < out[j].RuleID
 	})
 	return out, nil
-}
-
-func ruleStateRank(s string) int {
-	switch s {
-	case StateCrit:
-		return 0
-	case StateWarn:
-		return 1
-	case StateNoData:
-		return 2
-	case StateInvalid:
-		return 3
-	case StateOK:
-		return 4
-	default:
-		return 5
-	}
 }
 
 // Find returns one MetricRule or ErrNotFound.
@@ -367,10 +362,21 @@ func (s *Store) Transitions(ctx context.Context, repositoryID, ruleID string, li
 	}
 	out := make([]MetricRuleTransitionDto, len(rows))
 	for i, r := range rows {
-		to := r.ToState
+		to, err := apigen.ParseMetricRuleState(r.ToState)
+		if err != nil {
+			return nil, err
+		}
+		var from *apigen.MetricRuleState
+		if r.FromState != nil {
+			state, err := apigen.ParseMetricRuleState(*r.FromState)
+			if err != nil {
+				return nil, err
+			}
+			from = &state
+		}
 		out[i] = MetricRuleTransitionDto{
 			At:    r.At.UTC(),
-			From:  r.FromState,
+			From:  from,
 			To:    &to,
 			Value: r.Value,
 		}
@@ -410,7 +416,10 @@ func (s *Store) Record(ctx context.Context, evaluated MetricRule, ev Evaluation,
 		c := ev.CoveredFrom.UTC().Truncate(time.Microsecond)
 		covered = &c
 	}
-	before := row.State
+	before, err := apigen.ParseMetricRuleState(row.State)
+	if err != nil {
+		return nil, err
+	}
 	nextSince := row.StateSince
 	changed := ev.State != before
 	if changed {
@@ -423,7 +432,7 @@ func (s *Store) Record(ctx context.Context, evaluated MetricRule, ev Evaluation,
 		WarmingUp:    ev.WarmingUp,
 		CoveredFrom:  covered,
 		Note:         ev.Note,
-		State:        ev.State,
+		State:        ev.State.String(),
 		StateSince:   nextSince,
 		UpdatedAt:    at,
 	}); err != nil {
@@ -618,7 +627,7 @@ func (s *Store) Clear(ctx context.Context) error {
 	return err
 }
 
-func writeTransition(ctx context.Context, qtx *store.Queries, repoID, ruleID string, from *string, to string, val *float64, at time.Time) (time.Time, error) {
+func writeTransition(ctx context.Context, qtx *store.Queries, repoID, ruleID string, from *apigen.MetricRuleState, to apigen.MetricRuleState, val *float64, at time.Time) (time.Time, error) {
 	latest, err := qtx.MaxMetricRuleTransitionAt(ctx, store.MaxMetricRuleTransitionAtParams{
 		RepositoryID: repoID,
 		RuleID:       ruleID,
@@ -630,12 +639,16 @@ func writeTransition(ctx context.Context, qtx *store.Queries, repoID, ruleID str
 	if err == nil && !when.After(latest) {
 		when = latest.Add(time.Microsecond)
 	}
+	var before *string
+	if from != nil {
+		before = new(from.String())
+	}
 	if err := qtx.InsertMetricRuleTransition(ctx, store.InsertMetricRuleTransitionParams{
 		RepositoryID: repoID,
 		RuleID:       ruleID,
 		At:           when,
-		FromState:    from,
-		ToState:      to,
+		FromState:    before,
+		ToState:      to.String(),
 		Value:        val,
 	}); err != nil {
 		return time.Time{}, err
@@ -645,6 +658,10 @@ func writeTransition(ctx context.Context, qtx *store.Queries, repoID, ruleID str
 
 func toMetricRule(r store.MetricRule) (MetricRule, error) {
 	def, err := ParseDefinitionJSON(r.Definition)
+	if err != nil {
+		return MetricRule{}, err
+	}
+	state, err := apigen.ParseMetricRuleState(r.State)
 	if err != nil {
 		return MetricRule{}, err
 	}
@@ -664,7 +681,7 @@ func toMetricRule(r store.MetricRule) (MetricRule, error) {
 		Definition:   def,
 		Error:        r.Error,
 		Note:         r.Note,
-		State:        r.State,
+		State:        state,
 		StateSince:   r.StateSince.UTC(),
 		LastValue:    r.LastValue,
 		WarmingUp:    r.WarmingUp,
@@ -674,11 +691,11 @@ func toMetricRule(r store.MetricRule) (MetricRule, error) {
 	}, nil
 }
 
-func initialState(r MetricRule) string {
+func initialState(r MetricRule) apigen.MetricRuleState {
 	if r.Error != nil {
-		return StateInvalid
+		return apigen.MetricRuleStateInvalid
 	}
-	return StateNoData
+	return apigen.MetricRuleStateNoData
 }
 
 func initialNote(r MetricRule) string {

@@ -329,7 +329,7 @@ func TestMetadataIsReturnedByEveryMetricRead(t *testing.T) {
 	if len(res.Records) != 1 {
 		t.Fatalf("records = %+v, want 1", res.Records)
 	}
-	if raw, _ := json.Marshal(res.Records[0].Record.(telemetry.TelemetryMetricDto).Metadata); string(raw) != want {
+	if raw, _ := json.Marshal(recordOf[telemetry.TelemetryMetricDto](res.Records[0]).Metadata); string(raw) != want {
 		t.Fatalf("records metadata = %s, want %s", raw, want)
 	}
 

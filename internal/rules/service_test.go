@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -67,17 +68,17 @@ func TestServiceListSortsByStateThenNewestAndFilters(t *testing.T) {
 	svc := rules.NewService(st, nil, nil, nil, nil, "", 0, nil, nil)
 	b1 := newBook(t, st, "00000000-0000-4000-8000-0000000000c1", "v1")
 	b2 := newBook(t, st, "00000000-0000-4000-8000-0000000000c2", "v1")
-	b1.put("ok", rules.StateOK, f64Ptr(0), nil, issT0)
-	b1.put("crit-old", rules.StateCrit, f64Ptr(2), nil, issT0)
-	b1.put("crit-new", rules.StateCrit, f64Ptr(2), nil, issT0.Add(time.Minute))
-	b1.put("crit-tie-b", rules.StateCrit, f64Ptr(2), nil, issT0)
-	b2.put("crit-old", rules.StateCrit, f64Ptr(2), nil, issT0)
-	b1.put("warn", rules.StateWarn, f64Ptr(0.7), nil, issT0)
-	b1.put("no-data", rules.StateNoData, nil, nil, issT0)
+	b1.put("ok", apigen.MetricRuleStateOk, f64Ptr(0), nil, issT0)
+	b1.put("crit-old", apigen.MetricRuleStateCrit, f64Ptr(2), nil, issT0)
+	b1.put("crit-new", apigen.MetricRuleStateCrit, f64Ptr(2), nil, issT0.Add(time.Minute))
+	b1.put("crit-tie-b", apigen.MetricRuleStateCrit, f64Ptr(2), nil, issT0)
+	b2.put("crit-old", apigen.MetricRuleStateCrit, f64Ptr(2), nil, issT0)
+	b1.put("warn", apigen.MetricRuleStateWarn, f64Ptr(0.7), nil, issT0)
+	b1.put("no-data", apigen.MetricRuleStateNoData, nil, nil, issT0)
 	// Last: a later Replace takes a valid declaration's INVALID rule back to NO_DATA.
-	b1.put("invalid", rules.StateInvalid, nil, nil, issT0)
+	b1.put("invalid", apigen.MetricRuleStateInvalid, nil, nil, issT0)
 
-	list, err := svc.List(ctx, nil, nil, nil)
+	list, err := svc.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +95,10 @@ func TestServiceListSortsByStateThenNewestAndFilters(t *testing.T) {
 			t.Fatalf("list order: %v, want %v", got, want)
 		}
 	}
-	if crit, _ := svc.List(ctx, strPtr(issProject), strPtr(b2.repo), strPtr(rules.StateCrit)); len(crit) != 1 {
+	if crit, _ := svc.List(ctx, strPtr(issProject), strPtr(b2.repo), apigen.MetricRuleStateCrit); len(crit) != 1 {
 		t.Fatalf("filtered: %+v", crit)
 	}
-	if _, err := svc.List(cancelled(), nil, nil, nil); err == nil {
+	if _, err := svc.List(cancelled(), nil, nil, apigen.MetricRuleState{}); err == nil {
 		t.Fatal("List on a cancelled context")
 	}
 }
@@ -110,10 +111,10 @@ func TestServiceGetAnswersMissingInvalidAndUnfedRules(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 	b := newBook(t, st, issRepo, "v1")
-	b.put("fed-nothing", rules.StateNoData, nil, nil, issT0)
+	b.put("fed-nothing", apigen.MetricRuleStateNoData, nil, nil, issT0)
 	broken := issDef("broken")
 	broken.Aggregation = strPtr("median")
-	b.putDef(broken, rules.StateInvalid, nil, nil, issT0)
+	b.putDef(broken, apigen.MetricRuleStateInvalid, nil, nil, issT0)
 	for _, id := range []string{"fed-nothing", "broken"} {
 		_, trs, graph, err := svc.Get(ctx, issRepo, id)
 		if err != nil || graph == nil || len(graph) != 0 || len(trs) == 0 {
@@ -437,7 +438,7 @@ func TestServiceIssueDescriptionWithMissingParts(t *testing.T) {
 	f := newIssueFixture(t)
 	def := issDef("partial")
 	def.Crit, def.Window, def.Description = nil, nil, strPtr("  ")
-	f.book.putDef(def, rules.StateCrit, f64Ptr(math.NaN()), nil, issT0)
+	f.book.putDef(def, apigen.MetricRuleStateCrit, f64Ptr(math.NaN()), nil, issT0)
 	f.reconcile()
 	if len(f.desk.opened) != 1 {
 		t.Fatal("no issue")

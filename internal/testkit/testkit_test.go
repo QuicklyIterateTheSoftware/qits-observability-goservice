@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -141,13 +142,13 @@ func TestStartAndReset(t *testing.T) {
 	}
 
 	env.Reset(t)
-	if page, _ := env.IssueStore.List(ctx, nil, nil, 10); page.Total != 0 {
+	if page, _ := env.IssueStore.List(ctx, apigen.ErrorIssueState{}, nil, 10); page.Total != 0 {
 		t.Fatalf("issues after Reset: %+v", page)
 	}
 	if rep, _ := env.Memory.Report(ctx, 1, ""); len(rep.Services) != 0 {
 		t.Fatalf("memory after Reset: %+v", rep)
 	}
-	if rules, _ := env.Rules.List(ctx, nil, nil, nil); len(rules) != 0 {
+	if rules, _ := env.Rules.List(ctx, nil, nil, apigen.MetricRuleState{}); len(rules) != 0 {
 		t.Fatalf("rules after Reset: %+v", rules)
 	}
 }

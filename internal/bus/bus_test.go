@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-eventstream-golib"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/bus"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
@@ -58,7 +59,7 @@ func TestReleaseListenerQueuesWhileCatchingUpAndLoadsOnceCaughtUp(t *testing.T) 
 	if err := l.Handle(ctx, nil, frame("2026.1220.150000")); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := svc.List(ctx, nil, nil, nil); len(list) != 0 {
+	if list, _ := svc.List(ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 0 {
 		t.Fatalf("a replayed release loaded at once: %+v", list)
 	}
 	pending, err := svc.Store.PendingReleases(ctx)
@@ -71,7 +72,7 @@ func TestReleaseListenerQueuesWhileCatchingUpAndLoadsOnceCaughtUp(t *testing.T) 
 	if err := l.Handle(ctx, nil, frame("2026.1220.160000")); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := svc.List(ctx, nil, nil, nil)
+	list, _ := svc.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if len(list) != 1 || list[0].RepositoryID != "repo-1" || list[0].Version != "2026.1220.160000" {
 		t.Fatalf("live release did not load: %+v", list)
 	}
@@ -79,7 +80,7 @@ func TestReleaseListenerQueuesWhileCatchingUpAndLoadsOnceCaughtUp(t *testing.T) 
 	if _, err := svc.ApplyPendingReleases(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := svc.List(ctx, nil, nil, nil); len(list) != 1 || list[0].Version != "2026.1220.160000" {
+	if list, _ := svc.List(ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 1 || list[0].Version != "2026.1220.160000" {
 		t.Fatalf("the queued older release overwrote the live one: %+v", list)
 	}
 }

@@ -4,9 +4,11 @@
 package telemetry
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
-	"time"
+
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 )
 
 const (
@@ -210,24 +212,29 @@ func IsWorkspaceSource(sourceKey string) bool {
 	return sourceKey != UnscopedKey && !strings.HasPrefix(sourceKey, ServiceKeyPrefix) && strings.Contains(sourceKey, "/")
 }
 
-// --- Wire DTOs (matching docs/openapi.yml and golden-masters byte-for-byte) ---
+// The answers, as docs/openapi.yml has them.
+type (
+	TelemetrySpanDto              = apigen.TelemetrySpanDto
+	TelemetryLogDto               = apigen.TelemetryLogDto
+	TelemetryMetricDto            = apigen.TelemetryMetricDto
+	TelemetryMetricSeriesPointDto = apigen.TelemetryMetricSeriesPoint
+	TelemetryMetricSeriesDto      = apigen.TelemetryMetricSeries
+	TelemetrySourceServiceDto     = apigen.TelemetrySourceService
+	TelemetrySourceDto            = apigen.TelemetrySource
+	TelemetryStoreCapsDto         = apigen.TelemetryStoreCaps
+	TelemetryStoreStateDto        = apigen.TelemetryStoreState
+	TelemetryDeclaredMetricDto    = apigen.TelemetryDeclaredMetric
+	TelemetryTraceDto             = apigen.TelemetryTraceDto
+	TelemetryTraceSummaryDto      = apigen.TelemetryTraceSummary
+	TelemetryErrorGroupDto        = apigen.TelemetryErrorGroupDto
+	TelemetryStreamFrame          = apigen.TelemetryStreamFrame
+)
 
-// TelemetrySpanDto is the JSON wire representation of a span.
-type TelemetrySpanDto struct {
-	TraceID            string            `json:"traceId"`
-	SpanID             string            `json:"spanId"`
-	ParentSpanID       string            `json:"parentSpanId"`
-	ServiceName        string            `json:"serviceName"`
-	ScopeName          string            `json:"scopeName"`
-	Name               string            `json:"name"`
-	Kind               string            `json:"kind"`
-	StartEpochNanos    int64             `json:"startEpochNanos"`
-	DurationMs         int64             `json:"durationMs"`
-	Status             string            `json:"status"`
-	StatusMessage      string            `json:"statusMessage"`
-	Attributes         map[string]string `json:"attributes"`
-	Events             []SpanEvent       `json:"events"`
-	ResourceAttributes map[string]string `json:"resourceAttributes"`
+// frameOf wraps record, a span, a log or a metric, for the live stream and
+// records/search.
+func frameOf(kind string, receivedAtMillis int64, source string, record any) (TelemetryStreamFrame, error) {
+	raw, err := json.Marshal(record)
+	return TelemetryStreamFrame{Kind: kind, ReceivedAtMillis: receivedAtMillis, Source: source, Record: raw}, err
 }
 
 // SpanDtoOf converts a StoredSpan to its wire DTO.
@@ -240,9 +247,9 @@ func SpanDtoOf(s StoredSpan) TelemetrySpanDto {
 	if res == nil {
 		res = map[string]string{}
 	}
-	events := s.Events
-	if events == nil {
-		events = []SpanEvent{}
+	events := make([]apigen.SpanEvent, len(s.Events))
+	for i, e := range s.Events {
+		events[i] = apigen.SpanEvent(e)
 	}
 	return TelemetrySpanDto{
 		TraceID:            s.TraceID,
@@ -260,20 +267,6 @@ func SpanDtoOf(s StoredSpan) TelemetrySpanDto {
 		Events:             events,
 		ResourceAttributes: res,
 	}
-}
-
-// TelemetryLogDto is the JSON wire representation of a log record.
-type TelemetryLogDto struct {
-	EpochNanos         int64             `json:"epochNanos"`
-	SeverityNumber     int32             `json:"severityNumber"`
-	SeverityText       string            `json:"severityText"`
-	Body               string            `json:"body"`
-	TraceID            string            `json:"traceId"`
-	SpanID             string            `json:"spanId"`
-	ServiceName        string            `json:"serviceName"`
-	Source             string            `json:"source"`
-	Attributes         map[string]string `json:"attributes"`
-	ResourceAttributes map[string]string `json:"resourceAttributes"`
 }
 
 // LogDtoOf converts a StoredLog to its wire DTO.
@@ -298,32 +291,6 @@ func LogDtoOf(l StoredLog) TelemetryLogDto {
 		Attributes:         attrs,
 		ResourceAttributes: res,
 	}
-}
-
-// TelemetryMetricDto is the JSON wire representation of a metric point.
-type TelemetryMetricDto struct {
-	Name               string              `json:"name"`
-	Description        string              `json:"description"`
-	Unit               string              `json:"unit"`
-	Type               string              `json:"type"`
-	Temporality        *string             `json:"temporality"`
-	Value              float64             `json:"value"`
-	EpochNanos         int64               `json:"epochNanos"`
-	ServiceName        string              `json:"serviceName"`
-	Attributes         map[string]string   `json:"attributes"`
-	ResourceAttributes map[string]string   `json:"resourceAttributes"`
-	Count              *int64              `json:"count"`
-	Sum                *float64            `json:"sum"`
-	Min                *float64            `json:"min"`
-	Max                *float64            `json:"max"`
-	Bounds             []float64           `json:"bounds"`
-	Counts             []int64             `json:"counts"`
-	Scale              *int32              `json:"scale"`
-	ZeroCount          *int64              `json:"zeroCount"`
-	Positive           *ExponentialBuckets `json:"positive"`
-	Negative           *ExponentialBuckets `json:"negative"`
-	// Metadata is the metric's newest qits.* declaration; {} when none.
-	Metadata map[string]string `json:"metadata"`
 }
 
 // metadataOf never returns nil, so the wire always carries an object.
@@ -367,40 +334,10 @@ func MetricDtoOf(p MetricPoint) TelemetryMetricDto {
 		dto.Counts = h.Counts
 		dto.Scale = h.Scale
 		dto.ZeroCount = h.ZeroCount
-		dto.Positive = h.Positive
-		dto.Negative = h.Negative
+		dto.Positive = (*apigen.TelemetryExponentialBuckets)(h.Positive)
+		dto.Negative = (*apigen.TelemetryExponentialBuckets)(h.Negative)
 	}
 	return dto
-}
-
-// TelemetryMetricSeriesPointDto is one point inside TelemetryMetricSeriesDto.
-type TelemetryMetricSeriesPointDto struct {
-	EpochNanos int64               `json:"epochNanos"`
-	Value      float64             `json:"value"`
-	Count      *int64              `json:"count"`
-	Sum        *float64            `json:"sum"`
-	Min        *float64            `json:"min"`
-	Max        *float64            `json:"max"`
-	Bounds     []float64           `json:"bounds"`
-	Counts     []int64             `json:"counts"`
-	Scale      *int32              `json:"scale"`
-	ZeroCount  *int64              `json:"zeroCount"`
-	Positive   *ExponentialBuckets `json:"positive"`
-	Negative   *ExponentialBuckets `json:"negative"`
-}
-
-// TelemetryMetricSeriesDto is one series returned by listTelemetryMetricSeries.
-type TelemetryMetricSeriesDto struct {
-	Name        string                          `json:"name"`
-	Description string                          `json:"description"`
-	Unit        string                          `json:"unit"`
-	Type        string                          `json:"type"`
-	Temporality *string                         `json:"temporality"`
-	ServiceName string                          `json:"serviceName"`
-	Attributes  map[string]string               `json:"attributes"`
-	Points      []TelemetryMetricSeriesPointDto `json:"points"`
-	// Metadata is the metric's newest qits.* declaration; {} when none.
-	Metadata map[string]string `json:"metadata"`
 }
 
 // MetricSeriesDtoOf builds a TelemetryMetricSeriesDto from oldest-first points (non-empty).
@@ -426,8 +363,8 @@ func MetricSeriesDtoOf(points []MetricPoint) TelemetryMetricSeriesDto {
 			pt.Counts = h.Counts
 			pt.Scale = h.Scale
 			pt.ZeroCount = h.ZeroCount
-			pt.Positive = h.Positive
-			pt.Negative = h.Negative
+			pt.Positive = (*apigen.TelemetryExponentialBuckets)(h.Positive)
+			pt.Negative = (*apigen.TelemetryExponentialBuckets)(h.Negative)
 		}
 		out = append(out, pt)
 	}
@@ -442,102 +379,4 @@ func MetricSeriesDtoOf(points []MetricPoint) TelemetryMetricSeriesDto {
 		Points:      out,
 		Metadata:    metadataOf(latest.Metadata),
 	}
-}
-
-// TelemetrySourceServiceDto is one per-service breakdown inside TelemetrySourceDto.
-type TelemetrySourceServiceDto struct {
-	Name         string `json:"name"`
-	Spans        int    `json:"spans"`
-	Logs         int    `json:"logs"`
-	MetricSeries int    `json:"metricSeries"`
-}
-
-// TelemetrySourceDto is one addressable bucket returned by listTelemetrySources.
-type TelemetrySourceDto struct {
-	Key              string                      `json:"key"`
-	Kind             string                      `json:"kind"` // SERVICE | WORKSPACE | UNSCOPED
-	Label            string                      `json:"label"`
-	RepositoryID     *string                     `json:"repositoryId"`
-	WorkspaceID      *string                     `json:"workspaceId"`
-	Services         []TelemetrySourceServiceDto `json:"services"`
-	Spans            int                         `json:"spans"`
-	Logs             int                         `json:"logs"`
-	MetricSeries     int                         `json:"metricSeries"`
-	Bytes            int64                       `json:"bytes"`
-	OldestReceivedAt *time.Time                  `json:"oldestReceivedAt"`
-	NewestReceivedAt *time.Time                  `json:"newestReceivedAt"`
-	ShedCount        int64                       `json:"shedCount,omitempty"`
-}
-
-// TelemetryStoreCapsDto reports the configured per-source caps.
-type TelemetryStoreCapsDto struct {
-	SpansPerSource        int `json:"spansPerSource"`
-	LogsPerSource         int `json:"logsPerSource"`
-	MetricSeriesPerSource int `json:"metricSeriesPerSource"`
-	PointsPerSeries       int `json:"pointsPerSeries"`
-}
-
-// TelemetryStoreStateDto is returned by getTelemetryStore.
-type TelemetryStoreStateDto struct {
-	StartedAt           time.Time             `json:"startedAt"`
-	TotalBytes          int64                 `json:"totalBytes"`
-	MaxTotalBytes       int64                 `json:"maxTotalBytes"`
-	MaxBytesPerSource   int64                 `json:"maxBytesPerSource"`
-	Caps                TelemetryStoreCapsDto `json:"caps"`
-	SourceCount         int                   `json:"sourceCount"`
-	EvictedSpans        int64                 `json:"evictedSpans"`
-	EvictedLogs         int64                 `json:"evictedLogs"`
-	DroppedMetricSeries int64                 `json:"droppedMetricSeries"`
-	EvictedMetricPoints int64                 `json:"evictedMetricPoints"`
-	// DeclaredMetrics lists the metrics whose sender declared a series limit or TTL.
-	DeclaredMetrics []TelemetryDeclaredMetricDto `json:"declaredMetrics"`
-}
-
-// TelemetryDeclaredMetricDto is one metric of one source with a sender-declared
-// series limit or TTL, and its current series count.
-type TelemetryDeclaredMetricDto struct {
-	Source      string  `json:"source"`
-	Metric      string  `json:"metric"`
-	SeriesLimit *int    `json:"seriesLimit"` // null: the metric shares the per-source cap
-	SeriesTTL   *string `json:"seriesTtl"`   // Go duration; null: series do not expire
-	Series      int     `json:"series"`
-}
-
-// TelemetryTraceDto is returned by getTelemetryTrace.
-type TelemetryTraceDto struct {
-	TraceID string             `json:"traceId"`
-	Spans   []TelemetrySpanDto `json:"spans"`
-	Logs    []TelemetryLogDto  `json:"logs"`
-}
-
-// TelemetryTraceSummaryDto is one row returned by listTelemetryTraces.
-type TelemetryTraceSummaryDto struct {
-	TraceID         string   `json:"traceId"`
-	RootName        string   `json:"rootName"`
-	RootService     string   `json:"rootService"`
-	RootRoute       *string  `json:"rootRoute"`
-	Services        []string `json:"services"`
-	StartEpochNanos int64    `json:"startEpochNanos"`
-	DurationMs      int64    `json:"durationMs"`
-	SpanCount       int      `json:"spanCount"`
-	ErrorSpanCount  int      `json:"errorSpanCount"`
-	HasException    bool     `json:"hasException"`
-	RootMissing     bool     `json:"rootMissing"`
-}
-
-// TelemetryErrorGroupDto is one trace group returned by listTelemetryErrors.
-type TelemetryErrorGroupDto struct {
-	TraceID     string             `json:"traceId"`
-	ServiceName string             `json:"serviceName"`
-	Message     string             `json:"message"` // what the first error says, in one line
-	ErrorSpans  []TelemetrySpanDto `json:"errorSpans"`
-	ErrorLogs   []TelemetryLogDto  `json:"errorLogs"`
-}
-
-// TelemetryStreamFrame is the wire envelope for both the live stream and records/search.
-type TelemetryStreamFrame struct {
-	Kind             string `json:"kind"`
-	ReceivedAtMillis int64  `json:"receivedAtMillis"`
-	Source           string `json:"source"`
-	Record           any    `json:"record"`
 }

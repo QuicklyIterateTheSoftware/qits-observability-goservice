@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -78,7 +79,7 @@ func TestEvaluateGaugeCounterAndHistograms(t *testing.T) {
 		{SeriesKey: "s1", ObservedAt: now.Add(-1 * time.Minute), Metric: "mem.free", Type: "GAUGE", Value: 20},
 	}
 	ev := rules.Evaluate(gaugeDef, gaugePts, now)
-	if ev.State != rules.StateCrit || ev.Value == nil || math.Abs(*ev.Value-15) > 1e-9 {
+	if ev.State != apigen.MetricRuleStateCrit || ev.Value == nil || math.Abs(*ev.Value-15) > 1e-9 {
 		t.Fatalf("gauge below crit: got state=%s val=%v", ev.State, ev.Value)
 	}
 
@@ -99,7 +100,7 @@ func TestEvaluateGaugeCounterAndHistograms(t *testing.T) {
 		{SeriesKey: "c1", ObservedAt: now.Add(-1 * time.Minute), Metric: "errors.total", Type: "COUNTER", Temporality: &cum, Value: 50},
 	}
 	ev = rules.Evaluate(counterDef, counterPts, now)
-	if ev.State != rules.StateWarn || ev.Value == nil || math.Abs(*ev.Value-70) > 1e-9 {
+	if ev.State != apigen.MetricRuleStateWarn || ev.Value == nil || math.Abs(*ev.Value-70) > 1e-9 {
 		t.Fatalf("cumulative counter reset: want WARN 70, got state=%s val=%v note=%v", ev.State, ev.Value, ev.Note)
 	}
 
@@ -131,7 +132,7 @@ func TestEvaluateGaugeCounterAndHistograms(t *testing.T) {
 		},
 	}
 	ev = rules.Evaluate(expDef, expPts, now)
-	if ev.State != rules.StateCrit || ev.Value == nil || *ev.Value < 2.0 {
+	if ev.State != apigen.MetricRuleStateCrit || ev.Value == nil || *ev.Value < 2.0 {
 		t.Fatalf("exp histogram p95: want CRIT >=2.0, got state=%s val=%v", ev.State, ev.Value)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
@@ -79,11 +80,11 @@ func TestStoreRoundTrips(t *testing.T) {
 	}
 
 	tr, err := st.Replace(ctx, stSource("v1"), []rules.MetricRule{stRule(issDef("b"), nil), stRule(issDef("a"), strPtr("bad"))}, stT0)
-	if err != nil || len(tr) != 2 || tr[0].RuleID != "a" || deref(tr[0].To) != rules.StateInvalid || deref(tr[1].To) != rules.StateNoData {
+	if err != nil || len(tr) != 2 || tr[0].RuleID != "a" || deref(tr[0].To) != apigen.MetricRuleStateInvalid.String() || deref(tr[1].To) != apigen.MetricRuleStateNoData.String() {
 		t.Fatalf("Replace: %+v %v", tr, err)
 	}
 	a, _ := st.Find(ctx, stRepo, "a")
-	if deref(a.Note) != "bad" || a.State != rules.StateInvalid {
+	if deref(a.Note) != "bad" || a.State != apigen.MetricRuleStateInvalid {
 		t.Fatalf("a: %+v", a)
 	}
 
@@ -91,30 +92,30 @@ func TestStoreRoundTrips(t *testing.T) {
 	// definition moved on, or that is gone, is not recorded.
 	b, _ := st.Find(ctx, stRepo, "b")
 	covered := stT0.Add(-time.Minute)
-	got, err := st.Record(ctx, b, rules.Evaluation{State: rules.StateWarn, Value: f64Ptr(0.7), WarmingUp: true, CoveredFrom: &covered}, stT0)
-	if err != nil || got == nil || deref(got.From) != rules.StateNoData || deref(got.To) != rules.StateWarn {
+	got, err := st.Record(ctx, b, rules.Evaluation{State: apigen.MetricRuleStateWarn, Value: f64Ptr(0.7), WarmingUp: true, CoveredFrom: &covered}, stT0)
+	if err != nil || got == nil || deref(got.From) != apigen.MetricRuleStateNoData.String() || deref(got.To) != apigen.MetricRuleStateWarn.String() {
 		t.Fatalf("Record change: %+v %v", got, err)
 	}
 	// The same instant again is moved a microsecond past the last transition.
-	got, err = st.Record(ctx, b, rules.Evaluation{State: rules.StateCrit, Value: f64Ptr(2)}, stT0)
+	got, err = st.Record(ctx, b, rules.Evaluation{State: apigen.MetricRuleStateCrit, Value: f64Ptr(2)}, stT0)
 	if err != nil || got == nil || !got.At.After(stT0) {
 		t.Fatalf("Record at the same instant: %+v %v", got, err)
 	}
-	if got, err := st.Record(ctx, b, rules.Evaluation{State: rules.StateCrit, Value: f64Ptr(3)}, stT0.Add(time.Second)); err != nil || got != nil {
+	if got, err := st.Record(ctx, b, rules.Evaluation{State: apigen.MetricRuleStateCrit, Value: f64Ptr(3)}, stT0.Add(time.Second)); err != nil || got != nil {
 		t.Fatalf("Record without a change: %+v %v", got, err)
 	}
 	moved := b
 	moved.Definition.Crit = f64Ptr(99)
-	if got, err := st.Record(ctx, moved, rules.Evaluation{State: rules.StateOK}, stT0); err != nil || got != nil {
+	if got, err := st.Record(ctx, moved, rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0); err != nil || got != nil {
 		t.Fatalf("Record of a stale definition: %+v %v", got, err)
 	}
 	gone := b
 	gone.RuleID = "gone"
-	if got, err := st.Record(ctx, gone, rules.Evaluation{State: rules.StateOK}, stT0); err != nil || got != nil {
+	if got, err := st.Record(ctx, gone, rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0); err != nil || got != nil {
 		t.Fatalf("Record of a gone rule: %+v %v", got, err)
 	}
 	trs, err := st.Transitions(ctx, stRepo, "b", 1)
-	if err != nil || len(trs) != 1 || deref(trs[0].To) != rules.StateCrit {
+	if err != nil || len(trs) != 1 || deref(trs[0].To) != apigen.MetricRuleStateCrit.String() {
 		t.Fatalf("Transitions: %+v %v", trs, err)
 	}
 
@@ -210,7 +211,7 @@ func TestStoreReportsACancelledContext(t *testing.T) {
 		"Source":            func() error { _, err := st.Source(ctx, stRepo); return err },
 		"RenameApplication": func() error { return st.RenameApplication(ctx, stRepo, "x", stT0) },
 		"Replace":           func() error { _, err := st.Replace(ctx, stSource("v1"), nil, stT0); return err },
-		"List":              func() error { _, err := st.List(ctx, nil, nil, nil); return err },
+		"List":              func() error { _, err := st.List(ctx, nil, nil, apigen.MetricRuleState{}); return err },
 		"Find":              func() error { _, err := st.Find(ctx, stRepo, "r"); return err },
 		"Transitions":       func() error { _, err := st.Transitions(ctx, stRepo, "r", 5); return err },
 		"Record":            func() error { _, err := st.Record(ctx, stRule(issDef("r"), nil), rules.Evaluation{}, stT0); return err },
@@ -342,7 +343,7 @@ func TestStoreReportsRefusedStatements(t *testing.T) {
 				exec(t, pool, "ALTER TABLE metric_rule RENAME TO metric_rule_moved")
 			},
 			call: func(st *rules.Store) error {
-				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: rules.StateOK}, stT0)
+				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0)
 				return err
 			},
 		},
@@ -353,7 +354,7 @@ func TestStoreReportsRefusedStatements(t *testing.T) {
 				refuse(t, pool, "metric_rule", "UPDATE")
 			},
 			call: func(st *rules.Store) error {
-				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: rules.StateOK}, stT0)
+				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0)
 				return err
 			},
 		},
@@ -364,7 +365,7 @@ func TestStoreReportsRefusedStatements(t *testing.T) {
 				refuse(t, pool, "metric_rule_transition", "INSERT")
 			},
 			call: func(st *rules.Store) error {
-				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: rules.StateOK}, stT0)
+				_, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0)
 				return err
 			},
 		},
@@ -379,10 +380,10 @@ func TestStoreReportsRefusedStatements(t *testing.T) {
 					return nil
 				}
 				// Record skips a rule it cannot compare.
-				if tr, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: rules.StateOK}, stT0); tr != nil || err != nil {
+				if tr, err := st.Record(ctx, stRule(valid, nil), rules.Evaluation{State: apigen.MetricRuleStateOk}, stT0); tr != nil || err != nil {
 					return nil
 				}
-				_, err := st.List(ctx, nil, nil, nil)
+				_, err := st.List(ctx, nil, nil, apigen.MetricRuleState{})
 				return err
 			},
 		},

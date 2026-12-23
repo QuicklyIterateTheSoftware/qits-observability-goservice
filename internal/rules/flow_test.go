@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -99,7 +100,7 @@ func (f *flow) handle(rel rules.Release, src rules.DeclarationSource) []rules.Tr
 
 func (f *flow) byID() map[string]rules.MetricRule {
 	f.t.Helper()
-	list, err := f.st.List(f.ctx, nil, strPtr(flowRepo), nil)
+	list, err := f.st.List(f.ctx, nil, strPtr(flowRepo), apigen.MetricRuleState{})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -163,12 +164,12 @@ func TestFlowReleaseLoadsItsRulesAndAnInvalidOneDoesNotCostTheOther(t *testing.T
 	}
 	got := f.byID()
 	lat := got["api-latency-p95"]
-	if deref(lat.Application) != flowApp || lat.State != rules.StateNoData || deref(lat.Note) != rules.NoteNotEvaluated ||
+	if deref(lat.Application) != flowApp || lat.State != apigen.MetricRuleStateNoData || deref(lat.Note) != rules.NoteNotEvaluated ||
 		deref(lat.CommitSHA) != "sha-"+flowV1 || lat.Version != flowV1 {
 		t.Fatalf("latency: %+v", lat)
 	}
 	broken := got["broken"]
-	if broken.State != rules.StateInvalid || !strings.Contains(deref(broken.Error), "crit must be a number") {
+	if broken.State != apigen.MetricRuleStateInvalid || !strings.Contains(deref(broken.Error), "crit must be a number") {
 		t.Fatalf("broken: %+v", broken)
 	}
 	if n := countRows(t, f.env.Pool, "metric_rule_transition"); n != 2 {
@@ -237,13 +238,13 @@ func TestFlowRepositoryThatDeploysNothingListsItsRulesAsNoData(t *testing.T) {
 	f := newFlow(t)
 	f.handle(flowRelease(flowV1, "maven", "x"), newRuleSource().rules(flowV1, flowRulesV2))
 	r := f.byID()["api-latency-p95"]
-	if r.Application != nil || r.State != rules.StateNoData || deref(r.Note) != rules.NoteDeploysNothing {
+	if r.Application != nil || r.State != apigen.MetricRuleStateNoData || deref(r.Note) != rules.NoteDeploysNothing {
 		t.Fatalf("deploys nothing: %+v", r)
 	}
 	if _, err := f.svc.EvaluateAll(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := f.byID()["api-latency-p95"]; deref(r.Note) != rules.NoteDeploysNothing || r.State != rules.StateNoData {
+	if r := f.byID()["api-latency-p95"]; deref(r.Note) != rules.NoteDeploysNothing || r.State != apigen.MetricRuleStateNoData {
 		t.Fatalf("after evaluation: %+v", r)
 	}
 	// Deploying later turns it into a live rule waiting for data.
@@ -262,7 +263,7 @@ func TestFlowNewerVersionReplacesTheSetAndReportsTheRemoval(t *testing.T) {
 		t.Fatalf("transitions: %+v", tr)
 	}
 	rm := tr[0]
-	if rm.Cause != rules.CauseRemoved || rm.RuleID != "broken" || deref(rm.From) != rules.StateInvalid || rm.To != nil || rm.Version != flowV2 {
+	if rm.Cause != rules.CauseRemoved || rm.RuleID != "broken" || deref(rm.From) != apigen.MetricRuleStateInvalid.String() || rm.To != nil || rm.Version != flowV2 {
 		t.Fatalf("removal: %+v", rm)
 	}
 	got := f.byID()
@@ -277,7 +278,7 @@ func TestFlowAFixedRuleLeavesInvalidAndABrokenOneEntersIt(t *testing.T) {
 	src := flowSource().rules(flowV2, fixed)
 	f.handle(flowRelease(flowV1, "maven", "x"), src)
 	tr := f.handle(flowRelease(flowV2, "maven", "x"), src)
-	if len(tr) != 1 || tr[0].RuleID != "broken" || deref(tr[0].From) != rules.StateInvalid || deref(tr[0].To) != rules.StateNoData ||
+	if len(tr) != 1 || tr[0].RuleID != "broken" || deref(tr[0].From) != apigen.MetricRuleStateInvalid.String() || deref(tr[0].To) != apigen.MetricRuleStateNoData.String() ||
 		tr[0].Cause != rules.CauseEvaluated {
 		t.Fatalf("fixed: %+v", tr)
 	}
@@ -290,7 +291,7 @@ func TestFlowAFixedRuleLeavesInvalidAndABrokenOneEntersIt(t *testing.T) {
 			latencyTr = &tr[i]
 		}
 	}
-	if latencyTr == nil || deref(latencyTr.To) != rules.StateInvalid {
+	if latencyTr == nil || deref(latencyTr.To) != apigen.MetricRuleStateInvalid.String() {
 		t.Fatalf("broken: %+v", tr)
 	}
 }
@@ -310,7 +311,7 @@ func TestFlowIncompleteReleasesAndUnreadableFilesChangeNothing(t *testing.T) {
 			t.Fatalf("%s: err %v", path, err)
 		}
 	}
-	if list, _ := f.st.List(f.ctx, nil, nil, nil); len(list) != 0 {
+	if list, _ := f.st.List(f.ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 0 {
 		t.Fatalf("stored: %+v", list)
 	}
 }
@@ -320,7 +321,7 @@ func TestFlowWithoutASourceLoadsNothing(t *testing.T) {
 	if tr := f.handle(flowRelease(flowV1, "docker", "qits/qits-ruled"), nil); tr != nil {
 		t.Fatalf("loaded without a source: %+v", tr)
 	}
-	if list, _ := f.st.List(f.ctx, nil, nil, nil); len(list) != 0 {
+	if list, _ := f.st.List(f.ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 0 {
 		t.Fatalf("stored: %+v", list)
 	}
 }
@@ -341,12 +342,12 @@ func TestFlowNewRuleIsSeededFromTheBufferRecordsOnlyItsSeriesAndIsJudged(t *test
 	}
 	judged := f.byID()["api-latency-p95"]
 	// the window added 10 + 5 observations; p95 falls in (0.5, 1.0]
-	if judged.State != rules.StateCrit || judged.LastValue == nil || !judged.WarmingUp {
+	if judged.State != apigen.MetricRuleStateCrit || judged.LastValue == nil || !judged.WarmingUp {
 		t.Fatalf("judged: %+v note=%s", judged, deref(judged.Note))
 	}
 	found := false
 	for _, x := range transitions {
-		if x.RuleID == "api-latency-p95" && deref(x.From) == rules.StateNoData && deref(x.To) == rules.StateCrit {
+		if x.RuleID == "api-latency-p95" && deref(x.From) == apigen.MetricRuleStateNoData.String() && deref(x.To) == apigen.MetricRuleStateCrit.String() {
 			found = true
 		}
 	}
@@ -356,10 +357,10 @@ func TestFlowNewRuleIsSeededFromTheBufferRecordsOnlyItsSeriesAndIsJudged(t *test
 
 	// The graph shows the rule's history.
 	dto, trs, graph, err := f.svc.Get(f.ctx, flowRepo, "api-latency-p95")
-	if err != nil || dto.State != rules.StateCrit || len(trs) != 2 || len(graph) != 60 {
+	if err != nil || dto.State != apigen.MetricRuleStateCrit || len(trs) != 2 || len(graph) != 60 {
 		t.Fatalf("get: %+v %d %d %v", dto, len(trs), len(graph), err)
 	}
-	if graph[len(graph)-1].State != rules.StateCrit {
+	if graph[len(graph)-1].State != apigen.MetricRuleStateCrit {
 		t.Fatalf("graph ends %+v", graph[len(graph)-1])
 	}
 
@@ -375,7 +376,7 @@ func TestFlowNewRuleIsSeededFromTheBufferRecordsOnlyItsSeriesAndIsJudged(t *test
 	if _, err := f.svc.EvaluateAll(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if s := f.byID()["api-latency-p95"].State; s != rules.StateOK {
+	if s := f.byID()["api-latency-p95"].State; s != apigen.MetricRuleStateOk {
 		t.Fatalf("state %s", s)
 	}
 	if trs, _ := f.st.Transitions(f.ctx, flowRepo, "api-latency-p95", 50); len(trs) != 3 {
@@ -482,18 +483,18 @@ func TestFlowEveryChangeOfStateIsOneEvent(t *testing.T) {
 		}
 	}
 	appeared := f.pub.events[0].(rules.RuleStateChangedEvent)
-	if appeared.From != nil || deref(appeared.To) != rules.StateNoData || appeared.Cause != rules.CauseAppeared {
+	if appeared.From != nil || deref(appeared.To) != apigen.MetricRuleStateNoData.String() || appeared.Cause != rules.CauseAppeared {
 		t.Fatalf("appeared: %+v", appeared)
 	}
 	crit := f.pub.events[1].(rules.RuleStateChangedEvent)
-	if deref(crit.From) != rules.StateNoData || deref(crit.To) != rules.StateCrit || crit.Value == nil ||
+	if deref(crit.From) != apigen.MetricRuleStateNoData.String() || deref(crit.To) != apigen.MetricRuleStateCrit.String() || crit.Value == nil ||
 		!crit.At.Equal(crit.OccurredAt) || crit.RepositoryID != flowRepo || crit.ProjectID != flowProject ||
 		crit.RepoName != flowRepoName || crit.RuleID != "api-latency-p95" || deref(crit.Description) != "API p95 latency" ||
 		crit.Version != flowV1 || crit.EventID == "" {
 		t.Fatalf("crit: %+v", crit)
 	}
 	removed := f.pub.events[2].(rules.RuleStateChangedEvent)
-	if deref(removed.From) != rules.StateCrit || removed.To != nil || removed.Cause != rules.CauseRemoved {
+	if deref(removed.From) != apigen.MetricRuleStateCrit.String() || removed.To != nil || removed.Cause != rules.CauseRemoved {
 		t.Fatalf("removed: %+v", removed)
 	}
 
@@ -512,7 +513,7 @@ func TestFlowReleaseHandledAsAClaimedFrameStoresTheRulesAndAReplayIsADuplicate(t
 	if tr := f.handle(flowRelease(flowV1, "maven", "x"), src); len(tr) != 2 {
 		t.Fatalf("loaded: %+v", tr)
 	}
-	if list, _ := f.st.List(f.ctx, nil, nil, nil); len(list) != 2 {
+	if list, _ := f.st.List(f.ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 2 {
 		t.Fatalf("rules: %+v", list)
 	}
 	if held, err := f.st.Source(f.ctx, flowRepo); err != nil || held == nil || held.Version != flowV1 {

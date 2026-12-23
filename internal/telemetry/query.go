@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/store"
 )
 
@@ -27,13 +28,6 @@ type Page[T any] struct {
 	Items     []T
 	Total     int
 	Truncated bool
-}
-
-// RecordSearchResult is returned by SearchRecords.
-type RecordSearchResult struct {
-	Records       []TelemetryStreamFrame `json:"records"`
-	Truncated     bool                   `json:"truncated"`
-	BufferedSince *time.Time             `json:"bufferedSince"`
 }
 
 var (
@@ -139,12 +133,12 @@ func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, 
 		MaxTotalBytes:     cfg.MaxTotalBytes,
 		MaxBytesPerSource: cfg.KindQuotaBytes * 3,
 		Caps: TelemetryStoreCapsDto{
-			SpansPerSource:        cfg.MaxSpansPerSource,
-			LogsPerSource:         cfg.MaxLogsPerSource,
-			MetricSeriesPerSource: cfg.MaxMetricSeries,
-			PointsPerSeries:       cfg.MaxPointsPerSeries,
+			SpansPerSource:        int32(cfg.MaxSpansPerSource),
+			LogsPerSource:         int32(cfg.MaxLogsPerSource),
+			MetricSeriesPerSource: int32(cfg.MaxMetricSeries),
+			PointsPerSeries:       int32(cfg.MaxPointsPerSeries),
 		},
-		SourceCount:         len(sources),
+		SourceCount:         int32(len(sources)),
 		EvictedSpans:        evictedSpans,
 		EvictedLogs:         evictedLogs,
 		DroppedMetricSeries: droppedSeries,
@@ -175,7 +169,7 @@ func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclared
 			}
 			dto := TelemetryDeclaredMetricDto{Source: row.Source, Metric: row.Name}
 			if decl.Limit > 0 {
-				limit := decl.Limit
+				limit := int32(decl.Limit)
 				dto.SeriesLimit = &limit
 			}
 			if decl.TTL > 0 {
@@ -301,21 +295,22 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			sc := a.services[name]
 			services = append(services, TelemetrySourceServiceDto{
 				Name:         name,
-				Spans:        sc.spans,
-				Logs:         sc.logs,
-				MetricSeries: sc.metricSeries,
+				Spans:        int32(sc.spans),
+				Logs:         int32(sc.logs),
+				MetricSeries: int32(sc.metricSeries),
 			})
 		}
-		var kind, label string
+		var kind apigen.TelemetrySourceKind
+		var label string
 		var repoID, wsID *string
 		if key == UnscopedKey {
-			kind = "UNSCOPED"
+			kind = apigen.TelemetrySourceKindUnscoped
 			label = "unscoped"
 		} else if strings.HasPrefix(key, ServiceKeyPrefix) {
-			kind = "SERVICE"
+			kind = apigen.TelemetrySourceKindService
 			label = strings.TrimPrefix(key, ServiceKeyPrefix)
 		} else {
-			kind = "WORKSPACE"
+			kind = apigen.TelemetrySourceKindWorkspace
 			r, w, ok := strings.Cut(key, "/")
 			if !ok {
 				r, w = key, ""
@@ -323,6 +318,10 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			repoID = &r
 			wsID = &w
 			label = w
+		}
+		var shed *int64
+		if a.shed != 0 {
+			shed = &a.shed
 		}
 		var oldestAt, newestAt *time.Time
 		if a.hasTime {
@@ -338,13 +337,13 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			RepositoryID:     repoID,
 			WorkspaceID:      wsID,
 			Services:         services,
-			Spans:            a.spans,
-			Logs:             a.logs,
-			MetricSeries:     a.metrics,
+			Spans:            int32(a.spans),
+			Logs:             int32(a.logs),
+			MetricSeries:     int32(a.metrics),
 			Bytes:            a.bytes,
 			OldestReceivedAt: oldestAt,
 			NewestReceivedAt: newestAt,
-			ShedCount:        a.shed,
+			ShedCount:        shed,
 		})
 	}
 	return out, nil
@@ -549,8 +548,8 @@ func summariseTrace(traceID string, spans []StoredSpan) TelemetryTraceSummaryDto
 		Services:        services,
 		StartEpochNanos: start,
 		DurationMs:      (end - start) / 1_000_000,
-		SpanCount:       len(spans),
-		ErrorSpanCount:  errCount,
+		SpanCount:       int32(len(spans)),
+		ErrorSpanCount:  int32(errCount),
 		HasException:    hasExc,
 		RootMissing:     rootMissing,
 	}
@@ -859,7 +858,7 @@ func ParseAttributeFilters(entries []string) (map[string]string, error) {
 }
 
 // SearchRecords implements POST /observability/api/telemetry/records/search.
-func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source string, since *time.Time, until time.Time, limit int) (RecordSearchResult, error) {
+func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source string, since *time.Time, until time.Time, limit int) (apigen.SearchTelemetryRecordsResponse, error) {
 	var fromNanos int64 = math.MinInt64
 	if since != nil {
 		fromNanos = instantToNanos(*since)
@@ -868,7 +867,7 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 
 	sources, err := q.Sources(ctx)
 	if err != nil {
-		return RecordSearchResult{}, err
+		return apigen.SearchTelemetryRecordsResponse{}, err
 	}
 	var keys []string
 	var oldest *time.Time
@@ -893,38 +892,30 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 		for _, key := range keys {
 			logs, err := q.loadLogsBySource(ctx, key)
 			if err != nil {
-				return RecordSearchResult{}, err
+				return apigen.SearchTelemetryRecordsResponse{}, err
 			}
 			for _, lg := range logs {
 				when := orReceived(lg.EpochNanos, lg.ReceivedAtMillis)
 				if when >= fromNanos && when <= toNanos && filter.MatchesLog(lg) {
-					matches = append(matches, match{
-						atNanos: when,
-						frame: TelemetryStreamFrame{
-							Kind:             FilterKindLog,
-							ReceivedAtMillis: lg.ReceivedAtMillis,
-							Source:           KeyFor(lg.ResourceAttributes),
-							Record:           LogDtoOf(lg),
-						},
-					})
+					frame, err := frameOf(FilterKindLog, lg.ReceivedAtMillis, KeyFor(lg.ResourceAttributes), LogDtoOf(lg))
+					if err != nil {
+						return apigen.SearchTelemetryRecordsResponse{}, err
+					}
+					matches = append(matches, match{atNanos: when, frame: frame})
 				}
 			}
 			spans, err := q.loadSpansBySource(ctx, key)
 			if err != nil {
-				return RecordSearchResult{}, err
+				return apigen.SearchTelemetryRecordsResponse{}, err
 			}
 			for _, sp := range spans {
 				when := orReceived(sp.StartEpochNanos, sp.ReceivedAtMillis)
 				if when >= fromNanos && when <= toNanos && filter.MatchesSpan(sp) {
-					matches = append(matches, match{
-						atNanos: when,
-						frame: TelemetryStreamFrame{
-							Kind:             FilterKindSpan,
-							ReceivedAtMillis: sp.ReceivedAtMillis,
-							Source:           KeyFor(sp.ResourceAttributes),
-							Record:           SpanDtoOf(sp),
-						},
-					})
+					frame, err := frameOf(FilterKindSpan, sp.ReceivedAtMillis, KeyFor(sp.ResourceAttributes), SpanDtoOf(sp))
+					if err != nil {
+						return apigen.SearchTelemetryRecordsResponse{}, err
+					}
+					matches = append(matches, match{atNanos: when, frame: frame})
 				}
 			}
 			// Latest point per series, matching TelemetryRecordSearch.
@@ -932,33 +923,29 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 			// epochNanos matches Java's LinkedHashMap.
 			mrows, err := q.Ring.q.ListLatestMetricsBySource(ctx, key)
 			if err != nil {
-				return RecordSearchResult{}, err
+				return apigen.SearchTelemetryRecordsResponse{}, err
 			}
 			sort.Slice(mrows, func(i, j int) bool { return seqVal(mrows[i].Seq) < seqVal(mrows[j].Seq) })
 			decls, err := q.Ring.LoadDeclarations(ctx, key)
 			if err != nil {
-				return RecordSearchResult{}, err
+				return apigen.SearchTelemetryRecordsResponse{}, err
 			}
 			nowMillis := q.now().UnixMilli()
 			for _, mr := range mrows {
 				pt, err := toMetricPoint(mr)
 				if err != nil {
-					return RecordSearchResult{}, err
+					return apigen.SearchTelemetryRecordsResponse{}, err
 				}
 				if !declare(&pt, decls, nowMillis) {
 					continue
 				}
 				when := orReceived(pt.EpochNanos, pt.ReceivedAtMillis)
 				if when >= fromNanos && when <= toNanos && filter.MatchesMetric(pt) {
-					matches = append(matches, match{
-						atNanos: when,
-						frame: TelemetryStreamFrame{
-							Kind:             FilterKindMetric,
-							ReceivedAtMillis: pt.ReceivedAtMillis,
-							Source:           KeyFor(pt.ResourceAttributes),
-							Record:           MetricDtoOf(pt),
-						},
-					})
+					frame, err := frameOf(FilterKindMetric, pt.ReceivedAtMillis, KeyFor(pt.ResourceAttributes), MetricDtoOf(pt))
+					if err != nil {
+						return apigen.SearchTelemetryRecordsResponse{}, err
+					}
+					matches = append(matches, match{atNanos: when, frame: frame})
 				}
 			}
 		}
@@ -973,7 +960,7 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 	for i, m := range matches {
 		frames[i] = m.frame
 	}
-	return RecordSearchResult{
+	return apigen.SearchTelemetryRecordsResponse{
 		Records:       frames,
 		Truncated:     truncated,
 		BufferedSince: oldest,

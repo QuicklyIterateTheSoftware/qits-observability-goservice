@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
@@ -629,7 +630,7 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 		t.Fatalf("sources in key order: %v", keys)
 	}
 	c := sources[0]
-	if c.Kind != "SERVICE" || c.Label != "qits-ci" || c.Spans != 2 || c.Logs != 1 || c.MetricSeries != 1 || c.Bytes <= 0 {
+	if c.Kind != apigen.TelemetrySourceKindService || c.Label != "qits-ci" || c.Spans != 2 || c.Logs != 1 || c.MetricSeries != 1 || c.Bytes <= 0 {
 		t.Errorf("ci = %+v", c)
 	}
 	if c.OldestReceivedAt.UnixMilli() != 100 || c.NewestReceivedAt.UnixMilli() != 300 || c.RepositoryID != nil {
@@ -639,10 +640,10 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 		c.Services[1].Name != "svc" || c.Services[1].Logs != 1 {
 		t.Errorf("the breakdown splits by the record's own service: %+v", c.Services)
 	}
-	if u := sources[1]; u.Kind != "UNSCOPED" || u.Label != "unscoped" || u.Spans != 1 {
+	if u := sources[1]; u.Kind != apigen.TelemetrySourceKindUnscoped || u.Label != "unscoped" || u.Spans != 1 {
 		t.Errorf("unscoped = %+v", u)
 	}
-	if w := sources[2]; w.Kind != "WORKSPACE" || w.Label != "wt" || *w.RepositoryID != "repo" || *w.WorkspaceID != "wt" {
+	if w := sources[2]; w.Kind != apigen.TelemetrySourceKindWorkspace || w.Label != "wt" || *w.RepositoryID != "repo" || *w.WorkspaceID != "wt" {
 		t.Errorf("workspace = %+v", w)
 	}
 
@@ -661,8 +662,8 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	if st.SourceCount != 3 || st.TotalBytes <= 0 || st.MaxTotalBytes != cfg.MaxTotalBytes || st.MaxBytesPerSource != 3*cfg.KindQuotaBytes {
 		t.Errorf("store state = %+v", st)
 	}
-	if st.Caps.SpansPerSource != cfg.MaxSpansPerSource || st.Caps.LogsPerSource != cfg.MaxLogsPerSource ||
-		st.Caps.MetricSeriesPerSource != cfg.MaxMetricSeries || st.Caps.PointsPerSeries != cfg.MaxPointsPerSeries {
+	if st.Caps.SpansPerSource != int32(cfg.MaxSpansPerSource) || st.Caps.LogsPerSource != int32(cfg.MaxLogsPerSource) ||
+		st.Caps.MetricSeriesPerSource != int32(cfg.MaxMetricSeries) || st.Caps.PointsPerSeries != int32(cfg.MaxPointsPerSeries) {
 		t.Errorf("caps = %+v", st.Caps)
 	}
 	if st.DeclaredMetrics == nil || st.EvictedSpans != 0 || st.EvictedLogs != 0 {
@@ -679,7 +680,7 @@ func TestSourcesListAKeyWithoutASlashAsAWorkspace(t *testing.T) {
 	if err != nil || len(sources) != 1 {
 		t.Fatalf("sources = %v %v", sources, err)
 	}
-	if s := sources[0]; s.Kind != "WORKSPACE" || *s.RepositoryID != "odd" || *s.WorkspaceID != "" {
+	if s := sources[0]; s.Kind != apigen.TelemetrySourceKindWorkspace || *s.RepositoryID != "odd" || *s.WorkspaceID != "" {
 		t.Errorf("odd = %+v", s)
 	}
 }

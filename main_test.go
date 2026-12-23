@@ -31,6 +31,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/config"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
@@ -544,12 +545,12 @@ func TestRunSchedules(t *testing.T) {
 
 	// While catching up nothing queued loads.
 	runFor(tinyIntervals(), func() bool { return strings.Contains(buf.String(), "dropped idle workspace") }, "the workspace cleanup")
-	if list, _ := svc.List(ctx, nil, nil, nil); len(list) != 0 {
+	if list, _ := svc.List(ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 0 {
 		t.Fatalf("a queued release loaded while catching up: %+v", list)
 	}
 	catching.Store(false)
 	runFor(tinyIntervals(), func() bool { return strings.Contains(buf.String(), "loaded queued releases") }, "the queued release")
-	if list, _ := svc.List(ctx, nil, nil, nil); len(list) != 1 {
+	if list, _ := svc.List(ctx, nil, nil, apigen.MetricRuleState{}); len(list) != 1 {
 		t.Fatalf("the queued release did not load: %+v", list)
 	}
 

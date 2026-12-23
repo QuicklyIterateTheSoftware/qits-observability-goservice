@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
@@ -52,11 +53,11 @@ func (b *ruleBook) source(at time.Time) rules.RuleSource {
 	}
 }
 
-func (b *ruleBook) put(id, state string, value *float64, issue *string, since time.Time) {
+func (b *ruleBook) put(id string, state apigen.MetricRuleState, value *float64, issue *string, since time.Time) {
 	b.putDef(issDef(id), state, value, issue, since)
 }
 
-func (b *ruleBook) putDef(def rules.Definition, state string, value *float64, issue *string, since time.Time) {
+func (b *ruleBook) putDef(def rules.Definition, state apigen.MetricRuleState, value *float64, issue *string, since time.Time) {
 	b.t.Helper()
 	ctx := context.Background()
 	replaced := false
@@ -123,7 +124,7 @@ func (f *issueFixture) reconcile() pass {
 
 func TestIssuesCritRuleGetsOneIssueAndNeverASecond(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateCrit, f64Ptr(1.25), nil, issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateCrit, f64Ptr(1.25), nil, issT0)
 
 	if p := f.reconcile(); p.opened != 1 || len(f.desk.opened) != 1 {
 		t.Fatalf("first pass %+v, opened %v", p, f.desk.opened)
@@ -151,10 +152,10 @@ func TestIssuesCritRuleGetsOneIssueAndNeverASecond(t *testing.T) {
 
 func TestIssuesLeavingCritCommentsResolvesAndClears(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateCrit, f64Ptr(1.25), nil, issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateCrit, f64Ptr(1.25), nil, issT0)
 	f.reconcile()
 	left := issT0.Add(90 * time.Second)
-	f.book.put("api-latency-p95", rules.StateOK, f64Ptr(0.1), strPtr("proj-1"), left)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateOk, f64Ptr(0.1), strPtr("proj-1"), left)
 
 	if p := f.reconcile(); p.resolved != 1 {
 		t.Fatalf("pass %+v", p)
@@ -171,7 +172,7 @@ func TestIssuesLeavingCritCommentsResolvesAndClears(t *testing.T) {
 	}
 
 	// CRIT again later: a new issue, since the first is resolved.
-	f.book.put("api-latency-p95", rules.StateCrit, f64Ptr(2.0), nil, left.Add(time.Minute))
+	f.book.put("api-latency-p95", apigen.MetricRuleStateCrit, f64Ptr(2.0), nil, left.Add(time.Minute))
 	f.reconcile()
 	if len(f.desk.opened) != 2 || f.book.issue("api-latency-p95") != "proj-2" {
 		t.Fatalf("opened %v, issue %s", f.desk.opened, f.book.issue("api-latency-p95"))
@@ -180,7 +181,7 @@ func TestIssuesLeavingCritCommentsResolvesAndClears(t *testing.T) {
 
 func TestIssuesFailedFilingIsRetriedOnTheNextPass(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateCrit, f64Ptr(1.25), nil, issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateCrit, f64Ptr(1.25), nil, issT0)
 	f.desk.failNext = errors.New("qits-projects answered 503")
 	if p := f.reconcile(); p.failed != 1 || f.book.issue("api-latency-p95") != "<nil>" {
 		t.Fatalf("failed pass %+v", p)
@@ -192,7 +193,7 @@ func TestIssuesFailedFilingIsRetriedOnTheNextPass(t *testing.T) {
 
 func TestIssuesFailedResolveKeepsTheIssueAndDoesNotCommentTwice(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateWarn, f64Ptr(0.7), strPtr("proj-7"), issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateWarn, f64Ptr(0.7), strPtr("proj-7"), issT0)
 	f.desk.failResolves = errors.New("timeout")
 	if p := f.reconcile(); p.failed != 1 || f.book.issue("api-latency-p95") != "proj-7" {
 		t.Fatalf("kept for the retry: %+v", p)
@@ -208,7 +209,7 @@ func TestIssuesFailedResolveKeepsTheIssueAndDoesNotCommentTwice(t *testing.T) {
 
 func TestIssuesFailedCommentIsRetried(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateOK, f64Ptr(0.1), strPtr("proj-8"), issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateOk, f64Ptr(0.1), strPtr("proj-8"), issT0)
 	f.desk.failNext = errors.New("qits-projects down")
 	if p := f.reconcile(); p.failed != 1 || len(f.desk.comments) != 0 {
 		t.Fatalf("failed comment: %+v", p)
@@ -261,8 +262,8 @@ func TestIssuesRemovedRuleResolvesItsIssue(t *testing.T) {
 
 func TestIssuesGoneOrAlreadyResolvedIssueIsClearedWithoutError(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("gone", rules.StateOK, f64Ptr(0.1), strPtr("proj-4"), issT0)
-	f.book.put("resolved", rules.StateNoData, nil, strPtr("proj-5"), issT0)
+	f.book.put("gone", apigen.MetricRuleStateOk, f64Ptr(0.1), strPtr("proj-4"), issT0)
+	f.book.put("resolved", apigen.MetricRuleStateNoData, nil, strPtr("proj-5"), issT0)
 	f.desk.gone["proj-4"] = true
 	f.desk.alreadyResolved["proj-5"] = true
 	if p := f.reconcile(); p.resolved != 2 || p.failed != 0 {
@@ -278,7 +279,7 @@ func TestIssuesGoneOrAlreadyResolvedIssueIsClearedWithoutError(t *testing.T) {
 
 func TestIssuesRuleRemovedWhileItsIssueWasFiledHasItResolved(t *testing.T) {
 	f := newIssueFixture(t)
-	f.book.put("api-latency-p95", rules.StateCrit, f64Ptr(1.25), nil, issT0)
+	f.book.put("api-latency-p95", apigen.MetricRuleStateCrit, f64Ptr(1.25), nil, issT0)
 	// The release deletes the row between the read and the store.
 	f.desk.onOpen = func(string) {
 		if _, err := f.st.Replace(context.Background(), f.book.source(issT0), nil, issT0); err != nil {
@@ -310,7 +311,7 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 		repo := "00000000-0000-4000-8000-0000000001" + string(rune('0'+n/10)) + string(rune('0'+n%10))
 		b := newBook(t, f.st, repo, version)
 		f.svc.BoardURL = board
-		b.putDef(def, rules.StateCrit, value, nil, issT0)
+		b.putDef(def, apigen.MetricRuleStateCrit, value, nil, issT0)
 		before := len(f.desk.opened)
 		f.reconcile()
 		if len(f.desk.opened) != before+1 {
@@ -388,14 +389,14 @@ func TestIssuesNumbersAreShort(t *testing.T) {
 	f := newIssueFixture(t)
 	def := issDef("numbers")
 	def.Warn, def.Crit = f64Ptr(0.1), f64Ptr(1234567)
-	f.book.putDef(def, rules.StateCrit, f64Ptr(1.0/3), nil, issT0)
+	f.book.putDef(def, apigen.MetricRuleStateCrit, f64Ptr(1.0/3), nil, issT0)
 	f.reconcile()
 	desc := f.desk.opened[0].description
 	if !strings.Contains(desc, "is 0.333333, above crit 1234570, warn 0.1.") {
 		t.Fatalf("numbers: %s", desc)
 	}
 	def.Crit = f64Ptr(5e13)
-	f.book.putDef(def, rules.StateCrit, f64Ptr(1e-9), nil, issT0)
+	f.book.putDef(def, apigen.MetricRuleStateCrit, f64Ptr(1e-9), nil, issT0)
 	if _, err := f.st.SetOpenIssue(context.Background(), issRepo, "numbers", nil); err != nil {
 		t.Fatal(err)
 	}

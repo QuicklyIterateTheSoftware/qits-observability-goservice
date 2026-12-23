@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -127,8 +128,7 @@ func TestAggregatorStoreDismissAndRegressionEvents(t *testing.T) {
 	}
 
 	// Verify 1 OPEN issue with occurrences=2 and ErrorIssueOpened event published.
-	openState := "OPEN"
-	page, err := st.List(ctx, &openState, nil, 50)
+	page, err := st.List(ctx, apigen.ErrorIssueStateOpen, nil, 50)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestAggregatorStoreDismissAndRegressionEvents(t *testing.T) {
 	op1 := "operator"
 	op2 := "another-operator"
 	d1, err := st.Dismiss(ctx, fpID, &op1, now)
-	if err != nil || d1.State != "DISMISSED" {
+	if err != nil || d1.State != apigen.ErrorIssueStateDismissed {
 		t.Fatalf("Dismiss 1: err=%v dto=%+v", err, d1)
 	}
 	d2, err := st.Dismiss(ctx, fpID, &op2, now)
@@ -161,7 +161,7 @@ func TestAggregatorStoreDismissAndRegressionEvents(t *testing.T) {
 	}
 
 	reopened, err := st.Get(ctx, fpID, now.Add(-24*time.Hour))
-	if err != nil || reopened.State != "OPEN" || reopened.Occurrences != 3 || reopened.Regressions != 1 {
+	if err != nil || reopened.State != apigen.ErrorIssueStateOpen || reopened.Occurrences != 3 || reopened.Regressions != 1 {
 		t.Fatalf("expected reopened issue with occurrences=3 regressions=1, got err=%v dto=%+v", err, reopened)
 	}
 	evs = pub.snapshot()

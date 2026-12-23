@@ -11,15 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 )
 
 const (
-	StateOK      = "OK"
-	StateWarn    = "WARN"
-	StateCrit    = "CRIT"
-	StateNoData  = "NO_DATA"
-	StateInvalid = "INVALID"
-
 	DirectionAbove = "above"
 	DirectionBelow = "below"
 
@@ -45,38 +41,20 @@ var (
 )
 
 // StateRank returns the listMetricRules sort rank (CRIT, WARN, NO_DATA, INVALID, OK).
-func StateRank(state string) int {
+func StateRank(state apigen.MetricRuleState) int {
 	switch state {
-	case StateCrit:
+	case apigen.MetricRuleStateCrit:
 		return 0
-	case StateWarn:
+	case apigen.MetricRuleStateWarn:
 		return 1
-	case StateNoData:
+	case apigen.MetricRuleStateNoData:
 		return 2
-	case StateInvalid:
+	case apigen.MetricRuleStateInvalid:
 		return 3
-	case StateOK:
+	case apigen.MetricRuleStateOk:
 		return 4
 	default:
 		return 5
-	}
-}
-
-// ParseState validates a query filter state string.
-func ParseState(raw string) (string, bool) {
-	switch strings.ToUpper(strings.TrimSpace(raw)) {
-	case StateOK:
-		return StateOK, true
-	case StateWarn:
-		return StateWarn, true
-	case StateCrit:
-		return StateCrit, true
-	case StateNoData:
-		return StateNoData, true
-	case StateInvalid:
-		return StateInvalid, true
-	default:
-		return "", false
 	}
 }
 
@@ -298,7 +276,7 @@ type MetricRule struct {
 	Definition   Definition
 	Error        *string
 	Note         *string
-	State        string
+	State        apigen.MetricRuleState
 	StateSince   time.Time
 	LastValue    *float64
 	WarmingUp    bool
@@ -326,8 +304,8 @@ type Transition struct {
 	ProjectID    string
 	RepoName     string
 	RuleID       string
-	From         *string
-	To           *string
+	From         *apigen.MetricRuleState
+	To           *apigen.MetricRuleState
 	Value        *float64
 	At           time.Time
 	Cause        string
@@ -336,38 +314,16 @@ type Transition struct {
 	Description  *string
 }
 
-// --- Wire DTOs (matching docs/openapi.yml and golden masters) ---
+// The answers, as docs/openapi.yml has them.
+type (
+	MetricRuleDto           = apigen.MetricRuleDto
+	MetricRuleTransitionDto = apigen.MetricRuleTransitionDto
+	MetricRuleValueDto      = apigen.MetricRuleValueDto
+)
 
-// MetricRuleDto matches docs/openapi.yml MetricRuleDto.
-type MetricRuleDto struct {
-	RepositoryID string            `json:"repositoryId"`
-	ProjectID    string            `json:"-"`           // finds the slug
-	ProjectSlug  *string           `json:"projectSlug"` // null when qits-projects did not answer
-	RepoName     string            `json:"repoName"`
-	Application  *string           `json:"application"`
-	RuleID       string            `json:"ruleId"`
-	Description  *string           `json:"description"`
-	Metric       *string           `json:"metric"`
-	Where        map[string]string `json:"where"`
-	Aggregation  *string           `json:"aggregation"`
-	Window       *string           `json:"window"`
-	Warn         *float64          `json:"warn"`
-	Crit         *float64          `json:"crit"`
-	Direction    string            `json:"direction"`
-	State        string            `json:"state"`
-	Since        time.Time         `json:"since"`
-	Value        *float64          `json:"value"`
-	WarmingUp    bool              `json:"warmingUp"`
-	CoveredFrom  *time.Time        `json:"coveredFrom"`
-	Error        *string           `json:"error"`
-	Note         *string           `json:"note"`
-	Version      string            `json:"version"`
-	CommitSHA    *string           `json:"commitSha"`
-	OpenIssue    *string           `json:"openIssue"`
-}
-
-// DtoOf converts MetricRule to MetricRuleDto.
-func DtoOf(r MetricRule) MetricRuleDto {
+// DtoOf converts MetricRule to MetricRuleDto. slug is its project's, nil when
+// qits-projects did not answer.
+func DtoOf(r MetricRule, slug *string) MetricRuleDto {
 	where := r.Definition.Where
 	if where == nil {
 		where = map[string]string{}
@@ -383,7 +339,7 @@ func DtoOf(r MetricRule) MetricRuleDto {
 	}
 	return MetricRuleDto{
 		RepositoryID: r.RepositoryID,
-		ProjectID:    r.ProjectID,
+		ProjectSlug:  slug,
 		RepoName:     r.RepoName,
 		Application:  r.Application,
 		RuleID:       r.RuleID,
@@ -403,24 +359,9 @@ func DtoOf(r MetricRule) MetricRuleDto {
 		Error:        r.Error,
 		Note:         r.Note,
 		Version:      r.Version,
-		CommitSHA:    r.CommitSHA,
+		CommitSha:    r.CommitSHA,
 		OpenIssue:    r.OpenIssue,
 	}
-}
-
-// MetricRuleTransitionDto matches docs/openapi.yml MetricRuleTransitionDto.
-type MetricRuleTransitionDto struct {
-	At    time.Time `json:"at"`
-	From  *string   `json:"from"`
-	To    *string   `json:"to"`
-	Value *float64  `json:"value"`
-}
-
-// MetricRuleValueDto matches docs/openapi.yml MetricRuleValueDto.
-type MetricRuleValueDto struct {
-	At    time.Time `json:"at"`
-	Value *float64  `json:"value"`
-	State string    `json:"state"`
 }
 
 // RuleStateChangedEvent matches Java events/RuleStateChanged wire JSON.

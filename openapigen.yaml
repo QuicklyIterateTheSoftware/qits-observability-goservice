@@ -1,0 +1,19 @@
+# The routes that are no operation of docs/openapi.yml. openapigen check refuses any other
+# route registered by hand (qits-4859).
+exceptions:
+  - route: /observability/q/
+    reason: the subtree of the health probes and the OpenAPI document
+  - route: GET /q/openapi
+    reason: serves the OpenAPI document
+  - route: GET /q/health/started
+    reason: a health probe
+  - route: /observability/api/otel/v1/
+    reason: the subtree of the OTLP ingest, protobuf and JSON as OpenTelemetry defines them
+  - route: POST /traces
+    reason: OTLP ingest
+  - route: POST /logs
+    reason: OTLP ingest
+  - route: POST /metrics
+    reason: OTLP ingest
+  - route: /observability/stream
+    reason: the live stream, a WebSocket

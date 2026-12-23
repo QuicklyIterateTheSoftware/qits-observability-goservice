@@ -140,7 +140,7 @@ func TestMetricDtoCarriesTheHistogram(t *testing.T) {
 	if *dto.Count != 3 || dto.Sum != h.Sum || dto.Min != h.Min || dto.Max != h.Max || dto.Scale != h.Scale || dto.ZeroCount != h.ZeroCount {
 		t.Errorf("histogram scalars = %+v", dto)
 	}
-	if !reflect.DeepEqual(dto.Bounds, h.Bounds) || !reflect.DeepEqual(dto.Counts, h.Counts) || dto.Positive != h.Positive || dto.Negative != h.Negative {
+	if !reflect.DeepEqual(dto.Bounds, h.Bounds) || !reflect.DeepEqual(dto.Counts, h.Counts) || (*telemetry.ExponentialBuckets)(dto.Positive) != h.Positive || (*telemetry.ExponentialBuckets)(dto.Negative) != h.Negative {
 		t.Errorf("histogram buckets = %+v", dto)
 	}
 	if *dto.Temporality != "DELTA" || dto.Metadata["qits.series-limit"] != "3" || dto.Attributes["a"] != "1" {
@@ -168,7 +168,7 @@ func TestMetricSeriesDtoTakesTheLatestPointsIdentity(t *testing.T) {
 	}
 	p := dto.Points[1]
 	if *p.Count != 3 || p.Sum != h.Sum || p.Min != h.Min || p.Max != h.Max || p.Scale != h.Scale || p.ZeroCount != h.ZeroCount ||
-		!reflect.DeepEqual(p.Bounds, h.Bounds) || !reflect.DeepEqual(p.Counts, h.Counts) || p.Positive != h.Positive || p.Negative != h.Negative {
+		!reflect.DeepEqual(p.Bounds, h.Bounds) || !reflect.DeepEqual(p.Counts, h.Counts) || (*telemetry.ExponentialBuckets)(p.Positive) != h.Positive || (*telemetry.ExponentialBuckets)(p.Negative) != h.Negative {
 		t.Errorf("histogram point = %+v", p)
 	}
 	if md := telemetry.MetricSeriesDtoOf([]telemetry.MetricPoint{older}).Metadata; md == nil || len(md) != 0 {

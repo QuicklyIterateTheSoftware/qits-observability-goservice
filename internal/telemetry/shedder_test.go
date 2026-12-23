@@ -118,7 +118,7 @@ func TestShedCountsPersistedAndExposedInSources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sources: %v", err)
 	}
-	if len(sources) != 1 || sources[0].ShedCount != 42 {
+	if len(sources) != 1 || sources[0].ShedCount == nil || *sources[0].ShedCount != 42 {
 		t.Fatalf("expected shedCount=42 on source, got %+v", sources)
 	}
 	raw, _ := json.Marshal(sources[0])

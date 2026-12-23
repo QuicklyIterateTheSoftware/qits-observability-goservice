@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 )
@@ -181,7 +182,7 @@ func NewService(st *Store, query *telemetry.QueryService, decl DeclarationSource
 }
 
 // List implements GET /observability/api/rules.
-func (s *Service) List(ctx context.Context, project, repositoryID, state *string) ([]MetricRuleDto, error) {
+func (s *Service) List(ctx context.Context, project, repositoryID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
 	items, err := s.Store.List(ctx, project, repositoryID, state)
 	if err != nil {
 		return nil, err
@@ -199,11 +200,7 @@ func (s *Service) List(ctx context.Context, project, repositoryID, state *string
 		}
 		return items[i].RuleID < items[j].RuleID
 	})
-	out := make([]MetricRuleDto, len(items))
-	for i, r := range items {
-		out[i] = DtoOf(r)
-	}
-	return out, nil
+	return items, nil
 }
 
 // Repository is a repository that has metric rules.
@@ -217,20 +214,20 @@ func (s *Service) RepositoriesNamed(ctx context.Context, name string) ([]Reposit
 }
 
 // Get implements GET /observability/api/rules/{repositoryId}/{ruleId}.
-func (s *Service) Get(ctx context.Context, repositoryID, ruleID string) (MetricRuleDto, []MetricRuleTransitionDto, []MetricRuleValueDto, error) {
+func (s *Service) Get(ctx context.Context, repositoryID, ruleID string) (MetricRule, []MetricRuleTransitionDto, []MetricRuleValueDto, error) {
 	rule, err := s.Store.Find(ctx, repositoryID, ruleID)
 	if err != nil {
-		return MetricRuleDto{}, nil, nil, err
+		return MetricRule{}, nil, nil, err
 	}
 	transitions, err := s.Store.Transitions(ctx, repositoryID, ruleID, 50)
 	if err != nil {
-		return MetricRuleDto{}, nil, nil, err
+		return MetricRule{}, nil, nil, err
 	}
 	graph, err := s.graph(ctx, rule, s.Now().UTC())
 	if err != nil {
-		return MetricRuleDto{}, nil, nil, err
+		return MetricRule{}, nil, nil, err
 	}
-	return DtoOf(rule), transitions, graph, nil
+	return rule, transitions, graph, nil
 }
 
 func (s *Service) graph(ctx context.Context, rule MetricRule, now time.Time) ([]MetricRuleValueDto, error) {
@@ -257,7 +254,7 @@ func (s *Service) graph(ctx context.Context, rule MetricRule, now time.Time) ([]
 
 // RefreshInterests reloads the in-memory filter map from stored live rules.
 func (s *Service) RefreshInterests(ctx context.Context) error {
-	all, err := s.Store.List(ctx, nil, nil, nil)
+	all, err := s.Store.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if err != nil {
 		return err
 	}
@@ -503,7 +500,7 @@ func (s *Service) refreshAndSeed(ctx context.Context, repositoryID string) {
 	if s.Query == nil {
 		return
 	}
-	list, err := s.Store.List(ctx, nil, &repositoryID, nil)
+	list, err := s.Store.List(ctx, nil, &repositoryID, apigen.MetricRuleState{})
 	if err != nil {
 		return
 	}
@@ -533,7 +530,7 @@ func (s *Service) refreshAndSeed(ctx context.Context, repositoryID string) {
 func (s *Service) EvaluateAll(ctx context.Context) ([]Transition, error) {
 	s.FlushPoints(ctx)
 	now := s.Now().UTC()
-	all, err := s.Store.List(ctx, nil, nil, nil)
+	all, err := s.Store.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if err != nil {
 		return nil, err
 	}
@@ -585,7 +582,7 @@ func (s *Service) EvaluateAll(ctx context.Context) ([]Transition, error) {
 
 // Purge deletes unread rule series, expired points, and old transitions.
 func (s *Service) Purge(ctx context.Context, transitionRetention time.Duration) error {
-	all, err := s.Store.List(ctx, nil, nil, nil)
+	all, err := s.Store.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if err != nil {
 		return err
 	}
@@ -631,7 +628,7 @@ func (s *Service) onTransitions(ctx context.Context, transitions []Transition) {
 		if tr.OpenIssue != nil && *tr.OpenIssue != "" {
 			if tr.Cause == CauseRemoved {
 				s.removals[*tr.OpenIssue] = tr
-			} else if tr.From != nil && *tr.From == StateCrit && (tr.To == nil || *tr.To != StateCrit) {
+			} else if tr.From != nil && *tr.From == apigen.MetricRuleStateCrit && (tr.To == nil || *tr.To != apigen.MetricRuleStateCrit) {
 				s.leftCrit[*tr.OpenIssue] = tr
 			}
 		}
@@ -642,6 +639,12 @@ func (s *Service) onTransitions(ctx context.Context, transitions []Transition) {
 		return
 	}
 	for _, tr := range transitions {
+		name := func(state *apigen.MetricRuleState) *string {
+			if state == nil {
+				return nil
+			}
+			return new(state.String())
+		}
 		ev := RuleStateChangedEvent{
 			EventID:      ids.New().String(),
 			OccurredAt:   tr.At.UTC(),
@@ -650,8 +653,8 @@ func (s *Service) onTransitions(ctx context.Context, transitions []Transition) {
 			RepoName:     tr.RepoName,
 			RuleID:       tr.RuleID,
 			Description:  tr.Description,
-			From:         tr.From,
-			To:           tr.To,
+			From:         name(tr.From),
+			To:           name(tr.To),
 			Value:        tr.Value,
 			At:           tr.At.UTC(),
 			Cause:        tr.Cause,
@@ -672,12 +675,12 @@ func (s *Service) ReconcileIssues(ctx context.Context) (opened, resolved, failed
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
 
-	all, err := s.Store.List(ctx, nil, nil, nil)
+	all, err := s.Store.List(ctx, nil, nil, apigen.MetricRuleState{})
 	if err != nil {
 		return 0, 0, 1
 	}
 	for _, r := range all {
-		if r.State == StateCrit && r.OpenIssue == nil {
+		if r.State == apigen.MetricRuleStateCrit && r.OpenIssue == nil {
 			title := fmt.Sprintf("%s: %s is CRIT", r.RepoName, r.RuleID)
 			desc := formatIssueDescription(r, s.BoardURL)
 			qid, err := s.Desk.Open(ctx, r.ProjectID, title, desc)
@@ -705,7 +708,7 @@ func (s *Service) ReconcileIssues(ctx context.Context) (opened, resolved, failed
 				}
 			}
 			opened++
-		} else if r.State == StateCrit && r.OpenIssue != nil {
+		} else if r.State == apigen.MetricRuleStateCrit && r.OpenIssue != nil {
 			delete(s.leftCrit, *r.OpenIssue)
 		} else if r.OpenIssue != nil {
 			issueID := *r.OpenIssue

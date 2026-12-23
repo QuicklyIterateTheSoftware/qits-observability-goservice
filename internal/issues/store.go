@@ -14,14 +14,10 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/store"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
-)
-
-const (
-	StateOpen      = "OPEN"
-	StateDismissed = "DISMISSED"
 )
 
 // ErrNotFound indicates no error issue exists for the fingerprint.
@@ -62,62 +58,13 @@ type ErrorIssueRegressedEvent struct {
 	Occurrences    int64      `json:"occurrences"`
 }
 
-// ErrorIssueDto matches docs/openapi.yml ErrorIssueDto.
-type ErrorIssueDto struct {
-	Fingerprint   string     `json:"fingerprint"`
-	State         string     `json:"state"`
-	ServiceName   string     `json:"serviceName"`
-	ExceptionType *string    `json:"exceptionType"`
-	Location      *string    `json:"location"`
-	Message       string     `json:"message"`
-	SampleMessage *string    `json:"sampleMessage"`
-	SampleTraceID *string    `json:"sampleTraceId"`
-	FirstSeen     time.Time  `json:"firstSeen"`
-	LastSeen      time.Time  `json:"lastSeen"`
-	FirstVersion  *string    `json:"firstVersion"`
-	LastVersion   *string    `json:"lastVersion"`
-	Occurrences   int64      `json:"occurrences"`
-	Regressions   int32      `json:"regressions"`
-	RegressedAt   *time.Time `json:"regressedAt"`
-	DismissedAt   *time.Time `json:"dismissedAt"`
-	DismissedBy   *string    `json:"dismissedBy"`
-}
-
-// ErrorIssueHourDto matches docs/openapi.yml ErrorIssueHourDto.
-type ErrorIssueHourDto struct {
-	Hour  time.Time `json:"hour"`
-	Count int64     `json:"count"`
-}
-
-// ErrorIssueDetailDto matches docs/openapi.yml ErrorIssueDetailDto.
-type ErrorIssueDetailDto struct {
-	Fingerprint      string              `json:"fingerprint"`
-	State            string              `json:"state"`
-	ServiceName      string              `json:"serviceName"`
-	ExceptionType    *string             `json:"exceptionType"`
-	Location         *string             `json:"location"`
-	Message          string              `json:"message"`
-	SampleMessage    *string             `json:"sampleMessage"`
-	SampleTraceID    *string             `json:"sampleTraceId"`
-	FirstSeen        time.Time           `json:"firstSeen"`
-	LastSeen         time.Time           `json:"lastSeen"`
-	FirstVersion     *string             `json:"firstVersion"`
-	LastVersion      *string             `json:"lastVersion"`
-	Occurrences      int64               `json:"occurrences"`
-	Regressions      int32               `json:"regressions"`
-	RegressedAt      *time.Time          `json:"regressedAt"`
-	DismissedAt      *time.Time          `json:"dismissedAt"`
-	DismissedBy      *string             `json:"dismissedBy"`
-	SampleStacktrace *string             `json:"sampleStacktrace"`
-	Hourly           []ErrorIssueHourDto `json:"hourly"`
-}
-
-// Page is returned by Store.List.
-type Page struct {
-	Issues    []ErrorIssueDto `json:"issues"`
-	Total     int64           `json:"total"`
-	Truncated bool            `json:"truncated"`
-}
+// The answers, as docs/openapi.yml has them.
+type (
+	ErrorIssueDto       = apigen.ErrorIssueDto
+	ErrorIssueHourDto   = apigen.ErrorIssueHourDto
+	ErrorIssueDetailDto = apigen.ErrorIssueDetailDto
+	Page                = apigen.ListErrorIssuesResponse
+)
 
 // Delta is one fingerprint's aggregated batch ready for persistence.
 type Delta struct {
@@ -201,7 +148,7 @@ func (s *Store) Apply(ctx context.Context, deltas []Delta, now time.Time) (Flush
 		if errors.Is(err, pgx.ErrNoRows) {
 			row := store.ErrorIssue{
 				Fingerprint:      d.Fingerprint,
-				State:            StateOpen,
+				State:            apigen.ErrorIssueStateOpen.String(),
 				ServiceName:      d.ServiceName,
 				ExceptionType:    d.ExceptionType,
 				Location:         d.Location,
@@ -244,10 +191,10 @@ func (s *Store) Apply(ctx context.Context, deltas []Delta, now time.Time) (Flush
 		} else {
 			newest := !d.LastSeen.Before(existing.LastSeen)
 			earliest := d.FirstSeen.Before(existing.FirstSeen)
-			reopened := existing.State == StateDismissed
+			reopened := existing.State == apigen.ErrorIssueStateDismissed.String()
 
 			merged := existing
-			merged.State = StateOpen
+			merged.State = apigen.ErrorIssueStateOpen.String()
 			if newest {
 				merged.SampleMessage = d.SampleMessage
 				if d.SampleStacktrace != nil {
@@ -366,18 +313,22 @@ func (s *Store) announce(ctx context.Context, outcome FlushOutcome) {
 	}
 }
 
-// List implements listErrorIssues.
-func (s *Store) List(ctx context.Context, state *string, service *string, limit int) (Page, error) {
+// List implements listErrorIssues; the zero state is every one.
+func (s *Store) List(ctx context.Context, state apigen.ErrorIssueState, service *string, limit int) (Page, error) {
+	var held *string
+	if !state.IsZero() {
+		held = new(state.String())
+	}
 	rows, err := s.q.ListErrorIssues(ctx, store.ListErrorIssuesParams{
 		Limit:       int32(limit),
-		State:       state,
+		State:       held,
 		ServiceName: service,
 	})
 	if err != nil {
 		return Page{}, err
 	}
 	total, err := s.q.CountErrorIssues(ctx, store.CountErrorIssuesParams{
-		State:       state,
+		State:       held,
 		ServiceName: service,
 	})
 	if err != nil {
@@ -385,7 +336,9 @@ func (s *Store) List(ctx context.Context, state *string, service *string, limit 
 	}
 	out := make([]ErrorIssueDto, len(rows))
 	for i, r := range rows {
-		out[i] = issueDtoOf(r)
+		if out[i], err = issueDtoOf(r); err != nil {
+			return Page{}, err
+		}
 	}
 	return Page{
 		Issues:    out,
@@ -414,7 +367,7 @@ func (s *Store) Get(ctx context.Context, fingerprint string, since time.Time) (E
 	for i, h := range hours {
 		hdto[i] = ErrorIssueHourDto{Hour: h.Hour.UTC(), Count: h.Count}
 	}
-	return detailDtoOf(row, hdto), nil
+	return detailDtoOf(row, hdto)
 }
 
 // Dismiss implements dismissErrorIssue (idempotent).
@@ -433,9 +386,9 @@ func (s *Store) Dismiss(ctx context.Context, fingerprint string, by *string, now
 	if err != nil {
 		return ErrorIssueDto{}, err
 	}
-	if row.State != StateDismissed {
+	if row.State != apigen.ErrorIssueStateDismissed.String() {
 		at := now.UTC().Truncate(time.Microsecond)
-		row.State = StateDismissed
+		row.State = apigen.ErrorIssueStateDismissed.String()
 		row.DismissedAt = &at
 		row.DismissedBy = by
 		if err := qtx.UpdateErrorIssue(ctx, store.UpdateErrorIssueParams{
@@ -460,7 +413,7 @@ func (s *Store) Dismiss(ctx context.Context, fingerprint string, by *string, now
 	if err := tx.Commit(ctx); err != nil {
 		return ErrorIssueDto{}, err
 	}
-	return issueDtoOf(row), nil
+	return issueDtoOf(row)
 }
 
 // PurgeHoursBefore deletes error_issue_hour rows older than cutoff.
@@ -474,10 +427,11 @@ func (s *Store) Clear(ctx context.Context) error {
 	return err
 }
 
-func issueDtoOf(r store.ErrorIssue) ErrorIssueDto {
+func issueDtoOf(r store.ErrorIssue) (ErrorIssueDto, error) {
+	state, err := apigen.ParseErrorIssueState(r.State)
 	return ErrorIssueDto{
 		Fingerprint:   r.Fingerprint,
-		State:         r.State,
+		State:         state,
 		ServiceName:   r.ServiceName,
 		ExceptionType: r.ExceptionType,
 		Location:      r.Location,
@@ -493,13 +447,14 @@ func issueDtoOf(r store.ErrorIssue) ErrorIssueDto {
 		RegressedAt:   utcPtr(r.RegressedAt),
 		DismissedAt:   utcPtr(r.DismissedAt),
 		DismissedBy:   r.DismissedBy,
-	}
+	}, err
 }
 
-func detailDtoOf(r store.ErrorIssue, hourly []ErrorIssueHourDto) ErrorIssueDetailDto {
+func detailDtoOf(r store.ErrorIssue, hourly []ErrorIssueHourDto) (ErrorIssueDetailDto, error) {
+	state, err := apigen.ParseErrorIssueState(r.State)
 	return ErrorIssueDetailDto{
 		Fingerprint:      r.Fingerprint,
-		State:            r.State,
+		State:            state,
 		ServiceName:      r.ServiceName,
 		ExceptionType:    r.ExceptionType,
 		Location:         r.Location,
@@ -517,7 +472,7 @@ func detailDtoOf(r store.ErrorIssue, hourly []ErrorIssueHourDto) ErrorIssueDetai
 		DismissedBy:      r.DismissedBy,
 		SampleStacktrace: r.SampleStacktrace,
 		Hourly:           hourly,
-	}
+	}, err
 }
 
 func utcPtr(t *time.Time) *time.Time {
