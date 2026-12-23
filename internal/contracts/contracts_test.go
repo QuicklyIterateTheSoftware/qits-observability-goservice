@@ -19,7 +19,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
-	projectsgoldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
+	projectsgoldenmasters "qits.wohlben.eu/qits-projects-goservice-golden-masters"
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/bus"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
