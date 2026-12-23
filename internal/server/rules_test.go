@@ -91,7 +91,7 @@ func TestMetricRules(t *testing.T) {
 		eq(t, "states", pluck(v, "state", "rules"), []any{"CRIT", "NO_DATA", "NO_DATA", "INVALID", "INVALID", "OK"})
 		r := at(v, "rules", 0)
 		for k, want := range map[string]any{
-			"ruleId": "latency", "repositoryId": serviceRepo, "projectId": project, "repoName": "qits-ruled-service",
+			"ruleId": "latency", "repositoryId": serviceRepo, "repoName": "qits-ruled-service",
 			"application": "qits-ruled", "description": "invoices p95", "metric": "http.server.request.duration",
 			"aggregation": "p95", "window": "5m", "warn": 0.2, "crit": 0.4, "direction": "above",
 			"warmingUp": true, "error": nil, "version": version, "commitSha": "sha-" + version, "openIssue": nil,
@@ -111,8 +111,8 @@ func TestMetricRules(t *testing.T) {
 	t.Run("the filters narrow", func(t *testing.T) {
 		v := agent.ok(rulesBase + "?project=" + project)
 		eq(t, "by project", size(v, "rules"), 3)
-		for _, p := range pluck(v, "projectId", "rules") {
-			eq(t, "projectId", p, project)
+		for _, n := range pluck(v, "repoName", "rules") {
+			eq(t, "repoName", n, "qits-ruled-service")
 		}
 		v = agent.ok(rulesBase + "?repositoryId=" + libraryRepo)
 		eq(t, "by repository", size(v, "rules"), 3)

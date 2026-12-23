@@ -341,7 +341,7 @@ type Transition struct {
 // MetricRuleDto matches docs/openapi.yml MetricRuleDto.
 type MetricRuleDto struct {
 	RepositoryID string            `json:"repositoryId"`
-	ProjectID    string            `json:"projectId"`
+	ProjectID    string            `json:"-"`           // finds the slug
 	ProjectSlug  *string           `json:"projectSlug"` // null when qits-projects did not answer
 	RepoName     string            `json:"repoName"`
 	Application  *string           `json:"application"`

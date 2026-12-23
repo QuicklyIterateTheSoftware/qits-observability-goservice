@@ -2,7 +2,6 @@
   "rules": [
     {
       "repositoryId": "00000000-0000-4000-8000-000000000001",
-      "projectId": "00000000-0000-4000-8000-000000000002",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",
@@ -30,7 +29,6 @@
     },
     {
       "repositoryId": "00000000-0000-4000-8000-000000000001",
-      "projectId": "00000000-0000-4000-8000-000000000002",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",
@@ -56,7 +54,6 @@
     },
     {
       "repositoryId": "00000000-0000-4000-8000-000000000001",
-      "projectId": "00000000-0000-4000-8000-000000000002",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",

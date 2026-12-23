@@ -336,8 +336,6 @@ components:
       properties:
         repositoryId:
           type: string
-        projectId:
-          type: string
         projectSlug:
           type: string
           description: "The project's slug; null when qits-projects did not answer"
