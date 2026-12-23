@@ -60,6 +60,10 @@ var (
 	// puts the caller on the contract.
 	MemoryReadRoles = append(append([]string{}, ReadRoles...), "qits:system")
 
+	// wire is how callers know this service: an empty number, instant or state
+	// counts as not given, and text after a search's body is left unread.
+	wire = apicall.Options{LooseParameters: true, TextAfterBody: true}
+
 	roles = map[apicall.Operation][]string{
 		apigen.OpListErrorIssues:           ReadRoles,
 		apigen.OpGetErrorIssue:             ReadRoles,
@@ -295,10 +299,10 @@ func Register(mux Mux, d Deps) {
 	}
 	a := &api{d: d, named: named, now: nowFn}
 	operations := apicall.Roles(require, roles)
-	apigen.RegisterWorkspaceTelemetryController(mux, a, operations, a.failed)
-	apigen.RegisterErrorIssueController(mux, a, operations, a.failed)
-	apigen.RegisterMemoryController(mux, a, operations, a.failed)
-	apigen.RegisterMetricRuleController(mux, a, operations, a.failed)
+	apigen.RegisterWorkspaceTelemetryController(mux, a, operations, a.failed, wire)
+	apigen.RegisterErrorIssueController(mux, a, operations, a.failed, wire)
+	apigen.RegisterMemoryController(mux, a, operations, a.failed, wire)
+	apigen.RegisterMetricRuleController(mux, a, operations, a.failed, wire)
 }
 
 func readBoundedBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, bool) {

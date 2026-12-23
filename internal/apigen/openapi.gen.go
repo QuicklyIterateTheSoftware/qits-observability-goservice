@@ -631,6 +631,11 @@ func (c ListErrorIssuesCall) Service() string {
 	return c.isListErrorIssuesCall.Text("query", "service")
 }
 
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListErrorIssuesCall) HasService() bool {
+	return c.isListErrorIssuesCall.Given("query", "service")
+}
+
 // ListErrorIssuesState is the document's schema.
 type ListErrorIssuesState struct{ isListErrorIssuesState string }
 
@@ -827,6 +832,11 @@ func (c GetMemoryReportCall) Service() string {
 	return c.isGetMemoryReportCall.Text("query", "service")
 }
 
+// HasService reports whether the call has the parameter service, be it empty.
+func (c GetMemoryReportCall) HasService() bool {
+	return c.isGetMemoryReportCall.Given("query", "service")
+}
+
 // GetMemoryReportAnswer is an answer of getMemoryReport. Only the functions below make one.
 type GetMemoryReportAnswer struct{ isGetMemoryReportAnswer apicall.Answer }
 
@@ -868,10 +878,20 @@ func (c ListMetricRulesCall) Project() string {
 	return c.isListMetricRulesCall.Text("query", "project")
 }
 
+// HasProject reports whether the call has the parameter project, be it empty.
+func (c ListMetricRulesCall) HasProject() bool {
+	return c.isListMetricRulesCall.Given("query", "project")
+}
+
 // RepositoryID is the query parameter repositoryId. Only the rules of this repository: its
 // name, or its id. A name that several projects have needs project (409).
 func (c ListMetricRulesCall) RepositoryID() string {
 	return c.isListMetricRulesCall.Text("query", "repositoryId")
+}
+
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListMetricRulesCall) HasRepositoryID() bool {
+	return c.isListMetricRulesCall.Given("query", "repositoryId")
 }
 
 // State is the query parameter state. Only rules in this state, in any case.
@@ -938,6 +958,9 @@ func (c GetMetricRuleCall) RuleID() string { return c.isGetMetricRuleCall.Text("
 // works too. Needed when several projects have a repository of the name.
 func (c GetMetricRuleCall) Project() string { return c.isGetMetricRuleCall.Text("query", "project") }
 
+// HasProject reports whether the call has the parameter project, be it empty.
+func (c GetMetricRuleCall) HasProject() bool { return c.isGetMetricRuleCall.Given("query", "project") }
+
 // GetMetricRuleAnswer is an answer of getMetricRule. Only the functions below make one.
 type GetMetricRuleAnswer struct{ isGetMetricRuleAnswer apicall.Answer }
 
@@ -989,9 +1012,19 @@ func (c ListTelemetryErrorsCall) RepositoryID() string {
 	return c.isListTelemetryErrorsCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListTelemetryErrorsCall) HasRepositoryID() bool {
+	return c.isListTelemetryErrorsCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service. Only records of this service.name.
 func (c ListTelemetryErrorsCall) Service() string {
 	return c.isListTelemetryErrorsCall.Text("query", "service")
+}
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListTelemetryErrorsCall) HasService() bool {
+	return c.isListTelemetryErrorsCall.Given("query", "service")
 }
 
 // SinceMinutes is the query parameter sinceMinutes. Only errors received in the last n
@@ -1006,10 +1039,20 @@ func (c ListTelemetryErrorsCall) Source() string {
 	return c.isListTelemetryErrorsCall.Text("query", "source")
 }
 
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c ListTelemetryErrorsCall) HasSource() bool {
+	return c.isListTelemetryErrorsCall.Given("query", "source")
+}
+
 // WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
 // workspace: its id.
 func (c ListTelemetryErrorsCall) WorkspaceID() string {
 	return c.isListTelemetryErrorsCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c ListTelemetryErrorsCall) HasWorkspaceID() bool {
+	return c.isListTelemetryErrorsCall.Given("query", "workspaceId")
 }
 
 // ListTelemetryErrorsAnswer is an answer of listTelemetryErrors. Only the functions below make one.
@@ -1051,6 +1094,11 @@ func (c SearchTelemetryLogsCall) Fingerprint() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "fingerprint")
 }
 
+// HasFingerprint reports whether the call has the parameter fingerprint, be it empty.
+func (c SearchTelemetryLogsCall) HasFingerprint() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "fingerprint")
+}
+
 // Limit is the query parameter limit.
 func (c SearchTelemetryLogsCall) Limit() (*int32, error) {
 	return apicall.Optional(c.isSearchTelemetryLogsCall, "query", "limit", apicall.Int32)
@@ -1061,9 +1109,19 @@ func (c SearchTelemetryLogsCall) MinSeverity() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "minSeverity")
 }
 
+// HasMinSeverity reports whether the call has the parameter minSeverity, be it empty.
+func (c SearchTelemetryLogsCall) HasMinSeverity() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "minSeverity")
+}
+
 // Query is the query parameter query.
 func (c SearchTelemetryLogsCall) Query() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "query")
+}
+
+// HasQuery reports whether the call has the parameter query, be it empty.
+func (c SearchTelemetryLogsCall) HasQuery() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "query")
 }
 
 // RepositoryID is the query parameter repositoryId.
@@ -1071,9 +1129,19 @@ func (c SearchTelemetryLogsCall) RepositoryID() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c SearchTelemetryLogsCall) HasRepositoryID() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service.
 func (c SearchTelemetryLogsCall) Service() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "service")
+}
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c SearchTelemetryLogsCall) HasService() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "service")
 }
 
 // SinceMinutes is the query parameter sinceMinutes.
@@ -1086,14 +1154,29 @@ func (c SearchTelemetryLogsCall) Source() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "source")
 }
 
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c SearchTelemetryLogsCall) HasSource() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "source")
+}
+
 // TraceID is the query parameter traceId.
 func (c SearchTelemetryLogsCall) TraceID() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "traceId")
 }
 
+// HasTraceID reports whether the call has the parameter traceId, be it empty.
+func (c SearchTelemetryLogsCall) HasTraceID() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "traceId")
+}
+
 // WorkspaceID is the query parameter workspaceId.
 func (c SearchTelemetryLogsCall) WorkspaceID() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c SearchTelemetryLogsCall) HasWorkspaceID() bool {
+	return c.isSearchTelemetryLogsCall.Given("query", "workspaceId")
 }
 
 // SearchTelemetryLogsAnswer is an answer of searchTelemetryLogs. Only the functions below make one.
@@ -1136,15 +1219,30 @@ func (c ListTelemetryMetricsCall) Name() string {
 	return c.isListTelemetryMetricsCall.Text("query", "name")
 }
 
+// HasName reports whether the call has the parameter name, be it empty.
+func (c ListTelemetryMetricsCall) HasName() bool {
+	return c.isListTelemetryMetricsCall.Given("query", "name")
+}
+
 // RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
 // workspace: its repository's id.
 func (c ListTelemetryMetricsCall) RepositoryID() string {
 	return c.isListTelemetryMetricsCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListTelemetryMetricsCall) HasRepositoryID() bool {
+	return c.isListTelemetryMetricsCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service. Only records of this service.name.
 func (c ListTelemetryMetricsCall) Service() string {
 	return c.isListTelemetryMetricsCall.Text("query", "service")
+}
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListTelemetryMetricsCall) HasService() bool {
+	return c.isListTelemetryMetricsCall.Given("query", "service")
 }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
@@ -1153,10 +1251,20 @@ func (c ListTelemetryMetricsCall) Source() string {
 	return c.isListTelemetryMetricsCall.Text("query", "source")
 }
 
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c ListTelemetryMetricsCall) HasSource() bool {
+	return c.isListTelemetryMetricsCall.Given("query", "source")
+}
+
 // WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
 // workspace: its id.
 func (c ListTelemetryMetricsCall) WorkspaceID() string {
 	return c.isListTelemetryMetricsCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c ListTelemetryMetricsCall) HasWorkspaceID() bool {
+	return c.isListTelemetryMetricsCall.Given("query", "workspaceId")
 }
 
 // ListTelemetryMetricsAnswer is an answer of listTelemetryMetrics. Only the functions below make one.
@@ -1203,15 +1311,30 @@ func (c ListTelemetryMetricSeriesCall) Name() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "name")
 }
 
+// HasName reports whether the call has the parameter name, be it empty.
+func (c ListTelemetryMetricSeriesCall) HasName() bool {
+	return c.isListTelemetryMetricSeriesCall.Given("query", "name")
+}
+
 // RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
 // workspace: its repository's id.
 func (c ListTelemetryMetricSeriesCall) RepositoryID() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListTelemetryMetricSeriesCall) HasRepositoryID() bool {
+	return c.isListTelemetryMetricSeriesCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service. Only records of this service.name.
 func (c ListTelemetryMetricSeriesCall) Service() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "service")
+}
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListTelemetryMetricSeriesCall) HasService() bool {
+	return c.isListTelemetryMetricSeriesCall.Given("query", "service")
 }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
@@ -1220,10 +1343,20 @@ func (c ListTelemetryMetricSeriesCall) Source() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "source")
 }
 
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c ListTelemetryMetricSeriesCall) HasSource() bool {
+	return c.isListTelemetryMetricSeriesCall.Given("query", "source")
+}
+
 // WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
 // workspace: its id.
 func (c ListTelemetryMetricSeriesCall) WorkspaceID() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c ListTelemetryMetricSeriesCall) HasWorkspaceID() bool {
+	return c.isListTelemetryMetricSeriesCall.Given("query", "workspaceId")
 }
 
 // ListTelemetryMetricSeriesAnswer is an answer of listTelemetryMetricSeries. Only the functions below make one.
@@ -1316,8 +1449,16 @@ func (c ListSlowSpansCall) RepositoryID() string {
 	return c.isListSlowSpansCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListSlowSpansCall) HasRepositoryID() bool {
+	return c.isListSlowSpansCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service. Only records of this service.name.
 func (c ListSlowSpansCall) Service() string { return c.isListSlowSpansCall.Text("query", "service") }
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListSlowSpansCall) HasService() bool { return c.isListSlowSpansCall.Given("query", "service") }
 
 // SinceMinutes is the query parameter sinceMinutes. Only spans received in the last n
 // minutes. Default: everything buffered.
@@ -1328,9 +1469,15 @@ func (c ListSlowSpansCall) SinceMinutes() (*int32, error) {
 // Sort is the query parameter sort.
 func (c ListSlowSpansCall) Sort() string { return c.isListSlowSpansCall.Text("query", "sort") }
 
+// HasSort reports whether the call has the parameter sort, be it empty.
+func (c ListSlowSpansCall) HasSort() bool { return c.isListSlowSpansCall.Given("query", "sort") }
+
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
 // such as _service/qits-ci. Wins over repositoryId and workspaceId.
 func (c ListSlowSpansCall) Source() string { return c.isListSlowSpansCall.Text("query", "source") }
+
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c ListSlowSpansCall) HasSource() bool { return c.isListSlowSpansCall.Given("query", "source") }
 
 // ThresholdMs is the query parameter thresholdMs. The shortest duration to list, in
 // milliseconds.
@@ -1342,6 +1489,11 @@ func (c ListSlowSpansCall) ThresholdMs() (*int64, error) {
 // workspace: its id.
 func (c ListSlowSpansCall) WorkspaceID() string {
 	return c.isListSlowSpansCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c ListSlowSpansCall) HasWorkspaceID() bool {
+	return c.isListSlowSpansCall.Given("query", "workspaceId")
 }
 
 // ListSlowSpansAnswer is an answer of listSlowSpans. Only the functions below make one.
@@ -1442,9 +1594,19 @@ func (c ListTelemetryTracesCall) RepositoryID() string {
 	return c.isListTelemetryTracesCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c ListTelemetryTracesCall) HasRepositoryID() bool {
+	return c.isListTelemetryTracesCall.Given("query", "repositoryId")
+}
+
 // Service is the query parameter service.
 func (c ListTelemetryTracesCall) Service() string {
 	return c.isListTelemetryTracesCall.Text("query", "service")
+}
+
+// HasService reports whether the call has the parameter service, be it empty.
+func (c ListTelemetryTracesCall) HasService() bool {
+	return c.isListTelemetryTracesCall.Given("query", "service")
 }
 
 // SinceMinutes is the query parameter sinceMinutes.
@@ -1457,9 +1619,19 @@ func (c ListTelemetryTracesCall) Sort() string {
 	return c.isListTelemetryTracesCall.Text("query", "sort")
 }
 
+// HasSort reports whether the call has the parameter sort, be it empty.
+func (c ListTelemetryTracesCall) HasSort() bool {
+	return c.isListTelemetryTracesCall.Given("query", "sort")
+}
+
 // Source is the query parameter source.
 func (c ListTelemetryTracesCall) Source() string {
 	return c.isListTelemetryTracesCall.Text("query", "source")
+}
+
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c ListTelemetryTracesCall) HasSource() bool {
+	return c.isListTelemetryTracesCall.Given("query", "source")
 }
 
 // ThresholdMs is the query parameter thresholdMs.
@@ -1470,6 +1642,11 @@ func (c ListTelemetryTracesCall) ThresholdMs() (*int64, error) {
 // WorkspaceID is the query parameter workspaceId.
 func (c ListTelemetryTracesCall) WorkspaceID() string {
 	return c.isListTelemetryTracesCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c ListTelemetryTracesCall) HasWorkspaceID() bool {
+	return c.isListTelemetryTracesCall.Given("query", "workspaceId")
 }
 
 // ListTelemetryTracesAnswer is an answer of listTelemetryTraces. Only the functions below make one.
@@ -1516,14 +1693,29 @@ func (c GetTelemetryTraceCall) RepositoryID() string {
 	return c.isGetTelemetryTraceCall.Text("query", "repositoryId")
 }
 
+// HasRepositoryID reports whether the call has the parameter repositoryId, be it empty.
+func (c GetTelemetryTraceCall) HasRepositoryID() bool {
+	return c.isGetTelemetryTraceCall.Given("query", "repositoryId")
+}
+
 // Source is the query parameter source.
 func (c GetTelemetryTraceCall) Source() string {
 	return c.isGetTelemetryTraceCall.Text("query", "source")
 }
 
+// HasSource reports whether the call has the parameter source, be it empty.
+func (c GetTelemetryTraceCall) HasSource() bool {
+	return c.isGetTelemetryTraceCall.Given("query", "source")
+}
+
 // WorkspaceID is the query parameter workspaceId.
 func (c GetTelemetryTraceCall) WorkspaceID() string {
 	return c.isGetTelemetryTraceCall.Text("query", "workspaceId")
+}
+
+// HasWorkspaceID reports whether the call has the parameter workspaceId, be it empty.
+func (c GetTelemetryTraceCall) HasWorkspaceID() bool {
+	return c.isGetTelemetryTraceCall.Given("query", "workspaceId")
 }
 
 // GetTelemetryTraceAnswer is an answer of getTelemetryTrace. Only the functions below make one.
@@ -1563,19 +1755,20 @@ type ErrorIssueControllerEndpoints interface {
 }
 
 // RegisterErrorIssueController registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterErrorIssueController(mux apicall.Mux, h ErrorIssueControllerEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterErrorIssueController(mux apicall.Mux, h ErrorIssueControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpListErrorIssues.Pattern, gate(OpListErrorIssues, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListErrorIssues(ctx, ListErrorIssuesCall{c})
 		return a.isListErrorIssuesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpGetErrorIssue.Pattern, gate(OpGetErrorIssue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetErrorIssue(ctx, GetErrorIssueCall{c})
 		return a.isGetErrorIssueAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpDismissErrorIssue.Pattern, gate(OpDismissErrorIssue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.DismissErrorIssue(ctx, DismissErrorIssueCall{c})
 		return a.isDismissErrorIssueAnswer, err
-	})))
+	}, options...)))
 }
 
 // MemoryControllerEndpoints are the operations of the tag Memory Controller.
@@ -1586,11 +1779,12 @@ type MemoryControllerEndpoints interface {
 }
 
 // RegisterMemoryController registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterMemoryController(mux apicall.Mux, h MemoryControllerEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterMemoryController(mux apicall.Mux, h MemoryControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpGetMemoryReport.Pattern, gate(OpGetMemoryReport, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetMemoryReport(ctx, GetMemoryReportCall{c})
 		return a.isGetMemoryReportAnswer, err
-	})))
+	}, options...)))
 }
 
 // MetricRuleControllerEndpoints are the operations of the tag Metric Rule Controller.
@@ -1604,15 +1798,16 @@ type MetricRuleControllerEndpoints interface {
 }
 
 // RegisterMetricRuleController registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterMetricRuleController(mux apicall.Mux, h MetricRuleControllerEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterMetricRuleController(mux apicall.Mux, h MetricRuleControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpListMetricRules.Pattern, gate(OpListMetricRules, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListMetricRules(ctx, ListMetricRulesCall{c})
 		return a.isListMetricRulesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpGetMetricRule.Pattern, gate(OpGetMetricRule, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetMetricRule(ctx, GetMetricRuleCall{c})
 		return a.isGetMetricRuleAnswer, err
-	})))
+	}, options...)))
 }
 
 // WorkspaceTelemetryControllerEndpoints are the operations of the tag Workspace Telemetry Controller.
@@ -1650,45 +1845,46 @@ type WorkspaceTelemetryControllerEndpoints interface {
 }
 
 // RegisterWorkspaceTelemetryController registers them on mux, each behind gate. fail is the body of a 500.
-func RegisterWorkspaceTelemetryController(mux apicall.Mux, h WorkspaceTelemetryControllerEndpoints, gate apicall.Gate, fail apicall.Failure) {
+// options, one at most, say how calls are read and answers written.
+func RegisterWorkspaceTelemetryController(mux apicall.Mux, h WorkspaceTelemetryControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
 	mux.Handle(OpListTelemetryErrors.Pattern, gate(OpListTelemetryErrors, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListTelemetryErrors(ctx, ListTelemetryErrorsCall{c})
 		return a.isListTelemetryErrorsAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpSearchTelemetryLogs.Pattern, gate(OpSearchTelemetryLogs, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SearchTelemetryLogs(ctx, SearchTelemetryLogsCall{c})
 		return a.isSearchTelemetryLogsAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpListTelemetryMetrics.Pattern, gate(OpListTelemetryMetrics, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListTelemetryMetrics(ctx, ListTelemetryMetricsCall{c})
 		return a.isListTelemetryMetricsAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpListTelemetryMetricSeries.Pattern, gate(OpListTelemetryMetricSeries, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListTelemetryMetricSeries(ctx, ListTelemetryMetricSeriesCall{c})
 		return a.isListTelemetryMetricSeriesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpSearchTelemetryRecords.Pattern, gate(OpSearchTelemetryRecords, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SearchTelemetryRecords(ctx, SearchTelemetryRecordsCall{c})
 		return a.isSearchTelemetryRecordsAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpListSlowSpans.Pattern, gate(OpListSlowSpans, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListSlowSpans(ctx, ListSlowSpansCall{c})
 		return a.isListSlowSpansAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpListTelemetrySources.Pattern, gate(OpListTelemetrySources, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListTelemetrySources(ctx, ListTelemetrySourcesCall{c})
 		return a.isListTelemetrySourcesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpGetTelemetryStore.Pattern, gate(OpGetTelemetryStore, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetTelemetryStore(ctx, GetTelemetryStoreCall{c})
 		return a.isGetTelemetryStoreAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpListTelemetryTraces.Pattern, gate(OpListTelemetryTraces, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListTelemetryTraces(ctx, ListTelemetryTracesCall{c})
 		return a.isListTelemetryTracesAnswer, err
-	})))
+	}, options...)))
 	mux.Handle(OpGetTelemetryTrace.Pattern, gate(OpGetTelemetryTrace, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetTelemetryTrace(ctx, GetTelemetryTraceCall{c})
 		return a.isGetTelemetryTraceAnswer, err
-	})))
+	}, options...)))
 }
