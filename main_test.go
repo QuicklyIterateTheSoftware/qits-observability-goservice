@@ -17,7 +17,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,28 +40,10 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-var dbSeq atomic.Int64
-
 // freshDB creates an empty database on the embedded Postgres and returns its URL.
 func freshDB(t *testing.T) string {
 	t.Helper()
-	ctx := context.Background()
-	admin := pgtest.DSN(t)
-	name := fmt.Sprintf("obs_main_%d_%d", os.Getpid(), dbSeq.Add(1))
-	conn, err := pgx.Connect(ctx, admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	u, err := url.Parse(admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + name
-	return u.String()
+	return pgtest.Database(t, nil)
 }
 
 // serviceEnv points every variable run reads at local fakes: the embedded
