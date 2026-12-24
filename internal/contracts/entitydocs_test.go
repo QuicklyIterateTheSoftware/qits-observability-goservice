@@ -34,6 +34,9 @@ var entityDocs = entitydocs.Options{
 		"metric_rule_transition": entitydocs.Domain(
 			"getMetricRule",
 		),
+		"repository_name": entitydocs.Technical(
+			"The present name of each renamed repository, from the git host's RepositoryRenamed, by which the names on the metric rules are corrected; readers see it in listMetricRules.",
+		),
 		"telemetry_ring_state": entitydocs.Domain(
 			"getTelemetryStore", "listTelemetrySources",
 		),

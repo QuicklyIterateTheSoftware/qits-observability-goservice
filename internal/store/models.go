@@ -115,6 +115,12 @@ type MetricRuleTransition struct {
 	Value        *float64
 }
 
+type RepositoryName struct {
+	RepositoryID string
+	Name         string
+	RenamedAt    time.Time
+}
+
 type TelemetryLog struct {
 	Source             string
 	Segment            int16

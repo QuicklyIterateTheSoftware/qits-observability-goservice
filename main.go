@@ -315,6 +315,9 @@ func runSchedules(
 		case <-ruleFlush.C:
 			rulesSvc.FlushPoints(ctx)
 		case <-ruleEval.C:
+			if err := rulesSvc.FollowNames(ctx); err != nil {
+				log.Warn("renamed repositories' names could not be followed", "error", err)
+			}
 			// Releases queued while the consumer caught up load once it reached
 			// the head of the log: the newest per repository, nothing older.
 			if caughtUp(ctx) == nil {

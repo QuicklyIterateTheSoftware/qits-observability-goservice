@@ -341,7 +341,7 @@ func TestReleaseListenerEdges(t *testing.T) {
 }
 
 func TestCertificateListener(t *testing.T) {
-	if n := len(bus.Listeners(bus.Deps{})); n != 1 {
+	if n := len(bus.Listeners(bus.Deps{})); n != 2 {
 		t.Fatalf("no certificate holder, no certificate consumer: %d listeners", n)
 	}
 	holder, err := tlscert.New(tlscert.Options{
@@ -355,10 +355,10 @@ func TestCertificateListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := bus.Listeners(bus.Deps{Certificate: holder})
-	if len(list) != 2 {
+	if len(list) != 3 {
 		t.Fatalf("listeners = %d", len(list))
 	}
-	l := list[1]
+	l := list[2]
 	if l.ConsumerID != bus.ConsumerCertificates || len(l.Names) != 2 ||
 		l.Names[0] != tlscert.EventIssued || l.Names[1] != tlscert.EventExpiring {
 		t.Fatalf("certificate listener = %+v", l)

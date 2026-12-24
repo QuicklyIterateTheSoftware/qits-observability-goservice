@@ -376,11 +376,17 @@ func (s *Service) HandleRelease(ctx context.Context, rel Release, src Declaratio
 		}
 	}
 
-	deployments, err := src.Read(ctx, rel.ProjectID, rel.RepoName, rel.Version, deploymentsFile)
+	// A release from before a rename has the old name, under which nothing is
+	// found any more.
+	repoName, err := s.Store.PresentName(ctx, rel.RepositoryID, rel.RepoName)
 	if err != nil {
 		return nil, err
 	}
-	rulesBlob, err := src.Read(ctx, rel.ProjectID, rel.RepoName, rel.Version, rulesFile)
+	deployments, err := src.Read(ctx, rel.ProjectID, repoName, rel.Version, deploymentsFile)
+	if err != nil {
+		return nil, err
+	}
+	rulesBlob, err := src.Read(ctx, rel.ProjectID, repoName, rel.Version, rulesFile)
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +423,7 @@ func (s *Service) HandleRelease(ctx context.Context, rel Release, src Declaratio
 	ruleSource := RuleSource{
 		RepositoryID:        rel.RepositoryID,
 		ProjectID:           rel.ProjectID,
-		RepoName:            rel.RepoName,
+		RepoName:            repoName,
 		Version:             rel.Version,
 		CommitSHA:           commitSHA,
 		Application:         app,
@@ -441,7 +447,7 @@ func (s *Service) HandleRelease(ctx context.Context, rel Release, src Declaratio
 			RepositoryID: rel.RepositoryID,
 			RuleID:       d.Definition.ID,
 			ProjectID:    rel.ProjectID,
-			RepoName:     rel.RepoName,
+			RepoName:     repoName,
 			Application:  app,
 			Version:      rel.Version,
 			CommitSHA:    commitSHA,

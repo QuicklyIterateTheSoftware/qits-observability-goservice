@@ -29,6 +29,10 @@ const (
 	// applied. The -v2 id replays the log once so every repository's current
 	// observability.yml loads without waiting for its next release.
 	ConsumerRuleReleases = "obs-rules-software-release-v2"
+	// ConsumerRepositoryRenames is the durable RepositoryRenamed consumer
+	// (qits-5162). It reads the log from the epoch once, which corrects the
+	// renames from before it. It is storage: never rename it.
+	ConsumerRepositoryRenames = "obs-rules-repository-rename"
 	// ConsumerCertificates handles public certificate rotation events for tlscert.Holder.
 	ConsumerCertificates = "qits-observability-goservice-certificates"
 )
@@ -79,6 +83,24 @@ func Listeners(d Deps) []eventstream.Listener {
 					return err
 				}
 				return nil
+			},
+		},
+		{
+			ConsumerID:      ConsumerRepositoryRenames,
+			Names:           []string{"RepositoryRenamed"},
+			ReplayFromEpoch: true,
+			Handle: func(ctx context.Context, _ pgx.Tx, f eventstream.Frame) error {
+				if d.Rules == nil {
+					return nil
+				}
+				r := rules.Rename{At: f.OccurredAt}
+				if err := json.Unmarshal([]byte(f.Payload), &r); err != nil {
+					if d.Log != nil {
+						d.Log.Warn("malformed RepositoryRenamed settled without a new name", "event", f.ID, "error", err)
+					}
+					return nil
+				}
+				return d.Rules.HandleRename(ctx, r)
 			},
 		},
 	}

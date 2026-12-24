@@ -291,6 +291,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{
 				{ConsumerID: bus.ConsumerRuleReleases, Names: []string{"SoftwareRelease"}, ReplayFromEpoch: true},
+				{ConsumerID: bus.ConsumerRepositoryRenames, Names: []string{"RepositoryRenamed"}, ReplayFromEpoch: true},
 				{ConsumerID: bus.ConsumerCertificates, Names: []string{tlscert.EventIssued, tlscert.EventExpiring}},
 			},
 		}),

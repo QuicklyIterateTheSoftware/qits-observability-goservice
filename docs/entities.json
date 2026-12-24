@@ -152,6 +152,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.RepositoryName",
+      "table": "repository_name",
+      "marking": "technical",
+      "reason": "The present name of each renamed repository, from the git host's RepositoryRenamed, by which the names on the metric rules are corrected; readers see it in listMetricRules.",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.TelemetryLog",
       "table": "telemetry_logs",
       "marking": "domain",
