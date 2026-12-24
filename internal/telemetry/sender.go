@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"slices"
+	"strings"
 
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
@@ -120,6 +121,49 @@ func withoutWorkspaces[R interface{ GetResource() *resourcepb.Resource }](resour
 	})
 	refused.Left = len(left)
 	return left, refused
+}
+
+// Resource is what a resource of a request says about itself, as it is stored.
+type Resource struct {
+	Attributes map[string]string
+	// Metrics are the names of its metrics.
+	Metrics []string
+}
+
+// Service is the service it names, or empty.
+func (r Resource) Service() string { return strings.TrimSpace(r.Attributes[ServiceNameAttribute]) }
+
+// Source is what logs and metrics call the source of its records.
+func (r Resource) Source() string { return publicName(KeyFor(r.Attributes)) }
+
+// SpanResources are the resources of req.
+func SpanResources(req *coltracepb.ExportTraceServiceRequest) (out []Resource) {
+	for _, rs := range req.GetResourceSpans() {
+		out = append(out, Resource{Attributes: flattenAttributes(rs.GetResource().GetAttributes())})
+	}
+	return out
+}
+
+// LogResources is SpanResources for logs.
+func LogResources(req *collogspb.ExportLogsServiceRequest) (out []Resource) {
+	for _, rl := range req.GetResourceLogs() {
+		out = append(out, Resource{Attributes: flattenAttributes(rl.GetResource().GetAttributes())})
+	}
+	return out
+}
+
+// MetricResources is SpanResources for metrics.
+func MetricResources(req *colmetricspb.ExportMetricsServiceRequest) (out []Resource) {
+	for _, rm := range req.GetResourceMetrics() {
+		res := Resource{Attributes: flattenAttributes(rm.GetResource().GetAttributes())}
+		for _, sm := range rm.GetScopeMetrics() {
+			for _, m := range sm.GetMetrics() {
+				res.Metrics = append(res.Metrics, m.GetName())
+			}
+		}
+		out = append(out, res)
+	}
+	return out
 }
 
 // EncodeOTLP is msg as contentType has it, not compressed.

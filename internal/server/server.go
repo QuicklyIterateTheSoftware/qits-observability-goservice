@@ -102,8 +102,10 @@ type Deps struct {
 	MaxBodyBytes int64
 	// WorkspaceIngest lets workspaces send.
 	WorkspaceIngest bool
-	Now             func() time.Time
-	Log             *slog.Logger
+	// Environment is the prefix of a service client's subject (permit.go).
+	Environment string
+	Now         func() time.Time
+	Log         *slog.Logger
 }
 
 // Mux is the subset of *http.ServeMux needed to register routes (compatible with contracts.Mux).
@@ -161,7 +163,7 @@ func Register(mux Mux, d Deps) {
 
 	// The OTLP ingest subtree is open to callers without a credential; one that is sent counts (ingest.go).
 	otelMux := http.NewServeMux()
-	(&ingest{d: d, now: nowFn, maxBody: maxBody, mapper: sm, stamper: fp}).register(otelMux)
+	(&ingest{d: d, now: nowFn, maxBody: maxBody, mapper: sm, stamper: fp, senders: newSenderReport()}).register(otelMux)
 	mux.Handle("/observability/api/otel/v1/", http.StripPrefix("/observability/api/otel/v1", otelMux))
 
 	// Live stream WebSocket (subtree/non-method pattern so CheckOpenAPI treats it as a stream endpoint).

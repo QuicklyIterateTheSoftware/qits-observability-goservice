@@ -231,6 +231,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Probes:          &probes,
 		MaxBodyBytes:    cfg.MaxBodyBytes,
 		WorkspaceIngest: cfg.WorkspaceIngest,
+		Environment:     cfg.Environment,
 		Log:             log,
 	})
 	handler := ingress.Wrap(appHandler, ingressOptions(cfg, certificate, validator, tokens, log))

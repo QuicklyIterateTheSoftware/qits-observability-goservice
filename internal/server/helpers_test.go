@@ -45,6 +45,7 @@ func depsOf(env *testkit.Env) server.Deps {
 		Memory:          env.Memory,
 		Probes:          &health.Registry{},
 		WorkspaceIngest: true,
+		Environment:     "dev",
 		Now:             env.Clock.Now,
 	}
 }

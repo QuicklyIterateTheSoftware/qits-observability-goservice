@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -24,6 +25,8 @@ const (
 	roleAgent = "qits:agent"
 	// maxWorkspaceBody is the largest request of a workspace, packed and unpacked.
 	maxWorkspaceBody = 1 << 20
+	// reportCheckTimeout bounds asking the idp about a token that is only reported.
+	reportCheckTimeout = 2 * time.Second
 
 	refusedResources = "resources with " + telemetry.WorkspaceAttribute + " or " + telemetry.ProgramAttribute + " are taken only with that workspace's token"
 	refusedMetrics   = "metrics of a workspace are not taken"
@@ -37,6 +40,7 @@ type ingest struct {
 	mapper   *sourcemap.Mapper
 	stamper  *issues.Fingerprinter
 	refusals refusalLog
+	senders  *senderReport
 }
 
 // sender is who sends a request.
@@ -44,6 +48,11 @@ type sender struct {
 	// workspace is the one the token names; its Key is empty for everyone else.
 	workspace telemetry.Source
 	maxBody   int64
+	// permit is what the rule lets everyone else write. It is only reported yet;
+	// nil for a workspace, and when nobody could check the token.
+	permit *permit
+	// claims are the checked token's, nil without a valid one.
+	claims *auth.Claims
 }
 
 func (s sender) isWorkspace() bool { return s.workspace.Key != "" }
@@ -57,28 +66,46 @@ func (in *ingest) register(mux *http.ServeMux) {
 // sender tells who sends r, or answers the refusal. Whoever holds qits:agent
 // sends as the workspace its token names, or not at all.
 func (in *ingest) sender(w http.ResponseWriter, r *http.Request) (sender, bool) {
-	other := sender{maxBody: in.maxBody}
+	other := func(claims *auth.Claims) sender {
+		p := permitOf(in.d.Environment, claims, r.Header.Get(sourceHeader))
+		return sender{maxBody: in.maxBody, permit: &p, claims: claims}
+	}
+	unknown := sender{maxBody: in.maxBody}
 	claims := auth.ClaimsFrom(r.Context())
 	if claims == nil {
 		// Without a certificate there is no credential gate in front (main.go),
 		// and nobody has checked the token yet.
-		raw := uncheckedAgentToken(r)
-		if raw == "" || in.d.Auth == nil {
-			return other, true
+		raw, agent := uncheckedToken(r)
+		if raw == "" {
+			return other(nil), true
 		}
-		checked, err := in.d.Auth.Validate(r.Context(), raw)
+		if in.d.Auth == nil {
+			return unknown, true
+		}
+		ctx := r.Context()
+		if !agent {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, reportCheckTimeout)
+			defer cancel()
+		}
+		checked, err := in.d.Auth.Validate(ctx, raw)
 		switch {
+		case err == nil:
+		case !agent && errors.Is(err, auth.ErrUnauthenticated):
+			return other(nil), true
+		case !agent:
+			return unknown, true
 		case errors.Is(err, auth.ErrUnauthenticated):
 			writeError(w, http.StatusUnauthorized, "invalid bearer token")
 			return sender{}, false
-		case err != nil:
+		default:
 			writeError(w, http.StatusServiceUnavailable, "cannot check the bearer now")
 			return sender{}, false
 		}
 		claims = checked
 	}
 	if !claims.HasRole(roleAgent) {
-		return other, true
+		return other(claims), true
 	}
 	workspace := workspaceOf(claims.Raw)
 	refusal := ""
@@ -95,27 +122,31 @@ func (in *ingest) sender(w http.ResponseWriter, r *http.Request) (sender, bool) 
 	return sender{}, false
 }
 
-// uncheckedAgentToken is the bearer of r when it says it has qits:agent.
-func uncheckedAgentToken(r *http.Request) string {
+// uncheckedToken is the bearer of r, and whether it says it has qits:agent.
+func uncheckedToken(r *http.Request) (raw string, agent bool) {
 	scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
 	raw = strings.TrimSpace(raw)
 	claims := &auth.Claims{}
-	if !strings.EqualFold(scheme, "Bearer") {
-		return ""
+	_, _, err := jwt.NewParser().ParseUnverified(raw, claims)
+	return raw, err == nil && claims.HasRole(roleAgent)
+}
+
+// claimsIn are the claims of a checked token, also those auth.Claims does not have.
+func claimsIn(raw string) jwt.MapClaims {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil {
+		return nil
 	}
-	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil || !claims.HasRole(roleAgent) {
-		return ""
-	}
-	return raw
+	return claims
 }
 
 // workspaceOf is the workspace a checked token names; without one its
 // ProjectID is empty.
 func workspaceOf(raw string) telemetry.Source {
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil {
-		return telemetry.Source{}
-	}
+	claims := claimsIn(raw)
 	ref, _ := claims["workspace"].(string)
 	project, _ := claims["project"].(string)
 	return telemetry.WorkspaceSource(ref, project)
@@ -143,6 +174,7 @@ func (in *ingest) traces(w http.ResponseWriter, r *http.Request) {
 			answer.PartialSuccess = &coltracepb.ExportTracePartialSuccess{RejectedSpans: refused.Records, ErrorMessage: refusedResources}
 		}
 	}
+	in.report(r.Context(), from, "traces", telemetry.SpanResources(req), refused)
 	in.forward(from, "traces", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -193,6 +225,7 @@ func (in *ingest) logs(w http.ResponseWriter, r *http.Request) {
 			answer.PartialSuccess = &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: refused.Records, ErrorMessage: refusedResources}
 		}
 	}
+	in.report(r.Context(), from, "logs", telemetry.LogResources(req), refused)
 	in.forward(from, "logs", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -252,6 +285,7 @@ func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
 			answer.PartialSuccess = &colmetricspb.ExportMetricsPartialSuccess{RejectedDataPoints: refused.Records, ErrorMessage: refusedResources}
 		}
 	}
+	in.report(r.Context(), from, "metrics", telemetry.MetricResources(req), refused)
 	in.forward(from, "metrics", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -299,24 +333,26 @@ func (in *ingest) forward(from sender, signal string, r *http.Request, body []by
 	in.d.Forwarder.Forward(signal, ct, ce, body)
 }
 
-func (in *ingest) refused(reason string) { in.refusals.say(in.d.Log, in.now(), reason) }
+func (in *ingest) refused(reason string) {
+	in.refusals.say(in.d.Log, in.now(), "refused telemetry", "reason", reason)
+}
 
 // refusalLog says a refusal at most once a minute, with the number of those
-// since the last line. Every project reads this log, so it never says whose
-// they are.
+// since the last line. Every project reads this log, so it never says which
+// workspace's or person's they are.
 type refusalLog struct {
 	mu    sync.Mutex
 	last  time.Time
 	count int
 }
 
-func (l *refusalLog) say(log *slog.Logger, now time.Time, reason string) {
+func (l *refusalLog) say(log *slog.Logger, now time.Time, message string, attrs ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.count++
 	if log == nil || !l.last.IsZero() && now.Sub(l.last) < time.Minute {
 		return
 	}
-	log.Warn("refused telemetry", "reason", reason, "refusals", l.count)
+	log.Warn(message, append(attrs, "refusals", l.count)...)
 	l.last, l.count = now, 0
 }

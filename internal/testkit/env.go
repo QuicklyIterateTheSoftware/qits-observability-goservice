@@ -209,6 +209,7 @@ func Start(t *testing.T) *Env {
 		Probes:          &health.Registry{},
 		Projects:        projects,
 		WorkspaceIngest: true,
+		Environment:     "dev",
 		Now:             clk.Now,
 		Log:             log,
 	})

@@ -66,6 +66,24 @@ Who may send them (`internal/server/ingest.go`), on all three OTLP routes:
 `QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `true`) lets workspaces send. With `false` they get
 403; nothing else depends on it.
 
+"Anyone else" is taken whatever name it writes, for now. A later release takes only this
+(`internal/server/permit.go`; the environment is `QITS_ENVIRONMENT`):
+
+| Token | May write as |
+|---|---|
+| none, or not valid | nothing |
+| a service client with the subject `<environment>-<name>` | `<name>`, also when `service.name` is missing |
+| that of `qits-landing`, with the header `X-Qits-Telemetry-Source: browser` | `qits-landing-browser` only |
+| that of `qits-system-go` | its own name, and any other for metrics that all start with `container.memory.` |
+| `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
+| any other, such as a person's | nothing |
+
+Until then this service only reports what it would refuse. The counter `qits.telemetry.sender.refusals`
+has one for each resource, or for a whole request without any, with `reason` (`unsigned`,
+`no_sender_role`, `foreign_name`), `signal` and `source`: the key of the source, `none` without a
+resource, or `other` after the first 30 sources of a process. A WARN says the same at most once a
+minute.
+
 A workspace has limits of its own; its programs have the same once more, each source for itself:
 
 - 1 MiB per request, packed and unpacked; above it 413.
@@ -77,7 +95,7 @@ A workspace has limits of its own; its programs have the same once more, each so
 - Nothing of it goes to the upstream collector (`OTEL_EXPORTER_OTLP_ENDPOINT`). A body that cannot be
   read here still goes there as it came.
 
-A refusal is logged at most once a minute, without saying whose it was.
+A refusal is logged at most once a minute, without saying which workspace's it was.
 
 Who reads a workspace's records (`internal/desk`, the rule of agent sessions):
 
