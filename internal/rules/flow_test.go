@@ -409,7 +409,7 @@ func TestFlowCritRuleIsFiledOnceAndResolvedWhenItRecovers(t *testing.T) {
 	}
 	o := f.desk.opened[0]
 	if o.projectID != flowProject || o.title != flowRepoName+": api-latency-p95 is CRIT" ||
-		!strings.HasSuffix(o.description, "/projects/"+flowProject+"/observability/rules/"+flowRepo+"/api-latency-p95") {
+		!strings.HasSuffix(o.description, "/projects/"+flowProject+"/observability/rules/"+flowRepoName+"/api-latency-p95") {
 		t.Fatalf("opened: %+v", o)
 	}
 	issue := o.qualifiedID

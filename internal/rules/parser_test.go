@@ -434,9 +434,12 @@ func TestDtoOfMapsEveryFieldAndDefaults(t *testing.T) {
 		t.Fatalf("defaults: %+v", dto)
 	}
 	raw, _ := json.Marshal(dto)
-	for _, key := range []string{`"repositoryId":"repo"`, `"coveredFrom":null`, `"where":{}`, `"state":"WARN"`} {
+	for _, key := range []string{`"repoName":"n"`, `"coveredFrom":null`, `"where":{}`, `"state":"WARN"`} {
 		if !strings.Contains(string(raw), key) {
 			t.Errorf("wire json lacks %s: %s", key, raw)
 		}
+	}
+	if strings.Contains(string(raw), "repositoryId") {
+		t.Errorf("the repository's technical id is answered: %s", raw)
 	}
 }

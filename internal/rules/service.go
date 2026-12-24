@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -781,8 +782,11 @@ func (s *Service) closeIssue(ctx context.Context, issueID, comment, reason strin
 	return true
 }
 
+// formatIssueDescription ends with the link to the rule's page in the web app, the
+// repository by its name (qits-4895). A rename does not reach an issue that is open
+// already: its link keeps the old name, which no rule has any more.
 func formatIssueDescription(r MetricRule, boardURL string) string {
-	link := fmt.Sprintf("%s/projects/%s/observability/rules/%s/%s", boardURL, r.ProjectID, r.RepositoryID, r.RuleID)
+	link := fmt.Sprintf("%s/projects/%s/observability/rules/%s/%s", boardURL, r.ProjectID, url.PathEscape(r.RepoName), r.RuleID)
 	side := "above"
 	if r.Definition.EffectiveDirection() == DirectionBelow {
 		side = "below"

@@ -48,8 +48,8 @@ func TestSourcesNameTheirWorkspace(t *testing.T) {
 	eq(t, "sources", size(v, "sources"), 4)
 	for key, want := range map[string][4]any{
 		"_service/svc":                           {"svc", nil, nil, nil},
-		"_workspace/contract/shop/ws-1":          {"contract/shop/ws-1", "contract/shop", "shop", "ws-1"},
-		"_workspace/contract/shop/ws-1/programs": {"contract/shop/ws-1/programs", "contract/shop", "shop", "ws-1"},
+		"_workspace/contract/shop/ws-1":          {"contract/shop/ws-1", nil, "shop", "ws-1"},
+		"_workspace/contract/shop/ws-1/programs": {"contract/shop/ws-1/programs", nil, "shop", "ws-1"},
 		"_workspace":                             {"_workspace", nil, nil, nil},
 	} {
 		s := find(v, "key", key, "sources")
@@ -106,8 +106,10 @@ func TestRulesByName(t *testing.T) {
 	eq(t, "an id in upper case", size(c.ok(rulesBase+"?project="+strings.ToUpper(other)), "rules"), 1)
 	eq(t, "it asks nobody", asked, 3)
 	eq(t, "slug", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), "contract")
-	for path, want := range map[string]string{"/alone/r": two, "/" + two + "/r": two, "/shop/r?project=other": three, "/shop/r?project=contract": one} {
-		eq(t, path, at(c.ok(rulesBase+path), "rule", "repositoryId"), want)
+	for path, want := range map[string]string{"/alone/r": "contract/alone", "/" + two + "/r": "contract/alone", "/" + three + "/r": "other/shop",
+		"/shop/r?project=other": "other/shop", "/shop/r?project=contract": "contract/shop"} {
+		rule := at(c.ok(rulesBase+path), "rule")
+		eq(t, path, fmt.Sprint(at(rule, "projectSlug"), "/", at(rule, "repoName")), want)
 	}
 	refused := func(c client, path string, status int, says string) {
 		t.Helper()

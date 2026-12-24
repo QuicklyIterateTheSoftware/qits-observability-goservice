@@ -1,7 +1,6 @@
 {
   "rules": [
     {
-      "repositoryId": "00000000-0000-4000-8000-0000000000a1",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",
@@ -28,7 +27,6 @@
       "openIssue": null
     },
     {
-      "repositoryId": "00000000-0000-4000-8000-0000000000b2",
       "projectSlug": "contract",
       "repoName": "qits-example-golib",
       "application": null,
@@ -53,7 +51,6 @@
       "openIssue": null
     },
     {
-      "repositoryId": "00000000-0000-4000-8000-0000000000a1",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",
@@ -78,7 +75,6 @@
       "openIssue": null
     },
     {
-      "repositoryId": "00000000-0000-4000-8000-0000000000a1",
       "projectSlug": "contract",
       "repoName": "qits-example-service",
       "application": "qits-example",

@@ -641,7 +641,7 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	if c.Kind != apigen.TelemetrySourceKindService || c.Label != "qits-ci" || c.Spans != 2 || c.Logs != 1 || c.MetricSeries != 1 || c.Bytes <= 0 {
 		t.Errorf("ci = %+v", c)
 	}
-	if c.OldestReceivedAt.UnixMilli() != 100 || c.NewestReceivedAt.UnixMilli() != 300 || c.RepositoryID != nil {
+	if c.OldestReceivedAt.UnixMilli() != 100 || c.NewestReceivedAt.UnixMilli() != 300 || c.RepoName != nil {
 		t.Errorf("ci age span = %v..%v", c.OldestReceivedAt, c.NewestReceivedAt)
 	}
 	if len(c.Services) != 2 || c.Services[0].Name != "qits-ci" || c.Services[0].Spans != 2 || c.Services[0].Logs != 0 || c.Services[0].MetricSeries != 1 ||
@@ -651,7 +651,7 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	if u := sources[1]; u.Kind != apigen.TelemetrySourceKindUnscoped || u.Label != "unscoped" || u.Spans != 1 {
 		t.Errorf("unscoped = %+v", u)
 	}
-	if w := sources[2]; w.Kind != apigen.TelemetrySourceKindWorkspace || w.Label != "proj/repo/ws-1" || *w.RepositoryID != "proj/repo" || *w.RepoName != "repo" || *w.WorkspaceID != "ws-1" {
+	if w := sources[2]; w.Kind != apigen.TelemetrySourceKindWorkspace || w.Label != "proj/repo/ws-1" || *w.RepoName != "repo" || *w.WorkspaceID != "ws-1" {
 		t.Errorf("workspace = %+v", w)
 	}
 
@@ -734,7 +734,7 @@ func TestSourcesListAnOldKeyAsAWorkspace(t *testing.T) {
 	if err != nil || len(sources) != 1 {
 		t.Fatalf("sources = %v %v", sources, err)
 	}
-	if s := sources[0]; s.Kind != apigen.TelemetrySourceKindWorkspace || s.Label != "odd" || s.RepositoryID != nil || s.RepoName != nil || s.WorkspaceID != nil {
+	if s := sources[0]; s.Kind != apigen.TelemetrySourceKindWorkspace || s.Label != "odd" || s.RepoName != nil || s.WorkspaceID != nil {
 		t.Errorf("odd = %+v", s)
 	}
 }

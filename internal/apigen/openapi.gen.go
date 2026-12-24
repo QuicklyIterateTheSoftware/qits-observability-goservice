@@ -197,7 +197,6 @@ type MemoryVersionDto struct {
 
 // MetricRuleDto is the document's schema.
 type MetricRuleDto struct {
-	RepositoryID string `json:"repositoryId"`
 	// The project's slug; null only when the release named the project by its id and
 	// qits-projects does not know that id or did not answer
 	ProjectSlug *string           `json:"projectSlug"`
@@ -375,10 +374,8 @@ type TelemetrySource struct {
 	Key   string              `json:"key"`
 	Kind  TelemetrySourceKind `json:"kind"`
 	Label string              `json:"label"`
-	// What the parameter repositoryId takes: <project>/<name> of a workspace's repository; the
+	// The name alone of a workspace's repository, which the parameter repositoryId takes; the
 	// parameters never find the bucket of its programs; null when the bucket is no workspace's
-	RepositoryID *string `json:"repositoryId"`
-	// The name alone of a workspace's repository; null when the bucket is no workspace's
 	RepoName *string `json:"repoName"`
 	// What the parameter workspaceId takes: ws-<id>; null when the bucket is no workspace's
 	WorkspaceID      *string                  `json:"workspaceId"`

@@ -133,7 +133,7 @@ func TestIssuesCritRuleGetsOneIssueAndNeverASecond(t *testing.T) {
 	if o.projectID != issProject || o.title != "qits-ruled-service: api-latency-p95 is CRIT" {
 		t.Fatalf("opened: %+v", o)
 	}
-	link := issBoard + "/projects/" + issProject + "/observability/rules/" + issRepo + "/api-latency-p95"
+	link := issBoard + "/projects/" + issProject + "/observability/rules/qits-ruled-service/api-latency-p95"
 	for _, want := range []string{"is 1.25", "crit 1", issVersion} {
 		if !strings.Contains(o.description, want) {
 			t.Errorf("description lacks %q: %s", want, o.description)
@@ -317,7 +317,7 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 		if len(f.desk.opened) != before+1 {
 			t.Fatalf("no issue opened for %s", repo)
 		}
-		link := board + "/projects/" + issProject + "/observability/rules/" + repo + "/" + def.ID
+		link := board + "/projects/" + issProject + "/observability/rules/qits-ruled-service/" + def.ID
 		return f.desk.opened[len(f.desk.opened)-1].description, link
 	}
 	within := func(name, desc, link string) {

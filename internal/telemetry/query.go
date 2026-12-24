@@ -337,7 +337,7 @@ func (q *QueryService) Sources(ctx context.Context, scope Scope) ([]TelemetrySou
 		}
 		var kind apigen.TelemetrySourceKind
 		var label string
-		var repoID, repoName, wsID *string
+		var repoName, wsID *string
 		if key == UnscopedKey {
 			kind = apigen.TelemetrySourceKindUnscoped
 			label = "unscoped"
@@ -347,8 +347,8 @@ func (q *QueryService) Sources(ctx context.Context, scope Scope) ([]TelemetrySou
 		} else {
 			kind = apigen.TelemetrySourceKindWorkspace
 			label = strings.TrimPrefix(key, WorkspaceKeyPrefix)
-			if project, repository, workspace, ok := workspaceNames(strings.TrimSuffix(key, programsKeySuffix)); ok {
-				repoID, repoName, wsID = new(project+"/"+repository), &repository, &workspace
+			if _, repository, workspace, ok := workspaceNames(strings.TrimSuffix(key, programsKeySuffix)); ok {
+				repoName, wsID = &repository, &workspace
 			}
 		}
 		var shed *int64
@@ -366,7 +366,6 @@ func (q *QueryService) Sources(ctx context.Context, scope Scope) ([]TelemetrySou
 			Key:              key,
 			Kind:             kind,
 			Label:            label,
-			RepositoryID:     repoID,
 			RepoName:         repoName,
 			WorkspaceID:      wsID,
 			Services:         services,

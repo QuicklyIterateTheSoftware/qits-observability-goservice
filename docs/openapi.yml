@@ -362,12 +362,10 @@ components:
             rows of its firstDay were written before the first sighting was kept.
     MetricRuleDto:
       type: object
-      required: [repositoryId, projectSlug, repoName, application, ruleId, description, metric,
+      required: [projectSlug, repoName, application, ruleId, description, metric,
         where, aggregation, window, warn, crit, direction, state, since, value, warmingUp,
         coveredFrom, error, note, version, commitSha, openIssue]
       properties:
-        repositoryId:
-          type: string
         projectSlug:
           type: [string, "null"]
           description: "The project's slug; null only when the release named the project by its id and qits-projects does not know that id or did not answer"
@@ -737,7 +735,7 @@ components:
       description: "One addressable bucket of the telemetry buffer. A workspace's key is
         _workspace/<project>/<repository>/ws-<id>; what the programs in it sent has a bucket of its own,
         with /programs at the end, which only the key finds."
-      required: [key, kind, label, repositoryId, repoName, workspaceId, services, spans, logs, metricSeries,
+      required: [key, kind, label, repoName, workspaceId, services, spans, logs, metricSeries,
         bytes, oldestReceivedAt, newestReceivedAt]
       properties:
         key:
@@ -746,14 +744,10 @@ components:
           $ref: "#/components/schemas/TelemetrySourceKind"
         label:
           type: string
-        repositoryId:
-          type: [string, "null"]
-          description: "What the parameter repositoryId takes: <project>/<name> of a workspace's repository;
-            the parameters never find the bucket of its programs;
-            null when the bucket is no workspace's"
         repoName:
           type: [string, "null"]
-          description: "The name alone of a workspace's repository; null when the bucket is no workspace's"
+          description: "The name alone of a workspace's repository, which the parameter repositoryId takes; the parameters
+            never find the bucket of its programs; null when the bucket is no workspace's"
         workspaceId:
           type: [string, "null"]
           description: "What the parameter workspaceId takes: ws-<id>; null when the bucket is no workspace's"

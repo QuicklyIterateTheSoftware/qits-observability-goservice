@@ -91,7 +91,7 @@ func TestMetricRules(t *testing.T) {
 		eq(t, "states", pluck(v, "state", "rules"), []any{"CRIT", "NO_DATA", "NO_DATA", "INVALID", "INVALID", "OK"})
 		r := at(v, "rules", 0)
 		for k, want := range map[string]any{
-			"ruleId": "latency", "repositoryId": serviceRepo, "repoName": "qits-ruled-service",
+			"ruleId": "latency", "repositoryId": nil, "repoName": "qits-ruled-service",
 			"application": "qits-ruled", "description": "invoices p95", "metric": "http.server.request.duration",
 			"aggregation": "p95", "window": "5m", "warn": 0.2, "crit": 0.4, "direction": "above",
 			"warmingUp": true, "error": nil, "version": version, "commitSha": "sha-" + version, "openIssue": nil,
