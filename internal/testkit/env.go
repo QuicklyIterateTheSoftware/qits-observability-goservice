@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,12 @@ func (i *Idp) Validator() *auth.Validator { return &auth.Validator{IdpURL: i.URL
 // Mint signs a JWT for sub holding roles.
 func (i *Idp) Mint(t testing.TB, sub string, roles ...string) string {
 	t.Helper()
+	return i.MintWith(t, sub, nil, roles...)
+}
+
+// MintWith is Mint with more claims, such as project and context_kind.
+func (i *Idp) MintWith(t testing.TB, sub string, claims map[string]any, roles ...string) string {
+	t.Helper()
 	c := jwt.MapClaims{
 		"iss":    i.URL,
 		"aud":    auth.Audience,
@@ -82,6 +89,7 @@ func (i *Idp) Mint(t testing.TB, sub string, roles ...string) string {
 		"iat":    time.Now().Unix(),
 		"groups": roles,
 	}
+	maps.Copy(c, claims)
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
 	tok.Header["kid"] = "k1"
 	s, err := tok.SignedString(i.key)
@@ -141,14 +149,18 @@ type Env struct {
 	URL           string
 }
 
-// The id and the slug of the project the server knows.
+// The ids and the slugs of the projects the server knows.
 const (
 	ProjectID   = "00000000-0000-4000-8000-0000000000b1"
 	ProjectSlug = "contract"
+	PlatformID  = "00000000-0000-4000-8000-0000000000c3"
 )
 
 func projects(context.Context) ([]peers.Project, error) {
-	return []peers.Project{{ID: ProjectID, Slug: ProjectSlug, Name: "Contract"}}, nil
+	return []peers.Project{
+		{ID: ProjectID, Slug: ProjectSlug, Name: "Contract"},
+		{ID: PlatformID, Slug: "qits", Name: "The platform"},
+	}, nil
 }
 
 // Start boots a migrated DB, fake IDP, and the full HTTP server.
