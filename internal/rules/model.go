@@ -268,7 +268,7 @@ func (p RulePoint) Matches(where map[string]string) bool {
 type MetricRule struct {
 	RepositoryID string
 	RuleID       string
-	ProjectID    string
+	ProjectID    string // as the release named it: the slug, else the id
 	RepoName     string
 	Application  *string
 	Version      string
@@ -322,7 +322,7 @@ type (
 )
 
 // DtoOf converts MetricRule to MetricRuleDto. slug is its project's, nil when
-// qits-projects did not answer.
+// it is not known.
 func DtoOf(r MetricRule, slug *string) MetricRuleDto {
 	where := r.Definition.Where
 	if where == nil {

@@ -26,7 +26,7 @@ func (d declarations) Read(_ context.Context, _, _, version, path string) (*peer
 // the order, the filters, the refusals, and one rule's transitions and graph.
 func TestMetricRules(t *testing.T) {
 	const (
-		project     = "00000000-0000-4000-8000-0000000000bb"
+		project     = testkit.ProjectID
 		serviceRepo = "00000000-0000-4000-8000-0000000000a1"
 		libraryRepo = "00000000-0000-4000-8000-0000000000a2"
 		version     = "2026.1210.140655"
@@ -69,7 +69,7 @@ func TestMetricRules(t *testing.T) {
 	}
 	library := declarations{version + "|.config/qits/observability.yml": {Text: file, CommitSHA: "sha-" + version}}
 	if _, err := env.Rules.HandleRelease(ctx, rules.Release{
-		RepositoryID: serviceRepo, ProjectID: project, RepoName: "qits-ruled-service", Version: version,
+		RepositoryID: serviceRepo, ProjectID: testkit.ProjectSlug, RepoName: "qits-ruled-service", Version: version,
 		PackageType: "docker", PackageName: "qits/qits-ruled",
 	}, service); err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ import (
 const (
 	issBoard   = "https://qits.example.test"
 	issRepo    = "00000000-0000-4000-8000-000000000002"
-	issProject = "00000000-0000-4000-8000-000000000001"
+	issProject = "qits" // the slug, as a live SoftwareRelease names it
 	issVersion = "2026.1210.1"
 )
 
@@ -363,7 +363,7 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 	below := issDef("r")
 	below.Direction = strPtr("below")
 	below.Warn, below.Crit = f64Ptr(2), f64Ptr(1)
-	longBoard := "https://" + strings.Repeat("b", 150)
+	longBoard := "https://" + strings.Repeat("b", 182)
 	desc, link = describe(longBoard, issVersion, below, f64Ptr(0.5))
 	within("long board", desc, link)
 	if !strings.Contains(desc, "… ") {

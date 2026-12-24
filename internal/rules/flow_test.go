@@ -20,7 +20,7 @@ import (
 
 const (
 	flowRepo     = "00000000-0000-4000-8000-0000000000aa"
-	flowProject  = "00000000-0000-4000-8000-0000000000bb"
+	flowProject  = "qits" // the slug, as a live SoftwareRelease names it
 	flowRepoName = "qits-ruled-service"
 	flowApp      = "qits-ruled"
 	flowV1       = "2026.1210.93919"

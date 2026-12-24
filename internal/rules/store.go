@@ -311,14 +311,15 @@ func (s *Store) RepositoryNames(ctx context.Context, ids []string) (map[string]s
 	return out, nil
 }
 
-// List returns matching MetricRules; the zero state is every one.
-func (s *Store) List(ctx context.Context, projectID, repoID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
+// List returns matching MetricRules; the zero state is every one. projects are
+// what a rule's ProjectID may be, nil for every project.
+func (s *Store) List(ctx context.Context, projects []string, repoID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
 	var held *string
 	if !state.IsZero() {
 		held = new(state.String())
 	}
 	rows, err := s.q.ListMetricRules(ctx, store.ListMetricRulesParams{
-		ProjectID:    projectID,
+		ProjectIds:   projects,
 		RepositoryID: repoID,
 		State:        held,
 	})

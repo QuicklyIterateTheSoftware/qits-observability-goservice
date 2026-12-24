@@ -49,6 +49,10 @@ type EventPublisher interface {
 // id (qits-release-service's events.SoftwareRelease). No publisher has ever sent
 // `repositoryId`: reading that key is what kept every metric rule from loading
 // since the Go port (qits-4266).
+//
+// `projectId` is the project's slug, or its id when qits-release-service does
+// not know the slug (qits-5086). It is stored as it came; the git host,
+// qits-projects and the web app's addresses take both.
 type Release struct {
 	RepositoryID string `json:"-"`
 	ProjectID    string `json:"projectId"`
@@ -182,8 +186,8 @@ func NewService(st *Store, query *telemetry.QueryService, decl DeclarationSource
 }
 
 // List implements GET /observability/api/rules.
-func (s *Service) List(ctx context.Context, project, repositoryID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
-	items, err := s.Store.List(ctx, project, repositoryID, state)
+func (s *Service) List(ctx context.Context, projects []string, repositoryID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
+	items, err := s.Store.List(ctx, projects, repositoryID, state)
 	if err != nil {
 		return nil, err
 	}

@@ -313,8 +313,8 @@ func TestMetricRules(t *testing.T) {
 			want int
 		}{
 			{"all", store.ListMetricRulesParams{}, 3},
-			{"project", store.ListMetricRulesParams{ProjectID: p("p1")}, 3},
-			{"other project", store.ListMetricRulesParams{ProjectID: p("p2")}, 0},
+			{"project", store.ListMetricRulesParams{ProjectIds: []string{"p1", "other"}}, 3},
+			{"other project", store.ListMetricRulesParams{ProjectIds: []string{"p2"}}, 0},
 			{"repo", store.ListMetricRulesParams{RepositoryID: p("repo1")}, 2},
 			{"state", store.ListMetricRulesParams{State: p("OK")}, 2},
 			{"combined", store.ListMetricRulesParams{RepositoryID: p("repo1"), State: p("OK")}, 1},

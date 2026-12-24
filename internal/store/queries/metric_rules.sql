@@ -51,7 +51,7 @@ FOR UPDATE;
 
 -- name: ListMetricRules :many
 SELECT * FROM metric_rule
-WHERE (sqlc.narg('project_id')::text IS NULL OR project_id = sqlc.narg('project_id'))
+WHERE (sqlc.narg('project_ids')::text[] IS NULL OR project_id = ANY(sqlc.narg('project_ids')::text[]))
   AND (sqlc.narg('repository_id')::text IS NULL OR repository_id = sqlc.narg('repository_id'))
   AND (sqlc.narg('state')::varchar IS NULL OR state = sqlc.narg('state'))
 ORDER BY repository_id ASC, rule_id ASC;

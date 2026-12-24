@@ -198,7 +198,8 @@ type MemoryVersionDto struct {
 // MetricRuleDto is the document's schema.
 type MetricRuleDto struct {
 	RepositoryID string `json:"repositoryId"`
-	// The project's slug; null when qits-projects did not answer
+	// The project's slug; null only when the release named the project by its id and
+	// qits-projects does not know that id or did not answer
 	ProjectSlug *string           `json:"projectSlug"`
 	RepoName    string            `json:"repoName"`
 	Application *string           `json:"application"`

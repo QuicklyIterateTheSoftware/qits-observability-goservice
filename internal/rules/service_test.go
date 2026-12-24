@@ -95,7 +95,7 @@ func TestServiceListSortsByStateThenNewestAndFilters(t *testing.T) {
 			t.Fatalf("list order: %v, want %v", got, want)
 		}
 	}
-	if crit, _ := svc.List(ctx, strPtr(issProject), strPtr(b2.repo), apigen.MetricRuleStateCrit); len(crit) != 1 {
+	if crit, _ := svc.List(ctx, []string{issProject}, strPtr(b2.repo), apigen.MetricRuleStateCrit); len(crit) != 1 {
 		t.Fatalf("filtered: %+v", crit)
 	}
 	if _, err := svc.List(cancelled(), nil, nil, apigen.MetricRuleState{}); err == nil {

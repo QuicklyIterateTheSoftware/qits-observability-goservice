@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -79,9 +80,9 @@ func TestRulesByName(t *testing.T) {
 	env := testkit.Start(t)
 	file := declarations{version + "|.config/qits/observability.yml": {CommitSHA: "sha", Text: "rules:\n  - id: r\n    metric: m\n    aggregation: max\n    window: 5m\n    crit: 1\n"}}
 	for _, rel := range []rules.Release{
-		{RepositoryID: one, ProjectID: testkit.ProjectID, RepoName: "shop"},
+		{RepositoryID: one, ProjectID: "contract", RepoName: "shop"}, // as the live event has it: the slug
 		{RepositoryID: two, ProjectID: testkit.ProjectID, RepoName: "alone"},
-		{RepositoryID: three, ProjectID: other, RepoName: "shop"},
+		{RepositoryID: three, ProjectID: "other", RepoName: "shop"},
 	} {
 		rel.Version, rel.PackageType, rel.PackageName = version, "go", "x"
 		if _, err := env.Rules.HandleRelease(context.Background(), rel, file); err != nil {
@@ -136,18 +137,66 @@ func TestRulesByName(t *testing.T) {
 		refused(none, path, 403, "")
 	}
 
-	// Without qits-projects, ids and repository names go on, and the slug is null.
+	// Without qits-projects, repository names go on, and so does a project's id
+	// once it was seen; only a project held by an unresolved id has no slug.
 	fail, calls = errors.New("gone"), 0
 	c = open(deps, "qits:agent")
 	refused(c, "?project=contract", 503, "try again shortly")
-	eq(t, "rules without slugs", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), nil)
-	refused(c, "/shop/r", 409, testkit.ProjectID)
-	eq(t, "after a failure it waits", calls, 1)
+	refused(c, "?project="+other, 503, "try again shortly")
+	calls = 0
+	eq(t, "the slug at hand", at(c.ok(rulesBase+"?repositoryId="+one), "rules", 0, "projectSlug"), "contract")
+	refused(c, "/shop/r", 409, "name the project too: contract, other")
+	eq(t, "slugs at hand ask nobody", calls, 0)
+	eq(t, "an id without its slug", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), nil)
+	eq(t, "after a failure it waits", calls, 0)
 	now = now.Add(time.Minute)
 	c.ok(rulesBase)
-	eq(t, "then it asks again", calls, 2)
+	eq(t, "then it asks again", calls, 1)
+	fail, now = nil, now.Add(time.Minute)
+	eq(t, "it answers again", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), "contract")
+	fail, now = errors.New("gone"), now.Add(time.Hour)
+	eq(t, "an id seen before", size(c.ok(rulesBase+"?project="+testkit.ProjectID), "rules"), 2)
 	deps.Projects = nil
 	c = open(deps, "qits:agent")
-	refused(c, "?project=contract", 503, "give its id")
-	eq(t, "by the id", size(c.ok(rulesBase+"?project="+other), "rules"), 1)
+	refused(c, "?project=contract", 503, "cannot look up")
+	refused(c, "?project="+other, 503, "cannot look up")
+	eq(t, "every rule", size(c.ok(rulesBase), "rules"), 3)
+}
+
+// A SoftwareRelease names its project by the slug in projectId, by the id when
+// qits-release does not know the slug (qits-5086).
+func TestRulesOfAProjectAsTheEventNamesIt(t *testing.T) {
+	const version = "2026.1224.2216"
+	unknown := "00000000-0000-4000-8000-0000000000bf"
+	file := declarations{version + "|.config/qits/observability.yml": {CommitSHA: "sha", Text: "rules:\n  - id: r\n    metric: m\n    aggregation: max\n    window: 5m\n    crit: 1\n"}}
+	for _, tc := range []struct {
+		name, projectID string
+		slug            any
+		finds           map[string]int
+	}{
+		{"the slug, as live", "contract", "contract", map[string]int{"contract": 1, "Contract": 1, testkit.ProjectID: 1, unknown: 0}},
+		{"the id", testkit.ProjectID, "contract", map[string]int{"contract": 1, "Contract": 1, testkit.ProjectID: 1, unknown: 0}},
+		{"an unknown project's id", unknown, nil, map[string]int{"contract": 0, testkit.ProjectID: 0, unknown: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testkit.Start(t)
+			const repo = "01a28455-f090-793a-bab3-49eb163fc950"
+			var rel rules.Release
+			if err := json.Unmarshal([]byte(`{"repository":"`+repo+`","projectId":"`+tc.projectID+`","repoId":"`+repo+`","repoName":"qits-system-goservice",`+
+				`"version":"`+version+`","packageType":"docker","packageName":"qits/qits-system-go","section":"artifacts"}`), &rel); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := env.Rules.HandleRelease(context.Background(), rel, file); err != nil {
+				t.Fatal(err)
+			}
+			c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:agent"))
+			eq(t, "slug in the list", at(c.ok(rulesBase), "rules", 0, "projectSlug"), tc.slug)
+			for project, want := range tc.finds {
+				eq(t, "?project="+project, size(c.ok(rulesBase+"?project="+project), "rules"), want)
+				status := map[int]int{0: http.StatusNotFound, 1: http.StatusOK}[want]
+				eq(t, "the rule in "+project, c.get(rulesBase+"/qits-system-goservice/r?project="+project).status, status)
+			}
+			eq(t, "slug of the rule", at(c.ok(rulesBase+"/qits-system-goservice/r"), "rule", "projectSlug"), tc.slug)
+		})
+	}
 }

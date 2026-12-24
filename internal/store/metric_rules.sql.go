@@ -494,20 +494,20 @@ func (q *Queries) ListMetricRuleTransitions(ctx context.Context, arg ListMetricR
 
 const listMetricRules = `-- name: ListMetricRules :many
 SELECT repository_id, rule_id, project_id, repo_name, application, version, commit_sha, definition, error, note, state, state_since, last_value, warming_up, covered_from, open_issue, updated_at FROM metric_rule
-WHERE ($1::text IS NULL OR project_id = $1)
+WHERE ($1::text[] IS NULL OR project_id = ANY($1::text[]))
   AND ($2::text IS NULL OR repository_id = $2)
   AND ($3::varchar IS NULL OR state = $3)
 ORDER BY repository_id ASC, rule_id ASC
 `
 
 type ListMetricRulesParams struct {
-	ProjectID    *string
+	ProjectIds   []string
 	RepositoryID *string
 	State        *string
 }
 
 func (q *Queries) ListMetricRules(ctx context.Context, arg ListMetricRulesParams) ([]MetricRule, error) {
-	rows, err := q.db.Query(ctx, listMetricRules, arg.ProjectID, arg.RepositoryID, arg.State)
+	rows, err := q.db.Query(ctx, listMetricRules, arg.ProjectIds, arg.RepositoryID, arg.State)
 	if err != nil {
 		return nil, err
 	}

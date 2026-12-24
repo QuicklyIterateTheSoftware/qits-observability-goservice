@@ -40,6 +40,7 @@ const (
 
 	rulesRepoID      = "00000000-0000-4000-8000-0000000000a1"
 	rulesProjectID   = testkit.ProjectID
+	rulesProjectSlug = testkit.ProjectSlug // what a live SoftwareRelease holds in projectId
 	undeployedRepoID = "00000000-0000-4000-8000-0000000000a2"
 	rulesVersion     = "2026.1231.120000"
 	latencyMetric    = "http.server.request.duration"
@@ -79,7 +80,7 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"metric rules of a deployed repository":    p.metricRules,
 		"metric rules asked for by the names of project and repository": func() map[string]any {
 			params := p.metricRules()
-			return map[string]any{"project": "contract", "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
+			return map[string]any{"project": rulesProjectSlug, "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
 		},
 		"daily memory of two platform services": p.dailyMemory,
 	}
@@ -336,7 +337,7 @@ func (p *providerStates) twoWorkspaces() map[string]any {
 	p.env.Ring.SetStartedAt(fixedNow)
 	if _, err := p.env.Rules.HandleRelease(ctx, rules.Release{
 		RepositoryID: rulesRepoID,
-		ProjectID:    rulesProjectID,
+		ProjectID:    rulesProjectSlug,
 		RepoName:     serviceName + "-service",
 		Version:      rulesVersion,
 		PackageType:  "docker",
@@ -671,7 +672,7 @@ func (p *providerStates) metricRules() map[string]any {
 `
 	if _, err := p.env.Rules.HandleRelease(ctx, rules.Release{
 		RepositoryID: rulesRepoID,
-		ProjectID:    rulesProjectID,
+		ProjectID:    rulesProjectSlug,
 		RepoName:     serviceName + "-service",
 		Version:      rulesVersion,
 		PackageType:  "docker",
@@ -685,7 +686,7 @@ func (p *providerStates) metricRules() map[string]any {
 
 	if _, err := p.env.Rules.HandleRelease(ctx, rules.Release{
 		RepositoryID: undeployedRepoID,
-		ProjectID:    rulesProjectID,
+		ProjectID:    rulesProjectSlug,
 		RepoName:     serviceName + "-golib",
 		Version:      rulesVersion,
 		PackageType:  "go",

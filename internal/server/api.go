@@ -480,7 +480,7 @@ func (a *api) ListMetricRules(ctx context.Context, call apigen.ListMetricRulesCa
 	if err != nil {
 		return refused(err)
 	}
-	list, err := a.d.Rules.List(ctx, filled(project), filled(repository), state)
+	list, err := a.d.Rules.List(ctx, project, filled(repository), state)
 	if err != nil {
 		return none, &failure{"listMetricRules", "failed listing metric rules", err}
 	}

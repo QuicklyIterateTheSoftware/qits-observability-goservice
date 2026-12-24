@@ -141,11 +141,14 @@ type Env struct {
 	URL           string
 }
 
-// ProjectID is the id of the project "contract", the one the server knows.
-const ProjectID = "00000000-0000-4000-8000-0000000000b1"
+// The id and the slug of the project the server knows.
+const (
+	ProjectID   = "00000000-0000-4000-8000-0000000000b1"
+	ProjectSlug = "contract"
+)
 
 func projects(context.Context) ([]peers.Project, error) {
-	return []peers.Project{{ID: ProjectID, Slug: "contract", Name: "Contract"}}, nil
+	return []peers.Project{{ID: ProjectID, Slug: ProjectSlug, Name: "Contract"}}, nil
 }
 
 // Start boots a migrated DB, fake IDP, and the full HTTP server.

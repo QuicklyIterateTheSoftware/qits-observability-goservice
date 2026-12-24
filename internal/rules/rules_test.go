@@ -208,7 +208,7 @@ func TestRuleLifecycleCritIssueOpenAndResolve(t *testing.T) {
 
 	if _, err := svc.HandleRelease(ctx, rules.Release{
 		RepositoryID: "00000000-0000-4000-8000-000000000011",
-		ProjectID:    "00000000-0000-4000-8000-000000000022",
+		ProjectID:    "qits",
 		RepoName:     "qits-demo-service",
 		Version:      "2026.0501.100000",
 		PackageType:  "docker",
