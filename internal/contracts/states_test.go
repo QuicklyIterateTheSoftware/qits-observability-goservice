@@ -78,11 +78,14 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"stored error issues":                      p.storedErrorIssues,
 		"metric history from one platform service": p.metricHistory,
 		"metric rules of a deployed repository":    p.metricRules,
-		"metric rules asked for by the names of project and repository": func() map[string]any {
-			params := p.metricRules()
-			return map[string]any{"project": rulesProjectSlug, "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
+		// The same rules, asked for by readable names only (qits-4895).
+		"metric rules asked for by the names of project and repository": p.byNames(p.metricRules),
+		"metric rules of a project asked for by its slug": func() map[string]any {
+			p.metricRules()
+			return map[string]any{"project": rulesProjectSlug}
 		},
-		"daily memory of two platform services": p.dailyMemory,
+		"a metric rule with an open issue asked for by the names of project and repository": p.byNames(p.ruleWithOpenIssue),
+		"daily memory of two platform services":                                             p.dailyMemory,
 	}
 }
 
@@ -92,6 +95,15 @@ func (p *providerStates) with(setup func() map[string]any, param, value string) 
 		params := setup()
 		params[param] = value
 		return params
+	}
+}
+
+// byNames is the state setup of the metric rules, with readable names as its
+// parameters.
+func (p *providerStates) byNames(setup func() map[string]any) func() map[string]any {
+	return func() map[string]any {
+		params := setup()
+		return map[string]any{"project": rulesProjectSlug, "repositoryName": serviceName + "-service", "ruleId": params["ruleId"]}
 	}
 }
 
