@@ -297,6 +297,20 @@ func (s *Store) RepositoriesNamed(ctx context.Context, name string) ([]Repositor
 	return out, nil
 }
 
+// RepositoryNames are the names of the repositories with the ids, by id, each as
+// of the newest release loaded. A repository without a loaded release is missing.
+func (s *Store) RepositoryNames(ctx context.Context, ids []string) (map[string]string, error) {
+	rows, err := s.q.ListRepositoryNames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.RepositoryID] = row.RepoName
+	}
+	return out, nil
+}
+
 // List returns matching MetricRules; the zero state is every one.
 func (s *Store) List(ctx context.Context, projectID, repoID *string, state apigen.MetricRuleState) ([]MetricRule, error) {
 	var held *string

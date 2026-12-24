@@ -28,8 +28,8 @@ var entityDocs = entitydocs.Options{
 		"metric_rule_point": entitydocs.Technical(
 			"Raw metric history evaluated by metric rules; readers see it only aggregated in getMetricRule points.",
 		),
-		"metric_rule_source": entitydocs.Technical(
-			"Release-listener bookkeeping recording the last version loaded per repository for deduplication and older-version checks.",
+		"metric_rule_source": entitydocs.Domain(
+			"listTelemetrySources",
 		),
 		"metric_rule_transition": entitydocs.Domain(
 			"getMetricRule",

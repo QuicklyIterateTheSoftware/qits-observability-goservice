@@ -789,6 +789,33 @@
       ]
     },
     {
+      "name": "telemetry from two workspaces",
+      "slug": "telemetry-from-two-workspaces",
+      "params": {
+        "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+        "source": "00000000-0000-4000-8000-0000000000a1/feature-invoices"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listTelemetrySources",
+          "method": "GET",
+          "path": "/observability/api/telemetry/sources",
+          "status": 200,
+          "file": "telemetry-from-two-workspaces/listTelemetrySources.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sources[*].oldestReceivedAt",
+              "$.sources[*].newestReceivedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "telemetry records of every kind",
       "slug": "telemetry-records-of-every-kind",
       "params": {

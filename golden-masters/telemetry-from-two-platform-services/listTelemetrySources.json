@@ -5,6 +5,7 @@
       "kind": "SERVICE",
       "label": "qits-example",
       "repositoryId": null,
+      "repoName": null,
       "workspaceId": null,
       "services": [
         {
@@ -26,6 +27,7 @@
       "kind": "SERVICE",
       "label": "qits-other",
       "repositoryId": null,
+      "repoName": null,
       "workspaceId": null,
       "services": [
         {

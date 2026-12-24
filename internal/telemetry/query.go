@@ -335,6 +335,7 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			Kind:             kind,
 			Label:            label,
 			RepositoryID:     repoID,
+			RepoName:         nil, // the server adds it from the loaded releases
 			WorkspaceID:      wsID,
 			Services:         services,
 			Spans:            int32(a.spans),

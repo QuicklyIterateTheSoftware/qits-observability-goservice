@@ -126,7 +126,34 @@ func (a *api) ListTelemetrySources(ctx context.Context, _ apigen.ListTelemetrySo
 	if err != nil {
 		return none, &failure{"listTelemetrySources", "failed listing sources", err}
 	}
+	if err := a.nameRepositories(ctx, sources); err != nil {
+		return none, &failure{"listTelemetrySources", "failed listing sources", err}
+	}
 	return apigen.ListTelemetrySources200(apigen.ListTelemetrySourcesResponse{Sources: sources}), nil
+}
+
+// nameRepositories sets the repository's name of each workspace bucket, as the
+// loaded releases have it: one query of this service's own database for all.
+func (a *api) nameRepositories(ctx context.Context, sources []telemetry.TelemetrySourceDto) error {
+	var ids []string
+	for _, s := range sources {
+		if s.RepositoryID != nil {
+			ids = append(ids, *s.RepositoryID)
+		}
+	}
+	if len(ids) == 0 || a.d.Rules == nil {
+		return nil
+	}
+	names, err := a.d.Rules.RepositoryNames(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i, s := range sources {
+		if s.RepositoryID != nil {
+			sources[i].RepoName = filled(names[*s.RepositoryID])
+		}
+	}
+	return nil
 }
 
 func (a *api) ListTelemetryErrors(ctx context.Context, call apigen.ListTelemetryErrorsCall) (none apigen.ListTelemetryErrorsAnswer, _ error) {

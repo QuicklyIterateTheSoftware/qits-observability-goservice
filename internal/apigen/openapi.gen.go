@@ -368,10 +368,13 @@ type TelemetryMetricSeriesPoint struct {
 
 // TelemetrySource: One addressable bucket of the telemetry buffer.
 type TelemetrySource struct {
-	Key              string                   `json:"key"`
-	Kind             TelemetrySourceKind      `json:"kind"`
-	Label            string                   `json:"label"`
-	RepositoryID     *string                  `json:"repositoryId"`
+	Key          string              `json:"key"`
+	Kind         TelemetrySourceKind `json:"kind"`
+	Label        string              `json:"label"`
+	RepositoryID *string             `json:"repositoryId"`
+	// The name the repository had at its newest release this service loaded; null when the bucket
+	// is no workspace's, or when no release of the repository has been loaded
+	RepoName         *string                  `json:"repoName"`
 	WorkspaceID      *string                  `json:"workspaceId"`
 	Services         []TelemetrySourceService `json:"services"`
 	Spans            int32                    `json:"spans"`

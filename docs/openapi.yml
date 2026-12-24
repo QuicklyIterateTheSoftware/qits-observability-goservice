@@ -733,7 +733,7 @@ components:
     TelemetrySource:
       type: object
       description: One addressable bucket of the telemetry buffer.
-      required: [key, kind, label, repositoryId, workspaceId, services, spans, logs, metricSeries,
+      required: [key, kind, label, repositoryId, repoName, workspaceId, services, spans, logs, metricSeries,
         bytes, oldestReceivedAt, newestReceivedAt]
       properties:
         key:
@@ -744,6 +744,10 @@ components:
           type: string
         repositoryId:
           type: [string, "null"]
+        repoName:
+          type: [string, "null"]
+          description: "The name the repository had at its newest release this service loaded; null when the
+            bucket is no workspace's, or when no release of the repository has been loaded"
         workspaceId:
           type: [string, "null"]
         services:
