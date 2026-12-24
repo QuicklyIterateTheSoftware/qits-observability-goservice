@@ -1279,15 +1279,16 @@ paths:
         output:
           rows: rules
           columns: [state, since, repoName, ruleId, value, warn, crit, description, warmingUp, error, note]
+      description: "An id of the project or the repository is still taken in place of its name."
       parameters:
       - name: project
         in: query
-        description: "Only the rules of this project: its slug or name; its id works too."
+        description: "Only the rules of this project: its slug or name."
         schema:
           type: string
       - name: repositoryId
         in: query
-        description: "Only the rules of this repository: its name, or its id. A name that several projects have needs project (409)."
+        description: "Only the rules of this repository: its name. A name that several projects have needs project (409)."
         schema:
           type: string
       - name: state
@@ -1361,13 +1362,14 @@ paths:
           project: { completes: projects list }
         output:
           columns: [rule.repoName, rule.ruleId, rule.description, rule.state, rule.since,
-            rule.value, rule.repositoryId, rule.projectSlug, rule.application, rule.metric,
+            rule.value, rule.projectSlug, rule.application, rule.metric,
             rule.where, rule.aggregation, rule.window, rule.direction, rule.warn, rule.crit,
             rule.warmingUp, rule.coveredFrom, rule.error, rule.note, rule.version, rule.commitSha,
             rule.openIssue, transitions, points]
+      description: "An id of the project or the repository is still taken in place of its name."
       parameters:
       - name: repositoryId
-        description: "The repository's name, or its id. A name that several projects have needs project (409)."
+        description: "The repository's name. One that several projects have needs project (409)."
         in: path
         required: true
         schema:
@@ -1379,7 +1381,7 @@ paths:
         schema:
           type: string
       - name: project
-        description: "The repository's project: its slug or name; its id works too. Needed when several projects have a repository of the name."
+        description: "The repository's project: its slug or name. Needed when several projects have a repository of the name."
         in: query
         schema:
           type: string
@@ -1429,11 +1431,11 @@ paths:
         command: observe errors
         summary: "Recent errors in one bucket, grouped by trace: spans with an error status, their exception events with stack traces, and ERROR logs. Start here when a failure needs explaining; follow a trace with `qits observe query --filter 'trace=<id>'`."
         notes:
-        - "Name the bucket: --source, or --repository-id with --workspace-id."
+        - "Name the bucket with --source: a key as `qits observe sources` lists it."
         - "The table shows each trace, its service, the first message and how many error spans and logs it has; -o json has every span, event and log in full."
         examples:
         - "qits observe errors --source _service/qits-ci --since-minutes 30"
-        - "qits observe errors --repository-id <repo> --workspace-id <workspace> -o json"
+        - "qits observe errors --source _service/qits-ci -o json"
         args:
           source: { completes: observe sources }
           repositoryId: {}
@@ -1735,11 +1737,11 @@ paths:
         command: observe slow-spans
         summary: "Spans in one bucket that took at least --threshold-ms, slowest first: duration, service, span name, status and trace."
         notes:
-        - "Name the bucket: --source, or --repository-id with --workspace-id."
+        - "Name the bucket with --source: a key as `qits observe sources` lists it."
         - "-o json has each span's attributes and events too."
         examples:
         - "qits observe slow-spans --source _service/qits-ci --threshold-ms 1000"
-        - "qits observe slow-spans --repository-id <repo> --workspace-id <workspace> --since-minutes 10"
+        - "qits observe slow-spans --source _service/qits-ci --since-minutes 10"
         args:
           source: { completes: observe sources }
           repositoryId: {}
@@ -1831,8 +1833,8 @@ paths:
         version: 1
         command: observe sources
         summary: "List the buckets qits-observability holds telemetry in: each one's
-          key, kind (SERVICE, WORKSPACE or UNSCOPED), label, repository and workspace
-          ids, and how many spans, logs and metric series it holds."
+          key, kind (SERVICE, WORKSPACE or UNSCOPED), label, repository and workspace,
+          and how many spans, logs and metric series it holds."
         notes:
         - The key is what --source takes; pass it back as it is.
         examples:

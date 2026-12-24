@@ -515,7 +515,7 @@ func (a *api) GetMetricRule(ctx context.Context, call apigen.GetMetricRuleCall) 
 	}
 	rule, transitions, points, err := a.d.Rules.Get(ctx, repository, call.RuleID())
 	if errors.Is(err, rules.ErrNotFound) {
-		return apigen.GetMetricRule404(why("no metric rule " + repository + "/" + call.RuleID())), nil
+		return apigen.GetMetricRule404(why("no metric rule " + call.RepositoryID() + "/" + call.RuleID())), nil
 	}
 	if err != nil {
 		return none, &failure{"getMetricRule", "failed reading metric rule", err}

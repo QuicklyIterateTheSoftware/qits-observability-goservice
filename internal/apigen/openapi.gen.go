@@ -876,8 +876,7 @@ var OpListMetricRules = apicall.Operation{ID: "listMetricRules", Pattern: "GET /
 // ListMetricRulesCall is a call of listMetricRules.
 type ListMetricRulesCall struct{ isListMetricRulesCall apicall.Call }
 
-// Project is the query parameter project. Only the rules of this project: its slug or name;
-// its id works too.
+// Project is the query parameter project. Only the rules of this project: its slug or name.
 func (c ListMetricRulesCall) Project() string {
 	return c.isListMetricRulesCall.Text("query", "project")
 }
@@ -888,7 +887,7 @@ func (c ListMetricRulesCall) HasProject() bool {
 }
 
 // RepositoryID is the query parameter repositoryId. Only the rules of this repository: its
-// name, or its id. A name that several projects have needs project (409).
+// name. A name that several projects have needs project (409).
 func (c ListMetricRulesCall) RepositoryID() string {
 	return c.isListMetricRulesCall.Text("query", "repositoryId")
 }
@@ -949,8 +948,8 @@ var OpGetMetricRule = apicall.Operation{ID: "getMetricRule", Pattern: "GET /obse
 // GetMetricRuleCall is a call of getMetricRule.
 type GetMetricRuleCall struct{ isGetMetricRuleCall apicall.Call }
 
-// RepositoryID is the path parameter repositoryId. The repository's name, or its id. A name
-// that several projects have needs project (409).
+// RepositoryID is the path parameter repositoryId. The repository's name. One that several
+// projects have needs project (409).
 func (c GetMetricRuleCall) RepositoryID() string {
 	return c.isGetMetricRuleCall.Text("path", "repositoryId")
 }
@@ -958,8 +957,8 @@ func (c GetMetricRuleCall) RepositoryID() string {
 // RuleID is the path parameter ruleId. The rule's id within its repository.
 func (c GetMetricRuleCall) RuleID() string { return c.isGetMetricRuleCall.Text("path", "ruleId") }
 
-// Project is the query parameter project. The repository's project: its slug or name; its id
-// works too. Needed when several projects have a repository of the name.
+// Project is the query parameter project. The repository's project: its slug or name. Needed
+// when several projects have a repository of the name.
 func (c GetMetricRuleCall) Project() string { return c.isGetMetricRuleCall.Text("query", "project") }
 
 // HasProject reports whether the call has the parameter project, be it empty.

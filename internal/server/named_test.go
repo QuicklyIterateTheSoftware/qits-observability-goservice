@@ -124,7 +124,7 @@ func TestRulesByName(t *testing.T) {
 	refused(c, "?repositoryId=nobody", 404, "is named nobody")
 	refused(c, "?repositoryId=alone&project=other", 404, "is named alone")
 	refused(c, "/a%2Fb/r", 404, "no such repository")
-	refused(c, "/alone/none", 404, "no metric rule")
+	refused(c, "/alone/none", 404, "no metric rule alone/none")
 	calls = 0
 	refused(c, "?project=nobody", 404, "no project nobody")
 	eq(t, "an unknown project reads the list again", calls, 1)
