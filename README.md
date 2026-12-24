@@ -28,3 +28,40 @@ generated from it, and `internal/server/api.go` answers the operations (qits-485
 
 Commit the result. The release refuses stale code, and any route registered by hand that
 `openapigen.yaml` does not name with a reason.
+
+## Workspaces
+
+A record belongs to a workspace when its resource has the attribute `qits.workspace.id`, whatever
+its value. It is stored under `_workspace/<project slug>/<repository name>/ws-<id>`, beside the
+project's id. `telemetry.WorkspaceSource` makes both, from
+
+| resource attribute     | value                                          |
+|------------------------|------------------------------------------------|
+| `qits.project.id`      | the project's UUID; it decides who may read    |
+| `qits.project.slug`    | the project's slug                             |
+| `qits.repository.name` | the repository's name                          |
+| `qits.workspace.id`    | `ws-<id>`                                      |
+
+A slug or name is 1 to 128 of `A-Z a-z 0-9 . _ : @ + -`. When one of the four is missing or has
+another form, the record goes to the source `_workspace`, which belongs to no project; so does a
+workspace whose records name two projects. `qits.repository.id` means nothing here.
+
+The receiver takes no credential yet, so these attributes are what the sender claims.
+
+Who reads a workspace's records (`internal/desk`, the rule of agent sessions):
+
+- `qits:admin`, `qits:admin-agent` and `qits:system`: every workspace, also those of no known project.
+- the delivery desk of the project with the slug `qits`: those of every project. Which project that is,
+  qits-projects says; while it does not answer, that desk reads its own project only.
+- everyone else: those of the project in the `project` claim of the token; without it, none.
+
+To everyone else a workspace does not exist: its name gets the answer of an unknown one, and no list,
+count or sum has it. Every read takes a `telemetry.Scope`, and `internal/server/scope_test.go` asks
+every operation of `docs/openapi.yml`; a new one must be added there.
+
+A search and the live stream give a workspace's records only when the source is named, or for a
+filter group with a condition on the resource key `qits.workspace.id`. `repositoryId` and
+`workspaceId` find a workspace by the names above.
+
+Workspaces have no error issues, no metric rules and no row in the memory table, and this service's own
+logs and metrics call each of them `_workspace`.
