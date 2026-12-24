@@ -111,7 +111,7 @@ func dataPoints(rm *metricspb.ResourceMetrics) (n int) {
 func withoutWorkspaces[R interface{ GetResource() *resourcepb.Resource }](resources []R, records func(R) int) ([]R, Refused) {
 	var refused Refused
 	left := slices.DeleteFunc(resources, func(r R) bool {
-		if !slices.ContainsFunc(r.GetResource().GetAttributes(), func(kv *commonpb.KeyValue) bool { return kv.GetKey() == WorkspaceAttribute }) {
+		if !slices.ContainsFunc(r.GetResource().GetAttributes(), func(kv *commonpb.KeyValue) bool { return slices.Contains(workspaceMarks, kv.GetKey()) }) {
 			return false
 		}
 		refused.Resources++

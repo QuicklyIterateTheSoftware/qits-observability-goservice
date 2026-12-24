@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
+	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	"gopkg.in/yaml.v3"
 
 	"qits.wohlben.eu/qits-observability-goservice/docs"
@@ -63,10 +65,17 @@ func (c caller) sees(project string) bool {
 	return map[string]bool{testkit.ProjectID: c.own, otherProject: c.other, testkit.PlatformID: c.platform}[project]
 }
 
-type workspace struct{ projectID, project, repository, id string }
+type workspace struct {
+	projectID, project, repository, id string
+	programs                           bool // what the programs in it send
+}
 
 func (w workspace) source() string {
-	return "_workspace/" + w.project + "/" + w.repository + "/" + w.id
+	key := "_workspace/" + w.project + "/" + w.repository + "/" + w.id
+	if w.programs {
+		key += "/programs"
+	}
+	return key
 }
 
 // request is one way to call an operation.
@@ -75,6 +84,8 @@ type request struct {
 	status             int
 	// of is the workspace the request names; nil when it names none.
 	of *workspace
+	// programs: it names those of the workspace too.
+	programs bool
 	// listed: the answer tells of every workspace the caller sees, unnamed.
 	listed bool
 }
@@ -91,11 +102,12 @@ func doors(workspaces []workspace) map[string][]request {
 		out := []request{get(path + sep + "source=_service/svc")}
 		for i := range workspaces {
 			w := &workspaces[i]
-			for _, q := range []string{
-				"source=" + url.QueryEscape(w.source()),
-				"repositoryId=" + w.repository + "&workspaceId=" + w.id,
-				"repositoryId=" + w.project + "/" + w.repository + "&workspaceId=" + strings.TrimPrefix(w.id, "ws-"),
-			} {
+			queries := []string{"source=" + url.QueryEscape(w.source())}
+			if !w.programs {
+				queries = append(queries, "repositoryId="+w.repository+"&workspaceId="+w.id,
+					"repositoryId="+w.project+"/"+w.repository+"&workspaceId="+strings.TrimPrefix(w.id, "ws-"))
+			}
+			for _, q := range queries {
 				r := get(path + sep + q)
 				r.of = w
 				out = append(out, r)
@@ -110,7 +122,12 @@ func doors(workspaces []workspace) map[string][]request {
 	search := []request{records("", "", nil), records("", "_service/svc", nil), records(cond("body", "contains", "secret"), "", nil)}
 	for i := range workspaces {
 		w := &workspaces[i]
-		search = append(search, records("", w.source(), w), records(byWorkspace(w.id), "", w))
+		search = append(search, records("", w.source(), w))
+		if !w.programs {
+			byID := records(byWorkspace(w.id), "", w)
+			byID.programs = true
+			search = append(search, byID)
+		}
 	}
 	anyWorkspace := records(`{"field":"resource","key":"qits.workspace.id","op":"exists","value":true}`, "", nil)
 	anyWorkspace.listed = true
@@ -180,9 +197,16 @@ func operations(t *testing.T) []string {
 func seedWorkspace(t *testing.T, env *testkit.Env, w workspace) {
 	t.Helper()
 	exporter := inWorkspace(t, env, env.URL, w)
-	exporter.ingest("traces", pb(errorTraceRequest("svc", w.repository, w.id, traceIDA, spanIDA)))
-	exporter.ingest("logs", pb(logsRequest("svc", w.repository, w.id, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "secret of "+w.id, traceIDA)))
+	traces := errorTraceRequest("svc", w.repository, w.id, traceIDA, spanIDA)
+	logs := logsRequest("svc", w.repository, w.id, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "secret of "+w.id, traceIDA)
 	metrics := memoryMetrics("svc", w.repository, w.id, env.Clock.Now(), 9e9)
+	if w.programs {
+		for _, r := range []*resourcepb.Resource{traces.ResourceSpans[0].Resource, logs.ResourceLogs[0].Resource, metrics.ResourceMetrics[0].Resource} {
+			r.Attributes = append(r.Attributes, attr(telemetry.ProgramAttribute, "true"))
+		}
+	}
+	exporter.ingest("traces", pb(traces))
+	exporter.ingest("logs", pb(logs))
 	for _, a := range metrics.ResourceMetrics[0].Resource.Attributes {
 		switch a.Key {
 		case telemetry.ProjectIDAttribute:
@@ -218,9 +242,11 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 	env.Clock.FixAt(at)
 	exporter := anon(t, env.URL)
 	workspaces := []workspace{
-		{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1"},
-		{otherProject, "other", "shop", "ws-2"},
-		{testkit.PlatformID, "qits", "qits-qits", "ws-3"},
+		{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false},
+		{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", true},
+		{otherProject, "other", "shop", "ws-2", false},
+		{otherProject, "other", "shop", "ws-2", true},
+		{testkit.PlatformID, "qits", "qits-qits", "ws-3", false},
 	}
 	table := doors(workspaces)
 	for _, id := range operations(t) {
@@ -295,7 +321,7 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 		}
 		settle()
 		ask(func(c caller, op string, r request, was, is string) {
-			shown := c.sees(w.projectID) && (r.listed || r.of != nil && *r.of == w)
+			shown := c.sees(w.projectID) && (r.listed || r.of != nil && (*r.of == w || r.programs && r.of.id == w.id))
 			if shown == (was == is) {
 				t.Errorf("%s of %s, for the %s, %s %s: changed %v, want %v\n%.600s", op, w.source(), c.name, r.method, r.path+r.body, was != is, shown, is)
 			}
@@ -306,21 +332,27 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 	env := testkit.Start(t)
 	exporter := anon(t, env.URL)
-	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1"}
+	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false}
 	for _, c := range callers() {
 		t.Run(c.name, func(t *testing.T) {
 			end := unique("end")
 			s := dialStream(t, env.URL, env.Idp.MintWith(t, "someone", c.claims, c.roles...), env.LiveFeed)
 			s.subscribe(groups(group(byWorkspace(w.id)), group(cond("body", "contains", "secret")), group(cond("service", "exact", end))))
+			programs := w
+			programs.programs = true
 			seedWorkspace(t, env, w)
+			seedWorkspace(t, env, programs)
 			exporter.ingest("logs", pb(logsRequest(end, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "end", "")))
-			frames := 0
+			frames := map[any]int{}
 			for f := s.must(); f["source"] != "_service/"+end; f = s.must() {
-				eq(t, "source", f["source"], w.source())
-				frames++
+				frames[f["source"]]++
 			}
-			if want := map[bool]int{true: 4}[c.own]; frames != want {
-				t.Errorf("%d frames of the workspace, want %d", frames, want)
+			want := map[any]int{}
+			if c.own {
+				want = map[any]int{w.source(): 4, programs.source(): 4}
+			}
+			if !maps.Equal(frames, want) {
+				t.Errorf("frames %v, want %v", frames, want)
 			}
 		})
 	}
@@ -329,10 +361,10 @@ func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 // Which project is the platform's is what qits-projects says, by the slug.
 func TestThePlatformsDeskIsTheOneOfTheProjectQits(t *testing.T) {
 	env := testkit.Start(t)
-	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1"}
+	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false}
 	seedWorkspace(t, env, w)
 	// Records that say another project were qits do not make it so.
-	seedWorkspace(t, env, workspace{otherProject, "qits", "shop", "ws-2"})
+	seedWorkspace(t, env, workspace{otherProject, "qits", "shop", "ws-2", false})
 	desk := func(project string) string {
 		return env.Idp.MintWith(t, "desk", map[string]any{"context_kind": "desk-delivery", "project": project}, "qits:agent", "qits:desk", "qits:desk-admin")
 	}

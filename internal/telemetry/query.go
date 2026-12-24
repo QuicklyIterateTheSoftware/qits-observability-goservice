@@ -347,7 +347,7 @@ func (q *QueryService) Sources(ctx context.Context, scope Scope) ([]TelemetrySou
 		} else {
 			kind = apigen.TelemetrySourceKindWorkspace
 			label = strings.TrimPrefix(key, WorkspaceKeyPrefix)
-			if project, repository, workspace, ok := workspaceNames(key); ok {
+			if project, repository, workspace, ok := workspaceNames(strings.TrimSuffix(key, programsKeySuffix)); ok {
 				repoID, repoName, wsID = new(project+"/"+repository), &repository, &workspace
 			}
 		}

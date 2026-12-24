@@ -83,7 +83,7 @@ func inWorkspace(t *testing.T, env *testkit.Env, base string, w workspace) clien
 
 // inContract is a program in a workspace of the project testkit.ProjectSlug.
 func inContract(t *testing.T, env *testkit.Env, base, repository, id string) client {
-	return inWorkspace(t, env, base, workspace{testkit.ProjectID, testkit.ProjectSlug, repository, id})
+	return inWorkspace(t, env, base, workspace{testkit.ProjectID, testkit.ProjectSlug, repository, id, false})
 }
 
 // hold puts metrics where the ingest puts them. A workspace's are not taken

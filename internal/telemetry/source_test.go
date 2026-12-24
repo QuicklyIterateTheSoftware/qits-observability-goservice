@@ -20,6 +20,11 @@ func workspaceAttrs(projectID, project, repository, workspace string) map[string
 	}
 }
 
+func programAttrs(mark string, attrs map[string]string) map[string]string {
+	attrs["qits.workspace.program"] = mark
+	return attrs
+}
+
 func TestSourceOf(t *testing.T) {
 	const nobodys = telemetry.WorkspaceKey
 	long := strings.Repeat("a", 129)
@@ -32,6 +37,13 @@ func TestSourceOf(t *testing.T) {
 		"trimmed":                           {workspaceAttrs(" "+projectA+" ", " proj ", " repo ", " ws-1 "), "_workspace/proj/repo/ws-1", projectA},
 		"the id in upper case":              {workspaceAttrs(strings.ToUpper(projectA), "proj", "repo", "ws-1"), "_workspace/proj/repo/ws-1", projectA},
 		"every character a claim may hold":  {workspaceAttrs(projectA, "a.b_c", "R.e:p@o+1-_", "ws-1"), "_workspace/a.b_c/R.e:p@o+1-_/ws-1", projectA},
+		"a program":                         {programAttrs("true", workspaceAttrs(projectA, "proj", "repo", "ws-1")), "_workspace/proj/repo/ws-1/programs", projectA},
+		"no program":                        {programAttrs("false", workspaceAttrs(projectA, "proj", "repo", "ws-1")), "_workspace/proj/repo/ws-1", projectA},
+		"a program in upper case":           {programAttrs("TRUE", workspaceAttrs(projectA, "proj", "repo", "ws-1")), "_workspace/proj/repo/ws-1", projectA},
+		"a blank program":                   {programAttrs("", workspaceAttrs(projectA, "proj", "repo", "ws-1")), "_workspace/proj/repo/ws-1", projectA},
+		"a program of no project":           {programAttrs("true", workspaceAttrs("", "proj", "repo", "ws-1")), nobodys, ""},
+		"a program of no workspace":         {programAttrs("true", map[string]string{"service.name": "svc"}), nobodys, ""},
+		"a workspace called programs":       {workspaceAttrs(projectA, "proj", "repo", "ws-1/programs"), nobodys, ""},
 		"no project id":                     {workspaceAttrs("", "proj", "repo", "ws-1"), nobodys, ""},
 		"a project id that is a slug":       {workspaceAttrs("proj", "proj", "repo", "ws-1"), nobodys, ""},
 		"every project":                     {workspaceAttrs("*", "proj", "repo", "ws-1"), nobodys, ""},
@@ -65,8 +77,12 @@ func TestSourceOf(t *testing.T) {
 	if a, b := telemetry.WorkspaceSource("proj/repo/ws-1", projectA), telemetry.SourceOf(workspaceAttrs(projectA, "proj", "repo", "ws-1")); a != b {
 		t.Errorf("a token's claims and the attributes name different sources: %+v, %+v", a, b)
 	}
+	if got := telemetry.WorkspaceSource("proj/repo/ws-1/programs", projectA); got != (telemetry.Source{Key: nobodys}) {
+		t.Errorf("a token that names a source of programs is %+v", got)
+	}
 	for key, want := range map[string]bool{
-		"_workspace/proj/repo/ws-1": true, telemetry.WorkspaceKey: true, "repo/wt": true, "odd": true, "": true,
+		"_workspace/proj/repo/ws-1/programs": true,
+		"_workspace/proj/repo/ws-1":          true, telemetry.WorkspaceKey: true, "repo/wt": true, "odd": true, "": true,
 		"_service/qits-ci": false, telemetry.UnscopedKey: false,
 	} {
 		if got := telemetry.IsWorkspaceSource(key); got != want {

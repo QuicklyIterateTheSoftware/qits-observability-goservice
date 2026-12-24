@@ -36,8 +36,10 @@ func TestOfferFiltersAndFallsBackToReceiveTime(t *testing.T) {
 	nan.Value = nan.Value / nan.Value // NaN without a constant
 	workspace := point(memory.PeakMetric, "qits-a", "v1", "c1", day0, 1<<40, nil)
 	workspace.ResourceAttributes[telemetry.WorkspaceAttribute] = "ws-1"
+	program := point(memory.PeakMetric, "qits-a", "v1", "c1", day0, 1<<40, nil)
+	program.ResourceAttributes[telemetry.ProgramAttribute] = "true"
 	tr.Offer([]telemetry.MetricPoint{
-		workspace,
+		workspace, program,
 		point("container.cpu.usage", "qits-a", "v1", "c1", day0, 99, nil),
 		noService, nan,
 		point(memory.PeakMetric, "qits-a", "v1", "c1", day0, -1, nil),

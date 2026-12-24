@@ -122,6 +122,7 @@ func TestWhoSends(t *testing.T) {
 				"a list of workspaces": {mint(names(testkit.ProjectID, []string{own}), "qits:agent"), refused(http.StatusForbidden)},
 				"another form":         {mint(names(testkit.ProjectID, "ws-7"), "qits:agent"), refused(http.StatusForbidden)},
 				"one name more":        {mint(names(testkit.ProjectID, own+"/x"), "qits:agent"), refused(http.StatusForbidden)},
+				"a source's key":       {mint(names(testkit.ProjectID, own+"/programs"), "qits:agent"), refused(http.StatusForbidden)},
 				"an expired token":     {mint(expired, "qits:agent"), refused(http.StatusUnauthorized)},
 				"a forged token":       {good[:len(good)-8] + "AAAAAAAA", refused(http.StatusUnauthorized)},
 			} {
@@ -253,12 +254,18 @@ func TestAWorkspaceCannotPoseAsAService(t *testing.T) {
 	c := inContract(t, env, env.URL, "shop", "ws-7")
 
 	for name, resource := range map[string][]*commonpb.KeyValue{
-		"without": {attr("service.name", "qits-idp")},
-		"false":   false4,
-		"twice":   append(append([]*commonpb.KeyValue{}, false4...), attr("qits.workspace.id", "ws-98"), attr("qits.project.id", "")),
-		"none":    nil,
+		"without":    {attr("service.name", "qits-idp")},
+		"false":      false4,
+		"twice":      append(append([]*commonpb.KeyValue{}, false4...), attr("qits.workspace.id", "ws-98"), attr("qits.project.id", "")),
+		"none":       nil,
+		"program":    append(append([]*commonpb.KeyValue{}, false4...), attr(telemetry.ProgramAttribute, "true")),
+		"no program": append(append([]*commonpb.KeyValue{}, false4...), attr(telemetry.ProgramAttribute, "false")),
 	} {
 		t.Run(name, func(t *testing.T) {
+			source := "_workspace/contract/shop/ws-7"
+			if name == "program" {
+				source += "/programs"
+			}
 			env.IssueAgg.Flush(ctx)
 			if err := env.Ring.Clear(ctx); err != nil {
 				t.Fatal(err)
@@ -280,8 +287,8 @@ func TestAWorkspaceCannotPoseAsAService(t *testing.T) {
 			c.ingest("logs", pb(logs))
 			c.ingest("metrics", pb(metrics))
 
-			eq(t, "sources", sourceKeys(admin), []any{"_workspace/contract/shop/ws-7"})
-			v := admin.ok(queryBase + "/logs?source=_workspace/contract/shop/ws-7")
+			eq(t, "sources", sourceKeys(admin), []any{source})
+			v := admin.ok(queryBase + "/logs?source=" + source)
 			for k, want := range map[string]string{"qits.project.id": testkit.ProjectID, "qits.project.slug": "contract", "qits.repository.name": "shop", "qits.workspace.id": "ws-7"} {
 				eq(t, k, at(v, "logs", 0, "resourceAttributes", k), want)
 			}
@@ -291,6 +298,79 @@ func TestAWorkspaceCannotPoseAsAService(t *testing.T) {
 			eq(t, "memory", size(admin.ok("/observability/api/memory"), "services"), 0)
 		})
 	}
+}
+
+// The attribute of a program needs a workspace's token as the workspace does,
+// also alone, where the record would otherwise be a service's; and what a
+// program sent does not go upstream.
+func TestAProgramSendsOnlyThroughItsWorkspace(t *testing.T) {
+	env := testkit.Start(t)
+	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
+	up := newUpstream(t)
+	d := depsOf(env)
+	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
+	base := serve(t, d)
+	request := func(service string, attrs ...*commonpb.KeyValue) *collogspb.ExportLogsServiceRequest {
+		req := export("logs", [3]string{service}).(*collogspb.ExportLogsServiceRequest)
+		req.ResourceLogs[0].Resource.Attributes = append(req.ResourceLogs[0].Resource.Attributes, attrs...)
+		return req
+	}
+	program := attr(telemetry.ProgramAttribute, "true")
+	whole := append(resource("", "shop", "ws-7").Attributes[1:], program)
+	for name, token := range map[string]string{"nobody": "", "a service": env.Idp.Mint(t, "svc", "qits:system")} {
+		for form, attrs := range map[string][]*commonpb.KeyValue{"whole": whole, "alone": {program}} {
+			r := as(t, base, token).post(ingestBase+"logs", protobufCT, pb(request("svc", attrs...)))
+			n, why := partial(t, "logs", r.raw, proto.Unmarshal)
+			eq(t, name+" "+form, fmt.Sprint(r.status, n), "200 1")
+			mustContain(t, name, why, telemetry.ProgramAttribute)
+			eq(t, name+" "+form+" sources", len(sourceKeys(admin)), 0)
+		}
+	}
+	inContract(t, env, base, "shop", "ws-7").ingest("logs", pb(request("svc", program)))
+	// The boolean is the string.
+	inContract(t, env, base, "shop", "ws-7").ingest("logs", pb(request("svc", &commonpb.KeyValue{Key: telemetry.ProgramAttribute,
+		Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_BoolValue{BoolValue: true}}})))
+	v := admin.ok(queryBase + "/sources")
+	eq(t, "sources", fmt.Sprint(pluck(v, "key", "sources")), "[_workspace/contract/shop/ws-7/programs]")
+	eq(t, "logs", fmt.Sprint(at(v, "sources", 0, "logs")), "2")
+	up.quiet(t)
+	eq(t, "issues", env.IssueAgg.Flush(context.Background()), 0)
+}
+
+// A program that floods with errors, more than its source holds, displaces and
+// sheds nothing of its workspace's daemon.
+func TestAFloodOfAProgram(t *testing.T) {
+	const requests, perRequest, own, programs = 50, 100, "_workspace/contract/shop/ws-7", "_workspace/contract/shop/ws-7/programs"
+	env := testkit.Start(t)
+	env.Clock.FixAt(time.Now())
+	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
+	c := inContract(t, env, env.URL, "shop", "ws-7")
+	daemon := func(body string) {
+		c.ingest("logs", pb(logsRequest("qits-workspace-godaemon", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, body, "")))
+	}
+	daemon("before")
+	flood := logsRequest("qits-workspace-godaemon", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, strings.Repeat("x", 8<<10), "")
+	flood.ResourceLogs[0].Resource.Attributes = append(flood.ResourceLogs[0].Resource.Attributes, attr(telemetry.ProgramAttribute, "true"))
+	records := &flood.ResourceLogs[0].ScopeLogs[0].LogRecords
+	for len(*records) < perRequest {
+		*records = append(*records, (*records)[0])
+	}
+	body := pb(flood)
+	for range requests {
+		c.ingest("logs", body)
+	}
+	daemon("after")
+
+	v := admin.ok(queryBase + "/sources")
+	of := func(key, field string) any { return at(find(v, "key", key, "sources"), field) }
+	eq(t, "the daemon's", fmt.Sprint(of(own, "logs"), of(own, "shedCount")), "2 <nil>")
+	eq(t, "the program's shed", fmt.Sprint(of(programs, "shedCount")), fmt.Sprint(requests*perRequest-telemetry.WorkspaceRecordsPerMinute))
+	if n, _ := of(programs, "logs").(float64); n == 0 || n >= telemetry.WorkspaceRecordsPerMinute {
+		t.Errorf("the program's source holds %v records, want some and not all it took: the flood must fill it", n)
+	}
+	got := fmt.Sprint(pluck(admin.ok(queryBase+"/logs?source="+own), "body", "logs"))
+	mustContain(t, "logs", got, "before")
+	mustContain(t, "logs", got, "after")
 }
 
 func TestWorkspaceBodyLimit(t *testing.T) {

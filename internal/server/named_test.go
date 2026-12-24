@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,24 +37,31 @@ func TestSourcesNameTheirWorkspace(t *testing.T) {
 	c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
 	c.ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
 	inContract(t, env, env.URL, "shop", "ws-1").ingest("traces", pb(okTraceRequest("svc", "shop", "ws-1", traceIDA, spanIDA)))
+	program := okTraceRequest("svc", "shop", "ws-1", traceIDB, spanIDB)
+	program.ResourceSpans[0].Resource.Attributes = append(program.ResourceSpans[0].Resource.Attributes, attr(telemetry.ProgramAttribute, "true"))
+	inContract(t, env, env.URL, "shop", "ws-1").ingest("traces", pb(program))
 	// The ingest takes no such record any more; one from before may be there.
 	if err := env.Ring.AddSpans(context.Background(), telemetry.DecodeSpans(okTraceRequest("svc", "no name", "ws-2", traceIDA, spanIDA), time.Now().UnixMilli())); err != nil {
 		t.Fatal(err)
 	}
 	v := c.ok(queryBase + "/sources")
-	eq(t, "sources", size(v, "sources"), 3)
+	eq(t, "sources", size(v, "sources"), 4)
 	for key, want := range map[string][4]any{
-		"_service/svc":                  {"svc", nil, nil, nil},
-		"_workspace/contract/shop/ws-1": {"contract/shop/ws-1", "contract/shop", "shop", "ws-1"},
-		"_workspace":                    {"_workspace", nil, nil, nil},
+		"_service/svc":                           {"svc", nil, nil, nil},
+		"_workspace/contract/shop/ws-1":          {"contract/shop/ws-1", "contract/shop", "shop", "ws-1"},
+		"_workspace/contract/shop/ws-1/programs": {"contract/shop/ws-1/programs", "contract/shop", "shop", "ws-1"},
+		"_workspace":                             {"_workspace", nil, nil, nil},
 	} {
 		s := find(v, "key", key, "sources")
 		if got := [4]any{at(s, "label"), at(s, "repositoryId"), at(s, "repoName"), at(s, "workspaceId")}; got != want {
 			t.Errorf("%s: %v, want %v", key, got, want)
 		}
 	}
-	// What the list says is what the parameters take.
-	eq(t, "traces", size(c.ok(queryBase+"/traces?repositoryId=contract/shop&workspaceId=ws-1"), "traces"), 1)
+	// What the list says is what the parameters take; they find the daemon's
+	// source, and the key that of the programs.
+	for query, want := range map[string]string{"repositoryId=contract/shop&workspaceId=ws-1": traceIDA, "source=_workspace/contract/shop/ws-1/programs": traceIDB} {
+		eq(t, query, fmt.Sprint(pluck(c.ok(queryBase+"/traces?"+query), "traceId", "traces")), "["+want+"]")
+	}
 }
 
 func TestRulesByName(t *testing.T) {

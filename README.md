@@ -31,8 +31,8 @@ Commit the result. The release refuses stale code, and any route registered by h
 
 ## Workspaces
 
-A record belongs to a workspace when its resource has the attribute `qits.workspace.id`, whatever
-its value. It is stored under `_workspace/<project slug>/<repository name>/ws-<id>`, beside the
+A record belongs to a workspace when its resource has the attribute `qits.workspace.id` or
+`qits.workspace.program`, whatever its value. It is stored under `_workspace/<project slug>/<repository name>/ws-<id>`, beside the
 project's id. `telemetry.WorkspaceSource` makes both, from
 
 | resource attribute     | value                                          |
@@ -47,20 +47,26 @@ another form, the record goes to the source `_workspace`, which belongs to no pr
 whose records name two projects keeps its source, but belongs to no project from then on.
 `qits.repository.id` means nothing here.
 
+With `qits.workspace.program` = `true` as well (the string or the boolean, nothing else), a program in
+the workspace sent the record, through the relay in the workspace's daemon. Such records go to
+`_workspace/<project slug>/<repository name>/ws-<id>/programs`, a source with its own limits and its
+own 24 hours, so that a flood of theirs displaces nothing of the daemon's. The same callers read both.
+The daemon sets the attribute: this keeps accidents apart, not an attacker inside the workspace.
+
 Who may send them (`internal/server/ingest.go`), on all three OTLP routes:
 
 | Sender | Result |
 |---|---|
 | token with `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | taken; the token's four attributes replace the sender's |
 | token with `qits:agent` without them, such as an agent's own | 403 |
-| anyone else, for a resource with `qits.workspace.id` | that resource is refused, the rest is taken; the answer is an OTLP partial success |
+| anyone else, for a resource with `qits.workspace.id` or `qits.workspace.program` | that resource is refused, the rest is taken; the answer is an OTLP partial success |
 | anyone else, with another token or none | taken |
 | invalid or expired token | 401 |
 
 `QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `true`) lets workspaces send. With `false` they get
 403; nothing else depends on it.
 
-A workspace has limits of its own:
+A workspace has limits of its own; its programs have the same once more, each source for itself:
 
 - 1 MiB per request, packed and unpacked; above it 413.
 - 1000 logs and spans a minute together, WARN and ERROR included. The rest is dropped and counted as
@@ -86,7 +92,8 @@ every operation of `docs/openapi.yml`; a new one must be added there.
 
 A search and the live stream give a workspace's records only when the source is named, or for a
 filter group with a condition on the resource key `qits.workspace.id`. `repositoryId` and
-`workspaceId` find a workspace by the names above.
+`workspaceId` find a workspace by the names above, and never its programs: name their source. A
+condition on `qits.workspace.id` finds both.
 
 Workspaces have no error issues, no metric rules and no row in the memory table, and this service's own
 logs and metrics call each of them `_workspace`.

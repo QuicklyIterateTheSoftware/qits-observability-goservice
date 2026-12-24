@@ -369,13 +369,14 @@ type TelemetryMetricSeriesPoint struct {
 }
 
 // TelemetrySource: One addressable bucket of the telemetry buffer. A workspace's key is
-// _workspace/<project>/<repository>/ws-<id>.
+// _workspace/<project>/<repository>/ws-<id>; what the programs in it sent has a bucket of its
+// own, with /programs at the end, which only the key finds.
 type TelemetrySource struct {
 	Key   string              `json:"key"`
 	Kind  TelemetrySourceKind `json:"kind"`
 	Label string              `json:"label"`
-	// What the parameter repositoryId takes: <project>/<name> of a workspace's repository; null
-	// when the bucket is no workspace's
+	// What the parameter repositoryId takes: <project>/<name> of a workspace's repository; the
+	// parameters never find the bucket of its programs; null when the bucket is no workspace's
 	RepositoryID *string `json:"repositoryId"`
 	// The name alone of a workspace's repository; null when the bucket is no workspace's
 	RepoName *string `json:"repoName"`

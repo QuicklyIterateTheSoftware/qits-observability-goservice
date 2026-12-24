@@ -3,6 +3,7 @@ package telemetry
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -21,15 +22,21 @@ const (
 	// WorkspaceKeyPrefix is the key prefix of a workspace's bucket:
 	// _workspace/<project slug>/<repository name>/ws-<id>.
 	WorkspaceKeyPrefix = WorkspaceKey + "/"
+	// programsKeySuffix makes a workspace's key that of the programs in it.
+	programsKeySuffix = "/programs"
 
 	// ServiceNameAttribute is the OTel resource attribute for service bucketing.
 	ServiceNameAttribute = "service.name"
 	// The resource attributes that name a workspace (README.md, "Workspaces").
-	// A record with WorkspaceAttribute, whatever its value, is a workspace's.
+	// A record with WorkspaceAttribute or ProgramAttribute, whatever its value, is
+	// a workspace's.
 	ProjectIDAttribute      = "qits.project.id"
 	ProjectAttribute        = "qits.project.slug"
 	RepositoryNameAttribute = "qits.repository.name"
 	WorkspaceAttribute      = "qits.workspace.id"
+	// ProgramAttribute is "true" (or the boolean) on what a program in the
+	// workspace sent; everything else is the workspace's daemon's.
+	ProgramAttribute = "qits.workspace.program"
 )
 
 var (
@@ -37,6 +44,9 @@ var (
 	workspaceName = regexp.MustCompile(`^[A-Za-z0-9._:@+-]{1,128}$`)
 	workspaceID   = regexp.MustCompile(`^ws-[0-9]{1,19}$`)
 )
+
+// workspaceMarks are the attributes that alone make a record a workspace's.
+var workspaceMarks = []string{WorkspaceAttribute, ProgramAttribute}
 
 // Source is a bucket and the project it belongs to.
 type Source struct {
@@ -48,9 +58,15 @@ type Source struct {
 // SourceOf is the source of a record with these resource attributes.
 func SourceOf(resource map[string]string) Source {
 	if IsWorkspaceRecord(resource) {
-		return WorkspaceSource(strings.TrimSpace(resource[ProjectAttribute])+"/"+
+		src := WorkspaceSource(strings.TrimSpace(resource[ProjectAttribute])+"/"+
 			strings.TrimSpace(resource[RepositoryNameAttribute])+"/"+
 			strings.TrimSpace(resource[WorkspaceAttribute]), strings.TrimSpace(resource[ProjectIDAttribute]))
+		// A source of their own, so that a flood of theirs displaces nothing of the
+		// daemon's. It has the workspace's project, and so its readers.
+		if src.Key != WorkspaceKey && resource[ProgramAttribute] == "true" {
+			src.Key += programsKeySuffix
+		}
+		return src
 	}
 	if service := strings.TrimSpace(resource[ServiceNameAttribute]); service != "" {
 		return Source{Key: ServiceKeyPrefix + service}
@@ -58,7 +74,8 @@ func SourceOf(resource map[string]string) Source {
 	return Source{Key: UnscopedKey}
 }
 
-// WorkspaceSource is the only place a workspace's key is made. ref is
+// WorkspaceSource is the only place a workspace's key is made; SourceOf adds the
+// suffix of its programs. ref is
 // <project slug>/<repository name>/ws-<id>, the form of a workspace token's
 // workspace claim, and projectID the project's UUID. Anything else is
 // WorkspaceKey, never a service's bucket: every project reads those.
@@ -70,7 +87,7 @@ func WorkspaceSource(ref, projectID string) Source {
 	return Source{Key: WorkspaceKeyPrefix + ref, ProjectID: id.String()}
 }
 
-// workspaceNames are the names in a workspace's key.
+// workspaceNames are the names in a workspace's key; the key of its programs is none.
 func workspaceNames(key string) (project, repository, workspace string, ok bool) {
 	ref, ok := strings.CutPrefix(key, WorkspaceKeyPrefix)
 	names := strings.Split(ref, "/")
@@ -86,8 +103,10 @@ func KeyFor(resource map[string]string) string { return SourceOf(resource).Key }
 
 // IsWorkspaceRecord reports whether a record with these resource attributes is a workspace's.
 func IsWorkspaceRecord(resource map[string]string) bool {
-	_, ok := resource[WorkspaceAttribute]
-	return ok
+	return slices.ContainsFunc(workspaceMarks, func(key string) bool {
+		_, ok := resource[key]
+		return ok
+	})
 }
 
 // IsWorkspaceSource reports whether key is a workspace's bucket. Every key that
@@ -167,7 +186,8 @@ func (b Bucket) Named() bool {
 	return strings.TrimSpace(b.Source+b.Repository+b.Workspace) != ""
 }
 
-// matches reports whether b names the workspace source key.
+// matches reports whether b names the workspace source key. The names find the
+// daemon's source, never that of the programs.
 func (b Bucket) matches(key string) bool {
 	if strings.TrimSpace(b.Source) != "" {
 		return b.Source == key

@@ -25,7 +25,7 @@ const (
 	// maxWorkspaceBody is the largest request of a workspace, packed and unpacked.
 	maxWorkspaceBody = 1 << 20
 
-	refusedResources = "resources with " + telemetry.WorkspaceAttribute + " are taken only with that workspace's token"
+	refusedResources = "resources with " + telemetry.WorkspaceAttribute + " or " + telemetry.ProgramAttribute + " are taken only with that workspace's token"
 	refusedMetrics   = "metrics of a workspace are not taken"
 )
 

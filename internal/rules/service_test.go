@@ -159,9 +159,14 @@ func TestServiceOfferKeepsOnlyWhatALiveRuleReadsAndFlushes(t *testing.T) {
 	at := now.Add(-time.Minute)
 	workspace := map[string]string{"service.name": "qits-svc", "qits.project.id": "00000000-0000-4000-8000-0000000000a1",
 		"qits.project.slug": "proj", "qits.repository.name": "repo", "qits.workspace.id": "ws-1"}
+	program := map[string]string{"service.name": "qits-svc", "qits.workspace.program": "true"}
+	for k, v := range workspace {
+		program[k] = v
+	}
 	unnamed := map[string]string{"service.name": "qits-svc", "qits.workspace.id": "ws-1"}
 	svc.Offer([]telemetry.MetricPoint{
 		{Name: "g", Type: "GAUGE", ResourceAttributes: workspace, EpochNanos: at.UnixNano(), Value: 9},
+		{Name: "g", Type: "GAUGE", ResourceAttributes: program, EpochNanos: at.UnixNano(), Value: 9},
 		{Name: "g", Type: "GAUGE", ResourceAttributes: unnamed, EpochNanos: at.UnixNano(), Value: 9},
 		{Name: "lat", Type: "HISTOGRAM", ResourceAttributes: map[string]string{"service.name": "someone-else"}, Attributes: map[string]string{"route": "a"}},
 		{Name: "other", Type: "GAUGE", ResourceAttributes: res},
