@@ -854,8 +854,9 @@
       "name": "telemetry from two workspaces",
       "slug": "telemetry-from-two-workspaces",
       "params": {
-        "repositoryId": "00000000-0000-4000-8000-0000000000a1",
-        "source": "00000000-0000-4000-8000-0000000000a1/feature-invoices"
+        "repositoryId": "contract/qits-example-service",
+        "source": "_workspace/contract/qits-example-service/ws-1000089",
+        "workspaceId": "ws-1000089"
       },
       "dependsOn": [],
       "operations": [

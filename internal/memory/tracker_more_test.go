@@ -20,7 +20,7 @@ func TestNilTrackerIsNoOp(t *testing.T) {
 	}
 }
 
-// Points that are not memory series, lack a service or container, or are NaN
+// Points that are not memory series, lack a service or container, are a workspace's, or are NaN
 // or negative are ignored; a point without an epoch takes its receive time.
 func TestOfferFiltersAndFallsBackToReceiveTime(t *testing.T) {
 	ctx := context.Background()
@@ -34,7 +34,10 @@ func TestOfferFiltersAndFallsBackToReceiveTime(t *testing.T) {
 	noService := point(memory.PeakMetric, "", "v1", "c1", day0, 1, nil)
 	nan := point(memory.PeakMetric, "qits-a", "v1", "c1", day0, 0, nil)
 	nan.Value = nan.Value / nan.Value // NaN without a constant
+	workspace := point(memory.PeakMetric, "qits-a", "v1", "c1", day0, 1<<40, nil)
+	workspace.ResourceAttributes[telemetry.WorkspaceAttribute] = "ws-1"
 	tr.Offer([]telemetry.MetricPoint{
+		workspace,
 		point("container.cpu.usage", "qits-a", "v1", "c1", day0, 99, nil),
 		noService, nan,
 		point(memory.PeakMetric, "qits-a", "v1", "c1", day0, -1, nil),

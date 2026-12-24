@@ -71,20 +71,20 @@ func (s *LoadShedder) LimitFor(source string) int {
 // FilterSpans applies load shedding to a batch of spans, returning the kept
 // spans and the per-source shed counts. Error spans (status == ERROR or carrying
 // an exception event) are NEVER shed.
-func (s *LoadShedder) FilterSpans(ctx context.Context, spans []StoredSpan) (kept []StoredSpan, shedBySource map[string]int64) {
+func (s *LoadShedder) FilterSpans(ctx context.Context, spans []StoredSpan) (kept []StoredSpan, shedBySource map[Source]int64) {
 	if s == nil || len(spans) == 0 {
 		return spans, nil
 	}
 	nowSec := s.now().Unix()
 	kept = make([]StoredSpan, 0, len(spans))
 	for _, sp := range spans {
-		src := KeyFor(sp.ResourceAttributes)
+		src := SourceOf(sp.ResourceAttributes)
 		protected := sp.IsError() || sp.HasExceptionEvent()
-		if s.admit(src, nowSec, protected) {
+		if s.admit(src.Key, nowSec, protected) {
 			kept = append(kept, sp)
 		} else {
 			if shedBySource == nil {
-				shedBySource = map[string]int64{}
+				shedBySource = map[Source]int64{}
 			}
 			shedBySource[src]++
 		}
@@ -96,20 +96,20 @@ func (s *LoadShedder) FilterSpans(ctx context.Context, spans []StoredSpan) (kept
 // FilterLogs applies load shedding to a batch of logs, returning the kept logs
 // and the per-source shed counts. WARN, ERROR, and FATAL logs (severity >= 13)
 // are NEVER shed.
-func (s *LoadShedder) FilterLogs(ctx context.Context, logs []StoredLog) (kept []StoredLog, shedBySource map[string]int64) {
+func (s *LoadShedder) FilterLogs(ctx context.Context, logs []StoredLog) (kept []StoredLog, shedBySource map[Source]int64) {
 	if s == nil || len(logs) == 0 {
 		return logs, nil
 	}
 	nowSec := s.now().Unix()
 	kept = make([]StoredLog, 0, len(logs))
 	for _, lg := range logs {
-		src := KeyFor(lg.ResourceAttributes)
+		src := SourceOf(lg.ResourceAttributes)
 		protected := lg.IsWarnOrWorse()
-		if s.admit(src, nowSec, protected) {
+		if s.admit(src.Key, nowSec, protected) {
 			kept = append(kept, lg)
 		} else {
 			if shedBySource == nil {
-				shedBySource = map[string]int64{}
+				shedBySource = map[Source]int64{}
 			}
 			shedBySource[src]++
 		}
@@ -148,13 +148,13 @@ func (s *LoadShedder) admit(source string, nowSec int64, protected bool) bool {
 	return true
 }
 
-func (s *LoadShedder) recordMetrics(ctx context.Context, kind string, shed map[string]int64) {
+func (s *LoadShedder) recordMetrics(ctx context.Context, kind string, shed map[Source]int64) {
 	if s.shedCounter == nil || len(shed) == 0 {
 		return
 	}
 	for src, n := range shed {
 		s.shedCounter.Add(ctx, n, metric.WithAttributes(
-			attribute.String("source", src),
+			attribute.String("source", publicName(src.Key)),
 			attribute.String("kind", kind),
 		))
 	}

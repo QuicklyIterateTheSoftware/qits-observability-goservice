@@ -33,7 +33,7 @@ func makeSpan(service, spanID, name, status string, recvMs int64, payload string
 	}
 }
 
-func makeWorkspaceLog(repoID, wsID, service, body string, sev int32, sevText string, recvMs int64) telemetry.StoredLog {
+func makeWorkspaceLog(repo, wsID, service, body string, sev int32, sevText string, recvMs int64) telemetry.StoredLog {
 	return telemetry.StoredLog{
 		EpochNanos:       recvMs * 1_000_000,
 		SeverityNumber:   sev,
@@ -43,9 +43,11 @@ func makeWorkspaceLog(repoID, wsID, service, body string, sev int32, sevText str
 		Attributes:       map[string]string{},
 		ReceivedAtMillis: recvMs,
 		ResourceAttributes: map[string]string{
-			"service.name":       service,
-			"qits.repository.id": repoID,
-			"qits.workspace.id":  wsID,
+			"service.name":         service,
+			"qits.project.id":      projectA,
+			"qits.project.slug":    "proj",
+			"qits.repository.name": repo,
+			"qits.workspace.id":    wsID,
 		},
 	}
 }
@@ -213,7 +215,7 @@ func TestRingRotationTruncateAndIsolation(t *testing.T) {
 	}
 
 	// Verify StoreState reports evictions.
-	st, err := query.StoreState(ctx)
+	st, err := query.StoreState(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatalf("StoreState: %v", err)
 	}
@@ -244,7 +246,7 @@ func TestRingStatePersistenceAcrossRestart(t *testing.T) {
 			t.Fatalf("ring1 AddSpans %d: %v", i, err)
 		}
 	}
-	if err := ring1.RecordShed(ctx, telemetry.KindSpans, map[string]int64{"_service/svc-persist": 7}); err != nil {
+	if err := ring1.RecordShed(ctx, telemetry.KindSpans, map[telemetry.Source]int64{{Key: "_service/svc-persist"}: 7}); err != nil {
 		t.Fatalf("RecordShed: %v", err)
 	}
 
@@ -306,29 +308,29 @@ func TestWorkspaceTTLCleanupAndMaxSourceCap(t *testing.T) {
 	// Seed 1 service source + 2 workspace sources at t=0.
 	if err := ring.AddLogs(ctx, []telemetry.StoredLog{
 		makeServiceLog("qits-ci", "svc log", 9, "INFO", current.UnixMilli()),
-		makeWorkspaceLog("repo-1", "ws-old", "app", "old ws log", 9, "INFO", current.UnixMilli()),
-		makeWorkspaceLog("repo-1", "ws-fresh", "app", "fresh ws log", 9, "INFO", current.UnixMilli()),
+		makeWorkspaceLog("repo-1", "ws-10", "app", "old ws log", 9, "INFO", current.UnixMilli()),
+		makeWorkspaceLog("repo-1", "ws-11", "app", "fresh ws log", 9, "INFO", current.UnixMilli()),
 	}); err != nil {
 		t.Fatalf("AddLogs initial: %v", err)
 	}
 
-	// Advance 25 hours and touch only ws-fresh.
+	// Advance 25 hours and touch only ws-11.
 	current = current.Add(25 * time.Hour)
 	if err := ring.AddLogs(ctx, []telemetry.StoredLog{
-		makeWorkspaceLog("repo-1", "ws-fresh", "app", "fresh ws log 2", 9, "INFO", current.UnixMilli()),
+		makeWorkspaceLog("repo-1", "ws-11", "app", "fresh ws log 2", 9, "INFO", current.UnixMilli()),
 	}); err != nil {
-		t.Fatalf("AddLogs touch ws-fresh: %v", err)
+		t.Fatalf("AddLogs touch ws-11: %v", err)
 	}
 
 	dropped, err := ring.CleanupIdleWorkspaces(ctx)
 	if err != nil {
 		t.Fatalf("CleanupIdleWorkspaces: %v", err)
 	}
-	if len(dropped) != 1 || dropped[0] != "repo-1/ws-old" {
-		t.Fatalf("expected [repo-1/ws-old] dropped, got %v", dropped)
+	if len(dropped) != 1 || dropped[0] != "_workspace/proj/repo-1/ws-10" {
+		t.Fatalf("expected [_workspace/proj/repo-1/ws-10] dropped, got %v", dropped)
 	}
 
-	// Verify ws-old rows & partitions are gone while ws-fresh & _service/qits-ci remain.
+	// Verify ws-10 rows & partitions are gone while ws-11 & _service/qits-ci remain.
 	var remaining []string
 	rows, err := pool.Query(ctx, `SELECT DISTINCT source COLLATE "C" FROM telemetry_ring_state ORDER BY 1`)
 	if err != nil {
@@ -340,7 +342,7 @@ func TestWorkspaceTTLCleanupAndMaxSourceCap(t *testing.T) {
 		remaining = append(remaining, s)
 	}
 	rows.Close()
-	if len(remaining) != 2 || remaining[0] != "_service/qits-ci" || remaining[1] != "repo-1/ws-fresh" {
+	if len(remaining) != 2 || remaining[0] != "_service/qits-ci" || remaining[1] != "_workspace/proj/repo-1/ws-11" {
 		t.Fatalf("unexpected remaining sources after TTL cleanup: %v", remaining)
 	}
 
@@ -358,11 +360,11 @@ func TestWorkspaceTTLCleanupAndMaxSourceCap(t *testing.T) {
 		t.Fatalf("AddLogs ws-3: %v", err)
 	}
 
-	if err := ring.EnforceMaxSources(ctx, "repo-1/ws-3"); err != nil {
+	if err := ring.EnforceMaxSources(ctx, "_workspace/proj/repo-1/ws-3"); err != nil {
 		t.Fatalf("EnforceMaxSources: %v", err)
 	}
 
-	// Oldest workspace (ws-fresh) must be evicted; _service/qits-ci, ws-2, ws-3 must remain.
+	// Oldest workspace (ws-11) must be evicted; _service/qits-ci, ws-2, ws-3 must remain.
 	remaining = nil
 	rows, err = pool.Query(ctx, `SELECT DISTINCT source COLLATE "C" FROM telemetry_ring_state ORDER BY 1`)
 	if err != nil {
@@ -374,7 +376,7 @@ func TestWorkspaceTTLCleanupAndMaxSourceCap(t *testing.T) {
 		remaining = append(remaining, s)
 	}
 	rows.Close()
-	if len(remaining) != 3 || remaining[0] != "_service/qits-ci" || remaining[1] != "repo-1/ws-2" || remaining[2] != "repo-1/ws-3" {
+	if len(remaining) != 3 || remaining[0] != "_service/qits-ci" || remaining[1] != "_workspace/proj/repo-1/ws-2" || remaining[2] != "_workspace/proj/repo-1/ws-3" {
 		t.Fatalf("unexpected remaining sources after cap enforcement: %v", remaining)
 	}
 }
@@ -403,14 +405,14 @@ func TestMetricSeriesCapPerSource(t *testing.T) {
 		t.Fatalf("AddMetrics: %v", err)
 	}
 
-	metrics, err := query.MetricsIn(ctx, "_service/svc-m", "", "")
+	metrics, err := query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: "_service/svc-m"}, "", "")
 	if err != nil {
 		t.Fatalf("MetricsIn: %v", err)
 	}
 	if len(metrics) != 2 {
 		t.Fatalf("expected 2 metric series kept under cap=2, got %d", len(metrics))
 	}
-	st, err := query.StoreState(ctx)
+	st, err := query.StoreState(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatalf("StoreState: %v", err)
 	}
@@ -419,7 +421,7 @@ func TestMetricSeriesCapPerSource(t *testing.T) {
 	}
 
 	// Verify shedCount is omitted from TelemetrySourceDto JSON when zero.
-	sources, err := query.Sources(ctx)
+	sources, err := query.Sources(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatalf("Sources: %v", err)
 	}

@@ -50,7 +50,7 @@ func TestLoadShedderEdges(t *testing.T) {
 	errSpan := telemetry.StoredSpan{Status: "ERROR", ResourceAttributes: res}
 	ok := telemetry.StoredSpan{Status: "UNSET", ResourceAttributes: res}
 	kept, shed := sp.FilterSpans(ctx, []telemetry.StoredSpan{ok, ok, errSpan})
-	if len(kept) != 2 || shed["_service/svc"] != 1 {
+	if len(kept) != 2 || shed[telemetry.Source{Key: "_service/svc"}] != 1 {
 		t.Errorf("kept %d shed %v", len(kept), shed)
 	}
 	sp.Reset()

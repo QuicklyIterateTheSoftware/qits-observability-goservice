@@ -258,7 +258,8 @@ type SearchTelemetryRecordsRequest struct {
 	Until string `json:"until,omitempty"`
 	// At most this many records, 1..1000. Absent: 200.
 	Limit *int32 `json:"limit,omitempty"`
-	// A key from /telemetry/sources. Absent: every source.
+	// A key from /telemetry/sources. Absent: every source; a workspace's records then match only
+	// the groups with a condition on the resource key qits.workspace.id other than its absence.
 	Source string `json:"source,omitempty"`
 }
 
@@ -367,15 +368,18 @@ type TelemetryMetricSeriesPoint struct {
 	Negative   *TelemetryExponentialBuckets `json:"negative"`
 }
 
-// TelemetrySource: One addressable bucket of the telemetry buffer.
+// TelemetrySource: One addressable bucket of the telemetry buffer. A workspace's key is
+// _workspace/<project>/<repository>/ws-<id>.
 type TelemetrySource struct {
-	Key          string              `json:"key"`
-	Kind         TelemetrySourceKind `json:"kind"`
-	Label        string              `json:"label"`
-	RepositoryID *string             `json:"repositoryId"`
-	// The name the repository had at its newest release this service loaded; null when the bucket
-	// is no workspace's, or when no release of the repository has been loaded
-	RepoName         *string                  `json:"repoName"`
+	Key   string              `json:"key"`
+	Kind  TelemetrySourceKind `json:"kind"`
+	Label string              `json:"label"`
+	// What the parameter repositoryId takes: <project>/<name> of a workspace's repository; null
+	// when the bucket is no workspace's
+	RepositoryID *string `json:"repositoryId"`
+	// The name alone of a workspace's repository; null when the bucket is no workspace's
+	RepoName *string `json:"repoName"`
+	// What the parameter workspaceId takes: ws-<id>; null when the bucket is no workspace's
 	WorkspaceID      *string                  `json:"workspaceId"`
 	Services         []TelemetrySourceService `json:"services"`
 	Spans            int32                    `json:"spans"`
@@ -1009,8 +1013,8 @@ func (c ListTelemetryErrorsCall) Limit() (*int32, error) {
 	return apicall.Optional(c.isListTelemetryErrorsCall, "query", "limit", apicall.Int32)
 }
 
-// RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
-// workspace: its repository's id.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c ListTelemetryErrorsCall) RepositoryID() string {
 	return c.isListTelemetryErrorsCall.Text("query", "repositoryId")
 }
@@ -1037,7 +1041,8 @@ func (c ListTelemetryErrorsCall) SinceMinutes() (*int32, error) {
 }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
-// such as _service/qits-ci. Wins over repositoryId and workspaceId.
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c ListTelemetryErrorsCall) Source() string {
 	return c.isListTelemetryErrorsCall.Text("query", "source")
 }
@@ -1047,8 +1052,8 @@ func (c ListTelemetryErrorsCall) HasSource() bool {
 	return c.isListTelemetryErrorsCall.Given("query", "source")
 }
 
-// WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
-// workspace: its id.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c ListTelemetryErrorsCall) WorkspaceID() string {
 	return c.isListTelemetryErrorsCall.Text("query", "workspaceId")
 }
@@ -1127,7 +1132,8 @@ func (c SearchTelemetryLogsCall) HasQuery() bool {
 	return c.isSearchTelemetryLogsCall.Given("query", "query")
 }
 
-// RepositoryID is the query parameter repositoryId.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c SearchTelemetryLogsCall) RepositoryID() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "repositoryId")
 }
@@ -1152,7 +1158,10 @@ func (c SearchTelemetryLogsCall) SinceMinutes() (*int32, error) {
 	return apicall.Optional(c.isSearchTelemetryLogsCall, "query", "sinceMinutes", apicall.Int32)
 }
 
-// Source is the query parameter source.
+// Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist. Without any of the three, the
+// logs of every service, and no workspace's.
 func (c SearchTelemetryLogsCall) Source() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "source")
 }
@@ -1172,7 +1181,8 @@ func (c SearchTelemetryLogsCall) HasTraceID() bool {
 	return c.isSearchTelemetryLogsCall.Given("query", "traceId")
 }
 
-// WorkspaceID is the query parameter workspaceId.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c SearchTelemetryLogsCall) WorkspaceID() string {
 	return c.isSearchTelemetryLogsCall.Text("query", "workspaceId")
 }
@@ -1227,8 +1237,8 @@ func (c ListTelemetryMetricsCall) HasName() bool {
 	return c.isListTelemetryMetricsCall.Given("query", "name")
 }
 
-// RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
-// workspace: its repository's id.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c ListTelemetryMetricsCall) RepositoryID() string {
 	return c.isListTelemetryMetricsCall.Text("query", "repositoryId")
 }
@@ -1249,7 +1259,8 @@ func (c ListTelemetryMetricsCall) HasService() bool {
 }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
-// such as _service/qits-ci. Wins over repositoryId and workspaceId.
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c ListTelemetryMetricsCall) Source() string {
 	return c.isListTelemetryMetricsCall.Text("query", "source")
 }
@@ -1259,8 +1270,8 @@ func (c ListTelemetryMetricsCall) HasSource() bool {
 	return c.isListTelemetryMetricsCall.Given("query", "source")
 }
 
-// WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
-// workspace: its id.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c ListTelemetryMetricsCall) WorkspaceID() string {
 	return c.isListTelemetryMetricsCall.Text("query", "workspaceId")
 }
@@ -1319,8 +1330,8 @@ func (c ListTelemetryMetricSeriesCall) HasName() bool {
 	return c.isListTelemetryMetricSeriesCall.Given("query", "name")
 }
 
-// RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
-// workspace: its repository's id.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c ListTelemetryMetricSeriesCall) RepositoryID() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "repositoryId")
 }
@@ -1341,7 +1352,8 @@ func (c ListTelemetryMetricSeriesCall) HasService() bool {
 }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
-// such as _service/qits-ci. Wins over repositoryId and workspaceId.
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c ListTelemetryMetricSeriesCall) Source() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "source")
 }
@@ -1351,8 +1363,8 @@ func (c ListTelemetryMetricSeriesCall) HasSource() bool {
 	return c.isListTelemetryMetricSeriesCall.Given("query", "source")
 }
 
-// WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
-// workspace: its id.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c ListTelemetryMetricSeriesCall) WorkspaceID() string {
 	return c.isListTelemetryMetricSeriesCall.Text("query", "workspaceId")
 }
@@ -1446,8 +1458,8 @@ func (c ListSlowSpansCall) Limit() (*int32, error) {
 	return apicall.Optional(c.isListSlowSpansCall, "query", "limit", apicall.Int32)
 }
 
-// RepositoryID is the query parameter repositoryId. With workspaceId, the bucket of one
-// workspace: its repository's id.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c ListSlowSpansCall) RepositoryID() string {
 	return c.isListSlowSpansCall.Text("query", "repositoryId")
 }
@@ -1476,7 +1488,8 @@ func (c ListSlowSpansCall) Sort() string { return c.isListSlowSpansCall.Text("qu
 func (c ListSlowSpansCall) HasSort() bool { return c.isListSlowSpansCall.Given("query", "sort") }
 
 // Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
-// such as _service/qits-ci. Wins over repositoryId and workspaceId.
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c ListSlowSpansCall) Source() string { return c.isListSlowSpansCall.Text("query", "source") }
 
 // HasSource reports whether the call has the parameter source, be it empty.
@@ -1488,8 +1501,8 @@ func (c ListSlowSpansCall) ThresholdMs() (*int64, error) {
 	return apicall.Optional(c.isListSlowSpansCall, "query", "thresholdMs", apicall.Int64)
 }
 
-// WorkspaceID is the query parameter workspaceId. With repositoryId, the bucket of one
-// workspace: its id.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c ListSlowSpansCall) WorkspaceID() string {
 	return c.isListSlowSpansCall.Text("query", "workspaceId")
 }
@@ -1592,7 +1605,8 @@ func (c ListTelemetryTracesCall) Limit() (*int32, error) {
 	return apicall.Optional(c.isListTelemetryTracesCall, "query", "limit", apicall.Int32)
 }
 
-// RepositoryID is the query parameter repositoryId.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c ListTelemetryTracesCall) RepositoryID() string {
 	return c.isListTelemetryTracesCall.Text("query", "repositoryId")
 }
@@ -1627,7 +1641,9 @@ func (c ListTelemetryTracesCall) HasSort() bool {
 	return c.isListTelemetryTracesCall.Given("query", "sort")
 }
 
-// Source is the query parameter source.
+// Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c ListTelemetryTracesCall) Source() string {
 	return c.isListTelemetryTracesCall.Text("query", "source")
 }
@@ -1642,7 +1658,8 @@ func (c ListTelemetryTracesCall) ThresholdMs() (*int64, error) {
 	return apicall.Optional(c.isListTelemetryTracesCall, "query", "thresholdMs", apicall.Int64)
 }
 
-// WorkspaceID is the query parameter workspaceId.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c ListTelemetryTracesCall) WorkspaceID() string {
 	return c.isListTelemetryTracesCall.Text("query", "workspaceId")
 }
@@ -1691,7 +1708,8 @@ func (c GetTelemetryTraceCall) TraceID() string {
 	return c.isGetTelemetryTraceCall.Text("path", "traceId")
 }
 
-// RepositoryID is the query parameter repositoryId.
+// RepositoryID is the query parameter repositoryId. With workspaceId, one workspace: the name
+// of its repository, such as qits-qits, or <project>/<name>. An id (UUID) finds nothing.
 func (c GetTelemetryTraceCall) RepositoryID() string {
 	return c.isGetTelemetryTraceCall.Text("query", "repositoryId")
 }
@@ -1701,7 +1719,9 @@ func (c GetTelemetryTraceCall) HasRepositoryID() bool {
 	return c.isGetTelemetryTraceCall.Given("query", "repositoryId")
 }
 
-// Source is the query parameter source.
+// Source is the query parameter source. The bucket: a key as `qits observe sources` lists it,
+// such as _service/qits-ci. Wins over repositoryId and workspaceId. A workspace of a project
+// the caller may not read answers as one that does not exist.
 func (c GetTelemetryTraceCall) Source() string {
 	return c.isGetTelemetryTraceCall.Text("query", "source")
 }
@@ -1711,7 +1731,8 @@ func (c GetTelemetryTraceCall) HasSource() bool {
 	return c.isGetTelemetryTraceCall.Given("query", "source")
 }
 
-// WorkspaceID is the query parameter workspaceId.
+// WorkspaceID is the query parameter workspaceId. With repositoryId, one workspace: ws-<id>,
+// such as ws-1000089, or the id alone.
 func (c GetTelemetryTraceCall) WorkspaceID() string {
 	return c.isGetTelemetryTraceCall.Text("query", "workspaceId")
 }

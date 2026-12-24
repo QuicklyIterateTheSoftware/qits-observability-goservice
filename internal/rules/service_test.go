@@ -157,13 +157,18 @@ func TestServiceOfferKeepsOnlyWhatALiveRuleReadsAndFlushes(t *testing.T) {
 		Positive: &telemetry.ExponentialBuckets{Offset: 0, Counts: []int64{2}}, Negative: &telemetry.ExponentialBuckets{Offset: 1, Counts: []int64{0}}}
 	explicit := &telemetry.HistogramData{Count: 1, Sum: f64Ptr(0.5), Bounds: []float64{1}, Counts: []int64{1, 0}}
 	at := now.Add(-time.Minute)
+	workspace := map[string]string{"service.name": "qits-svc", "qits.project.id": "00000000-0000-4000-8000-0000000000a1",
+		"qits.project.slug": "proj", "qits.repository.name": "repo", "qits.workspace.id": "ws-1"}
+	unnamed := map[string]string{"service.name": "qits-svc", "qits.workspace.id": "ws-1"}
 	svc.Offer([]telemetry.MetricPoint{
+		{Name: "g", Type: "GAUGE", ResourceAttributes: workspace, EpochNanos: at.UnixNano(), Value: 9},
+		{Name: "g", Type: "GAUGE", ResourceAttributes: unnamed, EpochNanos: at.UnixNano(), Value: 9},
 		{Name: "lat", Type: "HISTOGRAM", ResourceAttributes: map[string]string{"service.name": "someone-else"}, Attributes: map[string]string{"route": "a"}},
 		{Name: "other", Type: "GAUGE", ResourceAttributes: res},
 		{Name: "lat", Type: "HISTOGRAM", ResourceAttributes: res, Attributes: map[string]string{"route": "b"}, Histogram: explicit},
 	})
 	if svc.FlushPoints(ctx) != 0 {
-		t.Fatal("kept a point of another source, metric or route")
+		t.Fatal("kept a point of a workspace, or of another source, metric or route")
 	}
 	svc.Offer([]telemetry.MetricPoint{
 		{Name: "lat", Type: "EXPONENTIAL_HISTOGRAM", Temporality: strPtr("DELTA"), ResourceAttributes: res,

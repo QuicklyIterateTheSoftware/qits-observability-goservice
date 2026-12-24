@@ -1,12 +1,12 @@
 {
   "sources": [
     {
-      "key": "00000000-0000-4000-8000-0000000000a1/feature-invoices",
+      "key": "_workspace/contract/qits-example-service/ws-1000089",
       "kind": "WORKSPACE",
-      "label": "feature-invoices",
-      "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+      "label": "contract/qits-example-service/ws-1000089",
+      "repositoryId": "contract/qits-example-service",
       "repoName": "qits-example-service",
-      "workspaceId": "feature-invoices",
+      "workspaceId": "ws-1000089",
       "services": [
         {
           "name": "qits-example",
@@ -18,17 +18,17 @@
       "spans": 0,
       "logs": 1,
       "metricSeries": 0,
-      "bytes": 478,
+      "bytes": 686,
       "oldestReceivedAt": "2026-01-01T00:00:00Z",
       "newestReceivedAt": "2026-01-01T00:00:00Z"
     },
     {
-      "key": "00000000-0000-4000-8000-0000000000a2/feature-invoices",
+      "key": "_workspace/qits/qits-example-service/ws-1000090",
       "kind": "WORKSPACE",
-      "label": "feature-invoices",
-      "repositoryId": "00000000-0000-4000-8000-0000000000a2",
-      "repoName": null,
-      "workspaceId": "feature-invoices",
+      "label": "qits/qits-example-service/ws-1000090",
+      "repositoryId": "qits/qits-example-service",
+      "repoName": "qits-example-service",
+      "workspaceId": "ws-1000090",
       "services": [
         {
           "name": "qits-example",
@@ -40,7 +40,7 @@
       "spans": 0,
       "logs": 1,
       "metricSeries": 0,
-      "bytes": 478,
+      "bytes": 678,
       "oldestReceivedAt": "2026-01-01T00:00:00Z",
       "newestReceivedAt": "2026-01-01T00:00:00Z"
     }

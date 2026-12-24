@@ -637,7 +637,7 @@ func TestTelemetry(t *testing.T) {
 		if rows[1].Fingerprint != nil {
 			t.Error("null fingerprint lost")
 		}
-		all, err := q.ListAllLogs(ctx)
+		all, err := q.ListLogsBySources(ctx, []string{"lg", "lg2", "none"})
 		must(t, err)
 		eq(t, "all", len(all), 3)
 		eq(t, "epoch order", all[0].Body, "first")
@@ -795,7 +795,7 @@ func allCalls(q *store.Queries, ctx context.Context) []call {
 		{"DeleteMetricDeclarationsWithoutPoints", func() error { return q.DeleteMetricDeclarationsWithoutPoints(ctx, "") }},
 		{"DeleteRingStateBySource", func() error { return q.DeleteRingStateBySource(ctx, "") }},
 		{"GetRingStateForUpdate", func() error { _, err := q.GetRingStateForUpdate(ctx, store.GetRingStateForUpdateParams{}); return err }},
-		{"ListAllLogs", func() error { _, err := q.ListAllLogs(ctx); return err }},
+		{"ListAllLogs", func() error { _, err := q.ListLogsBySources(ctx, []string{"lg", "lg2", "none"}); return err }},
 		{"ListDeclaredMetricSeries", func() error { _, err := q.ListDeclaredMetricSeries(ctx); return err }},
 		{"ListIdleWorkspaceSources", func() error { _, err := q.ListIdleWorkspaceSources(ctx, time.Time{}); return err }},
 		{"ListLatestMetricsBySource", func() error { _, err := q.ListLatestMetricsBySource(ctx, ""); return err }},

@@ -108,7 +108,7 @@ func (q *Queries) DeleteRingStateBySource(ctx context.Context, source string) er
 }
 
 const getRingStateForUpdate = `-- name: GetRingStateForUpdate :one
-SELECT source, kind, partition_key, current_segment, current_segment_bytes, segment_bytes, segment_counts, total_bytes, evicted_count, dropped_series_count, shed_count, is_workspace, last_seen_at, created_at FROM telemetry_ring_state
+SELECT source, kind, partition_key, current_segment, current_segment_bytes, segment_bytes, segment_counts, total_bytes, evicted_count, dropped_series_count, shed_count, is_workspace, last_seen_at, created_at, project_id FROM telemetry_ring_state
 WHERE source = $1 AND kind = $2
 FOR UPDATE
 `
@@ -136,52 +136,9 @@ func (q *Queries) GetRingStateForUpdate(ctx context.Context, arg GetRingStateFor
 		&i.IsWorkspace,
 		&i.LastSeenAt,
 		&i.CreatedAt,
+		&i.ProjectID,
 	)
 	return i, err
-}
-
-const listAllLogs = `-- name: ListAllLogs :many
-SELECT source, segment, seq, epoch_nanos, severity_number, severity_text,
-       body, trace_id, span_id, service_name, fingerprint,
-       attributes, resource_attributes, received_at_millis, size_bytes
-FROM telemetry_logs
-ORDER BY epoch_nanos ASC, seq ASC
-`
-
-func (q *Queries) ListAllLogs(ctx context.Context) ([]TelemetryLog, error) {
-	rows, err := q.db.Query(ctx, listAllLogs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []TelemetryLog
-	for rows.Next() {
-		var i TelemetryLog
-		if err := rows.Scan(
-			&i.Source,
-			&i.Segment,
-			&i.Seq,
-			&i.EpochNanos,
-			&i.SeverityNumber,
-			&i.SeverityText,
-			&i.Body,
-			&i.TraceID,
-			&i.SpanID,
-			&i.ServiceName,
-			&i.Fingerprint,
-			&i.Attributes,
-			&i.ResourceAttributes,
-			&i.ReceivedAtMillis,
-			&i.SizeBytes,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listDeclaredMetricSeries = `-- name: ListDeclaredMetricSeries :many
@@ -356,6 +313,51 @@ func (q *Queries) ListLogsBySource(ctx context.Context, source string) ([]Teleme
 	return items, nil
 }
 
+const listLogsBySources = `-- name: ListLogsBySources :many
+SELECT source, segment, seq, epoch_nanos, severity_number, severity_text,
+       body, trace_id, span_id, service_name, fingerprint,
+       attributes, resource_attributes, received_at_millis, size_bytes
+FROM telemetry_logs
+WHERE source = ANY($1::text[])
+ORDER BY epoch_nanos ASC, seq ASC
+`
+
+func (q *Queries) ListLogsBySources(ctx context.Context, sources []string) ([]TelemetryLog, error) {
+	rows, err := q.db.Query(ctx, listLogsBySources, sources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TelemetryLog
+	for rows.Next() {
+		var i TelemetryLog
+		if err := rows.Scan(
+			&i.Source,
+			&i.Segment,
+			&i.Seq,
+			&i.EpochNanos,
+			&i.SeverityNumber,
+			&i.SeverityText,
+			&i.Body,
+			&i.TraceID,
+			&i.SpanID,
+			&i.ServiceName,
+			&i.Fingerprint,
+			&i.Attributes,
+			&i.ResourceAttributes,
+			&i.ReceivedAtMillis,
+			&i.SizeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMetricDeclarationsBySource = `-- name: ListMetricDeclarationsBySource :many
 SELECT name, metadata
 FROM telemetry_metric_declarations
@@ -474,7 +476,7 @@ func (q *Queries) ListMetricSeriesBySource(ctx context.Context, source string) (
 }
 
 const listRingStates = `-- name: ListRingStates :many
-SELECT source, kind, partition_key, current_segment, current_segment_bytes, segment_bytes, segment_counts, total_bytes, evicted_count, dropped_series_count, shed_count, is_workspace, last_seen_at, created_at FROM telemetry_ring_state
+SELECT source, kind, partition_key, current_segment, current_segment_bytes, segment_bytes, segment_counts, total_bytes, evicted_count, dropped_series_count, shed_count, is_workspace, last_seen_at, created_at, project_id FROM telemetry_ring_state
 ORDER BY source ASC, kind ASC
 `
 
@@ -502,6 +504,7 @@ func (q *Queries) ListRingStates(ctx context.Context) ([]TelemetryRingState, err
 			&i.IsWorkspace,
 			&i.LastSeenAt,
 			&i.CreatedAt,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -629,6 +632,36 @@ func (q *Queries) ListSourceSpanStats(ctx context.Context) ([]ListSourceSpanStat
 			&i.OldestMs,
 			&i.NewestMs,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSources = `-- name: ListSources :many
+SELECT DISTINCT source, project_id FROM telemetry_ring_state
+ORDER BY source ASC
+`
+
+type ListSourcesRow struct {
+	Source    string
+	ProjectID string
+}
+
+func (q *Queries) ListSources(ctx context.Context) ([]ListSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSourcesRow
+	for rows.Next() {
+		var i ListSourcesRow
+		if err := rows.Scan(&i.Source, &i.ProjectID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

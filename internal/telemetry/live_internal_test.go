@@ -40,7 +40,7 @@ func everything(t *testing.T) *Filter {
 }
 
 func TestLiveConnFramesGoOutInOrder(t *testing.T) {
-	c := newLiveConn("c", 8)
+	c := newLiveConn("c", 8, AllWorkspaces())
 	c.offer("a")
 	c.offer("b")
 	c.offer("c")
@@ -53,7 +53,7 @@ func TestLiveConnFramesGoOutInOrder(t *testing.T) {
 }
 
 func TestLiveConnAFullQueueDropsAndSaysSoOnceWhenItDrains(t *testing.T) {
-	c := newLiveConn("c", 3)
+	c := newLiveConn("c", 3, AllWorkspaces())
 	for i := 0; i < 10; i++ {
 		c.offer("r" + string(rune('0'+i)))
 	}
@@ -67,7 +67,7 @@ func TestLiveConnAFullQueueDropsAndSaysSoOnceWhenItDrains(t *testing.T) {
 }
 
 func TestLiveConnANoticeIsNeverDropped(t *testing.T) {
-	c := newLiveConn("c", 1)
+	c := newLiveConn("c", 1, AllWorkspaces())
 	c.offer("r0")
 	c.offer("r1")
 	c.notice(`{"error":"x"}`)
@@ -77,7 +77,7 @@ func TestLiveConnANoticeIsNeverDropped(t *testing.T) {
 }
 
 func TestLiveConnRecordsTheDispatcherLostAreReportedOnAnIdleConnection(t *testing.T) {
-	c := newLiveConn("c", 4)
+	c := newLiveConn("c", 4, AllWorkspaces())
 	c.addDropped(0)
 	if got := drain(c); got != nil {
 		t.Errorf("nothing lost, nothing said: %v", got)
@@ -94,7 +94,7 @@ func TestLiveConnRecordsTheDispatcherLostAreReportedOnAnIdleConnection(t *testin
 }
 
 func TestLiveConnAClosedConnectionTakesNothingMore(t *testing.T) {
-	c := newLiveConn("c", 4)
+	c := newLiveConn("c", 4, AllWorkspaces())
 	c.offer("r0")
 	c.close()
 	c.offer("r1")
@@ -106,11 +106,11 @@ func TestLiveConnAClosedConnectionTakesNothingMore(t *testing.T) {
 }
 
 func TestLiveConnFilterDefaultsToNothing(t *testing.T) {
-	c := newLiveConn("c", 1)
+	c := newLiveConn("c", 1, AllWorkspaces())
 	if c.getFilter() != FilterNothing {
 		t.Error("a new connection subscribes to nothing")
 	}
-	c.filter.Store(nil)
+	c.subscribe(nil)
 	if c.getFilter() != FilterNothing {
 		t.Error("a cleared filter reads as nothing")
 	}
@@ -131,8 +131,8 @@ func TestNewLiveFeedDefaultsAndClose(t *testing.T) {
 }
 
 func addConn(lf *LiveFeed, id string, f *Filter, maxQ int) *liveConn {
-	c := newLiveConn(id, maxQ)
-	c.filter.Store(f)
+	c := newLiveConn(id, maxQ, AllWorkspaces())
+	c.subscribe(f)
 	lf.mu.Lock()
 	lf.connections[id] = c
 	lf.mu.Unlock()
@@ -252,7 +252,7 @@ func TestLiveFeedCountsWhatAFullDispatcherDropped(t *testing.T) {
 func TestLiveFeedHandleSubscribe(t *testing.T) {
 	lf := NewLiveFeed(4, 4, nil)
 	defer lf.Close()
-	c := newLiveConn("c", 4)
+	c := newLiveConn("c", 4, AllWorkspaces())
 	lf.handleSubscribe(c, []byte(`{"subscribe":[{"conditions":[]}]}`))
 	if c.getFilter().IsEmpty() {
 		t.Error("the subscription was not applied")
@@ -272,7 +272,7 @@ func TestLiveFeedHandleSubscribe(t *testing.T) {
 func TestLiveFeedServeWS(t *testing.T) {
 	lf := NewLiveFeed(16, 16, nil)
 	defer lf.Close()
-	srv := httptest.NewServer(http.HandlerFunc(lf.ServeWS))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { lf.ServeWS(w, r, AllWorkspaces()) }))
 	defer srv.Close()
 
 	// A plain HTTP request is refused by the upgrade and leaves no connection behind.
@@ -345,5 +345,65 @@ func TestLiveFeedServeWS(t *testing.T) {
 			t.Fatal("the closed connection was never unregistered")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestLiveFeedKeepsAWorkspaceFromWhoMayNotSeeIt(t *testing.T) {
+	const projectA, projectB = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b2"
+	inProject := func(id string) Scope { return WorkspacesIn(func(p string) bool { return p == id }) }
+	byWorkspace := `{"field":"resource","key":"qits.workspace.id","op":"exact","value":"ws-1"}`
+	subscribers := []struct {
+		name, groups string
+		scope        Scope
+		sees         bool
+	}{
+		{"own project, by the workspace", byWorkspace, inProject(projectA), true},
+		{"unbound, by the workspace", byWorkspace, AllWorkspaces(), true},
+		{"unbound, everything", ``, AllWorkspaces(), false},
+		{"own project, everything", ``, inProject(projectA), false},
+		{"other project, by the workspace", byWorkspace, inProject(projectB), false},
+		{"nobody, by the workspace", byWorkspace, NoWorkspaces(), false},
+	}
+	res := map[string]string{"service.name": "svc", ProjectIDAttribute: projectA, ProjectAttribute: "proj",
+		RepositoryNameAttribute: "repo", WorkspaceAttribute: "ws-1"}
+	publish := func(lf *LiveFeed) {
+		lf.PublishSpans([]StoredSpan{{Name: "s", ResourceAttributes: res}})
+		lf.PublishLogs([]StoredLog{{Body: "l", ResourceAttributes: res}})
+		lf.PublishMetrics([]MetricPoint{{Name: "m", ResourceAttributes: res}})
+	}
+	connect := func(lf *LiveFeed) []*liveConn {
+		conns := make([]*liveConn, len(subscribers))
+		for i, s := range subscribers {
+			f, err := ParseSubscribeFrame([]byte(`{"subscribe":[{"conditions":[` + s.groups + `]}]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			conns[i] = newLiveConn(s.name, 16, s.scope)
+			conns[i].subscribe(f)
+			lf.connections[s.name] = conns[i]
+		}
+		return conns
+	}
+
+	lf := NewLiveFeed(16, 16, nil)
+	defer lf.Close()
+	conns := connect(lf)
+	last := addConn(lf, "last", everything(t), 16)
+	publish(lf)
+	lf.PublishLogs([]StoredLog{{Body: "end", ResourceAttributes: map[string]string{"service.name": "svc"}}})
+	waitFrames(t, last, 1)
+	overloaded := &LiveFeed{queueSize: 4, log: slog.Default(), connections: map[string]*liveConn{},
+		dispatchCh: make(chan func()), stopCh: make(chan struct{})}
+	dropping := connect(overloaded)
+	publish(overloaded)
+
+	for i, s := range subscribers {
+		frames := drain(conns[i])
+		if named := strings.Contains(strings.Join(frames, "\n"), "ws-1"); named != s.sees || s.sees && len(frames) != 3 {
+			t.Errorf("%s: %v", s.name, frames)
+		}
+		if got := strings.Join(drain(dropping[i]), "\n"); (got != "") != s.sees {
+			t.Errorf("%s: the dropped count says %q", s.name, got)
+		}
 	}
 }

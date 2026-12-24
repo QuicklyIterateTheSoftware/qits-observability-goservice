@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-observability-goservice/internal/desk"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 )
@@ -210,6 +211,29 @@ func (n *names) slugs(ctx context.Context, held []string) map[string]string {
 		out[p.ID] = p.Slug
 	}
 	return out
+}
+
+// platformProject is the id of the project with the slug desk.PlatformProject,
+// exactly; "" when there is none or the list cannot be read now.
+func (n *names) platformProject(ctx context.Context) string {
+	n.mu.Lock()
+	pause := !n.failed.IsZero() && n.now().Sub(n.failed) < projectsPause
+	n.mu.Unlock()
+	if n.projects == nil || pause {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, slugWait)
+	defer cancel()
+	all, err := n.list(ctx, false)
+	if err != nil {
+		return ""
+	}
+	for _, p := range all {
+		if p.Slug == desk.PlatformProject {
+			return p.ID
+		}
+	}
+	return ""
 }
 
 // shown are the answers for list, with their projects' slugs.

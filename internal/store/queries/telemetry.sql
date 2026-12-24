@@ -2,6 +2,10 @@
 SELECT * FROM telemetry_ring_state
 ORDER BY source ASC, kind ASC;
 
+-- name: ListSources :many
+SELECT DISTINCT source, project_id FROM telemetry_ring_state
+ORDER BY source ASC;
+
 -- name: GetRingStateForUpdate :one
 SELECT * FROM telemetry_ring_state
 WHERE source = $1 AND kind = $2
@@ -86,11 +90,12 @@ FROM telemetry_logs
 WHERE source = $1
 ORDER BY seq ASC;
 
--- name: ListAllLogs :many
+-- name: ListLogsBySources :many
 SELECT source, segment, seq, epoch_nanos, severity_number, severity_text,
        body, trace_id, span_id, service_name, fingerprint,
        attributes, resource_attributes, received_at_millis, size_bytes
 FROM telemetry_logs
+WHERE source = ANY(sqlc.arg('sources')::text[])
 ORDER BY epoch_nanos ASC, seq ASC;
 
 -- name: ListLatestMetricsBySource :many

@@ -179,7 +179,7 @@ func Register(mux Mux, d Deps) {
 		decoded := telemetry.DecodeSpans(req, nowFn().UnixMilli())
 		kept := decoded
 		if d.Shedder != nil {
-			var shed map[string]int64
+			var shed map[telemetry.Source]int64
 			kept, shed = d.Shedder.FilterSpans(r.Context(), decoded)
 			if len(shed) > 0 && d.Ring != nil {
 				if err := d.Ring.RecordShed(r.Context(), telemetry.KindSpans, shed); err != nil {
@@ -220,7 +220,7 @@ func Register(mux Mux, d Deps) {
 		stamped := fp.Stamp(mapped)
 		kept := stamped
 		if d.Shedder != nil {
-			var shed map[string]int64
+			var shed map[telemetry.Source]int64
 			kept, shed = d.Shedder.FilterLogs(r.Context(), stamped)
 			if len(shed) > 0 && d.Ring != nil {
 				if err := d.Ring.RecordShed(r.Context(), telemetry.KindLogs, shed); err != nil {
@@ -287,7 +287,7 @@ func Register(mux Mux, d Deps) {
 			writeError(w, http.StatusServiceUnavailable, "live stream unavailable")
 			return
 		}
-		d.LiveFeed.ServeWS(w, r)
+		d.LiveFeed.ServeWS(w, r, scopeOf(r.Context(), named))
 	}))
 
 	// The operations of docs/openapi.yml.

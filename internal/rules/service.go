@@ -217,12 +217,6 @@ func (s *Service) RepositoriesNamed(ctx context.Context, name string) ([]Reposit
 	return s.Store.RepositoriesNamed(ctx, name)
 }
 
-// RepositoryNames are the names of the repositories with the ids, by id; one
-// without a loaded release is missing.
-func (s *Service) RepositoryNames(ctx context.Context, ids []string) (map[string]string, error) {
-	return s.Store.RepositoryNames(ctx, ids)
-}
-
 // Get implements GET /observability/api/rules/{repositoryId}/{ruleId}.
 func (s *Service) Get(ctx context.Context, repositoryID, ruleID string) (MetricRule, []MetricRuleTransitionDto, []MetricRuleValueDto, error) {
 	rule, err := s.Store.Find(ctx, repositoryID, ruleID)
@@ -519,7 +513,7 @@ func (s *Service) refreshAndSeed(ctx context.Context, repositoryID string) {
 		if !r.Live() || r.Definition.Metric == nil {
 			continue
 		}
-		history, err := s.Query.MetricHistoryIn(ctx, r.SourceKey(), *r.Definition.Metric, r.Definition.Where)
+		history, err := s.Query.MetricHistoryIn(ctx, telemetry.NoWorkspaces(), telemetry.Bucket{Source: r.SourceKey()}, *r.Definition.Metric, r.Definition.Where)
 		if err != nil {
 			continue
 		}

@@ -175,6 +175,7 @@ type TelemetryRingState struct {
 	IsWorkspace         bool
 	LastSeenAt          time.Time
 	CreatedAt           time.Time
+	ProjectID           string
 }
 
 type TelemetrySpan struct {

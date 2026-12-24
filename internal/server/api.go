@@ -11,6 +11,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-observability-goservice/internal/desk"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
@@ -93,17 +94,31 @@ func thresholdOf(ms *int64, err error, otherwise int64) int64 {
 	return *ms
 }
 
-// bucketOf is the key of the bucket a request names; the message is not empty
-// when it names none, which is a mistake and no empty bucket.
-func bucketOf(source, repositoryID, workspaceID string) (key, refused string) {
+// bucketOf is the bucket a request names; the message is not empty when it
+// names none, which is a mistake and no empty bucket.
+func bucketOf(source, repositoryID, workspaceID string) (bucket telemetry.Bucket, refused string) {
 	named := func(s string) bool { return strings.TrimSpace(s) != "" }
 	switch repository, workspace := named(repositoryID), named(workspaceID); {
 	case named(source), repository && workspace:
-		return telemetry.SourceKey(source, repositoryID, workspaceID), ""
+		return telemetry.Bucket{Source: source, Repository: repositoryID, Workspace: workspaceID}, ""
 	case repository || workspace:
-		return "", "repositoryId and workspaceId go together: give both, or source"
+		return bucket, "repositoryId and workspaceId go together: give both, or source"
 	}
-	return "", "name the bucket: source (a key as the list of sources has it), or repositoryId with workspaceId"
+	return bucket, "name the bucket: source (a key as the list of sources has it), or repositoryId with workspaceId"
+}
+
+// scope is whose workspaces the caller sees (package desk). Every read of
+// telemetry takes it.
+func (a *api) scope(ctx context.Context) telemetry.Scope { return scopeOf(ctx, a.named) }
+
+func scopeOf(ctx context.Context, named *names) telemetry.Scope {
+	if desk.Unbound(ctx) {
+		return telemetry.AllWorkspaces()
+	}
+	if desk.Bound(ctx) && desk.HasAnyRole(ctx, desk.RoleDesk) {
+		ctx = desk.WithPlatform(ctx, named.platformProject(ctx))
+	}
+	return telemetry.WorkspacesIn(func(projectID string) bool { return desk.InProject(ctx, projectID) })
 }
 
 func filled(s string) *string {
@@ -114,7 +129,7 @@ func filled(s string) *string {
 }
 
 func (a *api) GetTelemetryStore(ctx context.Context, _ apigen.GetTelemetryStoreCall) (none apigen.GetTelemetryStoreAnswer, _ error) {
-	state, err := a.d.Query.StoreState(ctx)
+	state, err := a.d.Query.StoreState(ctx, a.scope(ctx))
 	if err != nil {
 		return none, &failure{"getTelemetryStore", "failed reading store state", err}
 	}
@@ -122,38 +137,11 @@ func (a *api) GetTelemetryStore(ctx context.Context, _ apigen.GetTelemetryStoreC
 }
 
 func (a *api) ListTelemetrySources(ctx context.Context, _ apigen.ListTelemetrySourcesCall) (none apigen.ListTelemetrySourcesAnswer, _ error) {
-	sources, err := a.d.Query.Sources(ctx)
+	sources, err := a.d.Query.Sources(ctx, a.scope(ctx))
 	if err != nil {
-		return none, &failure{"listTelemetrySources", "failed listing sources", err}
-	}
-	if err := a.nameRepositories(ctx, sources); err != nil {
 		return none, &failure{"listTelemetrySources", "failed listing sources", err}
 	}
 	return apigen.ListTelemetrySources200(apigen.ListTelemetrySourcesResponse{Sources: sources}), nil
-}
-
-// nameRepositories sets the repository's name of each workspace bucket, as the
-// loaded releases have it: one query of this service's own database for all.
-func (a *api) nameRepositories(ctx context.Context, sources []telemetry.TelemetrySourceDto) error {
-	var ids []string
-	for _, s := range sources {
-		if s.RepositoryID != nil {
-			ids = append(ids, *s.RepositoryID)
-		}
-	}
-	if len(ids) == 0 || a.d.Rules == nil {
-		return nil
-	}
-	names, err := a.d.Rules.RepositoryNames(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for i, s := range sources {
-		if s.RepositoryID != nil {
-			sources[i].RepoName = filled(names[*s.RepositoryID])
-		}
-	}
-	return nil
 }
 
 func (a *api) ListTelemetryErrors(ctx context.Context, call apigen.ListTelemetryErrorsCall) (none apigen.ListTelemetryErrorsAnswer, _ error) {
@@ -169,7 +157,7 @@ func (a *api) ListTelemetryErrors(ctx context.Context, call apigen.ListTelemetry
 	if refused != "" {
 		return apigen.ListTelemetryErrors400(why(refused)), nil
 	}
-	page, err := a.d.Query.ErrorsIn(ctx, bucket, call.Service(), since, limit)
+	page, err := a.d.Query.ErrorsIn(ctx, a.scope(ctx), bucket, call.Service(), since, limit)
 	if err != nil {
 		return none, &failure{"listTelemetryErrors", "failed listing errors", err}
 	}
@@ -191,7 +179,7 @@ func (a *api) ListTelemetryTraces(ctx context.Context, call apigen.ListTelemetry
 	if strings.EqualFold(call.Sort(), "duration") {
 		sortBy = telemetry.SortDuration
 	}
-	page, err := a.d.Query.TracesIn(ctx, telemetry.SourceKey(call.Source(), call.RepositoryID(), call.WorkspaceID()),
+	page, err := a.d.Query.TracesIn(ctx, a.scope(ctx), telemetry.Bucket{Source: call.Source(), Repository: call.RepositoryID(), Workspace: call.WorkspaceID()},
 		call.Service(), thresholdOf(ms, err, 0), since, sortBy, limit)
 	if err != nil {
 		return none, &failure{"listTelemetryTraces", "failed listing traces", err}
@@ -201,7 +189,7 @@ func (a *api) ListTelemetryTraces(ctx context.Context, call apigen.ListTelemetry
 }
 
 func (a *api) GetTelemetryTrace(ctx context.Context, call apigen.GetTelemetryTraceCall) (none apigen.GetTelemetryTraceAnswer, _ error) {
-	trace, err := a.d.Query.TraceIn(ctx, telemetry.SourceKey(call.Source(), call.RepositoryID(), call.WorkspaceID()), call.TraceID())
+	trace, err := a.d.Query.TraceIn(ctx, a.scope(ctx), telemetry.Bucket{Source: call.Source(), Repository: call.RepositoryID(), Workspace: call.WorkspaceID()}, call.TraceID())
 	if err != nil {
 		return none, &failure{"getTelemetryTrace", "failed reading trace", err}
 	}
@@ -226,7 +214,7 @@ func (a *api) ListSlowSpans(ctx context.Context, call apigen.ListSlowSpansCall) 
 	if strings.EqualFold(call.Sort(), "recent") {
 		sortBy = telemetry.SortRecent
 	}
-	page, err := a.d.Query.SlowSpansIn(ctx, bucket, call.Service(), thresholdOf(ms, err, 500), since, sortBy, limit)
+	page, err := a.d.Query.SlowSpansIn(ctx, a.scope(ctx), bucket, call.Service(), thresholdOf(ms, err, 500), since, sortBy, limit)
 	if err != nil {
 		return none, &failure{"listSlowSpans", "failed listing slow spans", err}
 	}
@@ -251,7 +239,7 @@ func (a *api) SearchTelemetryLogs(ctx context.Context, call apigen.SearchTelemet
 	if err != nil {
 		return apigen.SearchTelemetryLogs400(badRequest(err)), nil
 	}
-	page, err := a.d.Query.SearchLogsIn(ctx, telemetry.LogSourceKey(call.Source(), call.RepositoryID(), call.WorkspaceID()),
+	page, err := a.d.Query.SearchLogsIn(ctx, a.scope(ctx), telemetry.Bucket{Source: call.Source(), Repository: call.RepositoryID(), Workspace: call.WorkspaceID()},
 		call.Query(), since, call.Service(), severity, call.TraceID(), fingerprint, limit)
 	if err != nil {
 		return none, &failure{"searchTelemetryLogs", "failed searching logs", err}
@@ -265,7 +253,7 @@ func (a *api) ListTelemetryMetrics(ctx context.Context, call apigen.ListTelemetr
 	if refused != "" {
 		return apigen.ListTelemetryMetrics400(why(refused)), nil
 	}
-	items, err := a.d.Query.MetricsIn(ctx, bucket, call.Name(), call.Service())
+	items, err := a.d.Query.MetricsIn(ctx, a.scope(ctx), bucket, call.Name(), call.Service())
 	if err != nil {
 		return none, &failure{"listTelemetryMetrics", "failed listing metrics", err}
 	}
@@ -277,7 +265,7 @@ func (a *api) ListTelemetryMetricSeries(ctx context.Context, call apigen.ListTel
 	if refused != "" {
 		return apigen.ListTelemetryMetricSeries400(why(refused)), nil
 	}
-	items, err := a.d.Query.MetricSeriesIn(ctx, bucket, call.Name(), call.Service(), call.Attr())
+	items, err := a.d.Query.MetricSeriesIn(ctx, a.scope(ctx), bucket, call.Name(), call.Service(), call.Attr())
 	if errors.Is(err, telemetry.ErrBadRequest) {
 		return apigen.ListTelemetryMetricSeries400(badRequest(err)), nil
 	}
@@ -322,7 +310,7 @@ func (a *api) SearchTelemetryRecords(ctx context.Context, call apigen.SearchTele
 	if !ok {
 		return refuse(badLimit)
 	}
-	res, err := a.d.Query.SearchRecords(ctx, filter, req.Source, since, until, limit)
+	res, err := a.d.Query.SearchRecords(ctx, a.scope(ctx), filter, req.Source, since, until, limit)
 	if err != nil {
 		return none, &failure{"searchTelemetryRecords", "failed searching records", err}
 	}

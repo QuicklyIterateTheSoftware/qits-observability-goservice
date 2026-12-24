@@ -12,16 +12,6 @@ import (
 )
 
 const (
-	// UnscopedKey is the bucket for telemetry with neither qits.* attributes nor service.name.
-	UnscopedKey = "_unscoped"
-	// ServiceKeyPrefix is the key prefix of per-service.name buckets.
-	ServiceKeyPrefix = "_service/"
-	// ServiceNameAttribute is the OTel resource attribute for service bucketing.
-	ServiceNameAttribute = "service.name"
-	// RepositoryAttribute is the OTel resource attribute for workspace repository bucketing.
-	RepositoryAttribute = "qits.repository.id"
-	// WorkspaceAttribute is the OTel resource attribute for workspace bucketing.
-	WorkspaceAttribute = "qits.workspace.id"
 	// FingerprintAttribute is stamped by the receiver on every platform ERROR log.
 	FingerprintAttribute = "qits.error.fingerprint"
 
@@ -191,25 +181,6 @@ func (m MetricPoint) SeriesKey() string {
 		b.WriteString(m.Attributes[k])
 	}
 	return b.String()
-}
-
-// KeyFor derives the bucket source key from OTel resource attributes.
-func KeyFor(resourceAttrs map[string]string) string {
-	repoID := strings.TrimSpace(resourceAttrs[RepositoryAttribute])
-	wsID := strings.TrimSpace(resourceAttrs[WorkspaceAttribute])
-	if repoID != "" && wsID != "" {
-		return repoID + "/" + wsID
-	}
-	svc := strings.TrimSpace(resourceAttrs[ServiceNameAttribute])
-	if svc == "" {
-		return UnscopedKey
-	}
-	return ServiceKeyPrefix + svc
-}
-
-// IsWorkspaceSource reports whether sourceKey represents a workspace bucket (<repoId>/<workspaceId>).
-func IsWorkspaceSource(sourceKey string) bool {
-	return sourceKey != UnscopedKey && !strings.HasPrefix(sourceKey, ServiceKeyPrefix) && strings.Contains(sourceKey, "/")
 }
 
 // The answers, as docs/openapi.yml has them.

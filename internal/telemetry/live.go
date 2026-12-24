@@ -32,7 +32,10 @@ type LiveFeed struct {
 
 type liveConn struct {
 	id     string
+	scope  Scope
 	filter atomic.Pointer[Filter]
+	// workspaces is filter's ForWorkspaces, for the records of workspaces.
+	workspaces atomic.Pointer[Filter]
 
 	mu      sync.Mutex
 	closed  bool
@@ -154,13 +157,14 @@ func (lf *LiveFeed) snapshotConns() []*liveConn {
 func (lf *LiveFeed) dispatchSpans(spans []StoredSpan) {
 	conns := lf.snapshotConns()
 	for _, sp := range spans {
+		src := SourceOf(sp.ResourceAttributes)
 		var encoded string
 		for _, c := range conns {
-			if !c.getFilter().MatchesSpan(sp) {
+			if !c.filterFor(src).MatchesSpan(sp) {
 				continue
 			}
 			if encoded == "" {
-				frame, err := frameOf(FilterKindSpan, sp.ReceivedAtMillis, KeyFor(sp.ResourceAttributes), SpanDtoOf(sp))
+				frame, err := frameOf(FilterKindSpan, sp.ReceivedAtMillis, src.Key, SpanDtoOf(sp))
 				if err != nil {
 					break
 				}
@@ -178,13 +182,14 @@ func (lf *LiveFeed) dispatchSpans(spans []StoredSpan) {
 func (lf *LiveFeed) dispatchLogs(logs []StoredLog) {
 	conns := lf.snapshotConns()
 	for _, lg := range logs {
+		src := SourceOf(lg.ResourceAttributes)
 		var encoded string
 		for _, c := range conns {
-			if !c.getFilter().MatchesLog(lg) {
+			if !c.filterFor(src).MatchesLog(lg) {
 				continue
 			}
 			if encoded == "" {
-				frame, err := frameOf(FilterKindLog, lg.ReceivedAtMillis, KeyFor(lg.ResourceAttributes), LogDtoOf(lg))
+				frame, err := frameOf(FilterKindLog, lg.ReceivedAtMillis, src.Key, LogDtoOf(lg))
 				if err != nil {
 					break
 				}
@@ -202,13 +207,14 @@ func (lf *LiveFeed) dispatchLogs(logs []StoredLog) {
 func (lf *LiveFeed) dispatchMetrics(points []MetricPoint) {
 	conns := lf.snapshotConns()
 	for _, pt := range points {
+		src := SourceOf(pt.ResourceAttributes)
 		var encoded string
 		for _, c := range conns {
-			if !c.getFilter().MatchesMetric(pt) {
+			if !c.filterFor(src).MatchesMetric(pt) {
 				continue
 			}
 			if encoded == "" {
-				frame, err := frameOf(FilterKindMetric, pt.ReceivedAtMillis, KeyFor(pt.ResourceAttributes), MetricDtoOf(pt))
+				frame, err := frameOf(FilterKindMetric, pt.ReceivedAtMillis, src.Key, MetricDtoOf(pt))
 				if err != nil {
 					break
 				}
@@ -225,13 +231,12 @@ func (lf *LiveFeed) dispatchMetrics(points []MetricPoint) {
 
 func (lf *LiveFeed) countDroppedSpans(spans []StoredSpan) {
 	for _, c := range lf.snapshotConns() {
-		f := c.getFilter()
-		if f.IsEmpty() {
+		if c.getFilter().IsEmpty() {
 			continue
 		}
 		var n int64
 		for _, sp := range spans {
-			if f.MatchesSpan(sp) {
+			if c.filterFor(SourceOf(sp.ResourceAttributes)).MatchesSpan(sp) {
 				n++
 			}
 		}
@@ -241,13 +246,12 @@ func (lf *LiveFeed) countDroppedSpans(spans []StoredSpan) {
 
 func (lf *LiveFeed) countDroppedLogs(logs []StoredLog) {
 	for _, c := range lf.snapshotConns() {
-		f := c.getFilter()
-		if f.IsEmpty() {
+		if c.getFilter().IsEmpty() {
 			continue
 		}
 		var n int64
 		for _, lg := range logs {
-			if f.MatchesLog(lg) {
+			if c.filterFor(SourceOf(lg.ResourceAttributes)).MatchesLog(lg) {
 				n++
 			}
 		}
@@ -257,13 +261,12 @@ func (lf *LiveFeed) countDroppedLogs(logs []StoredLog) {
 
 func (lf *LiveFeed) countDroppedMetrics(points []MetricPoint) {
 	for _, c := range lf.snapshotConns() {
-		f := c.getFilter()
-		if f.IsEmpty() {
+		if c.getFilter().IsEmpty() {
 			continue
 		}
 		var n int64
 		for _, pt := range points {
-			if f.MatchesMetric(pt) {
+			if c.filterFor(SourceOf(pt.ResourceAttributes)).MatchesMetric(pt) {
 				n++
 			}
 		}
@@ -272,7 +275,8 @@ func (lf *LiveFeed) countDroppedMetrics(points []MetricPoint) {
 }
 
 // ServeWS upgrades an HTTP connection to the /observability/stream WebSocket.
-func (lf *LiveFeed) ServeWS(w http.ResponseWriter, r *http.Request) {
+// scope is whose workspaces its reader sees.
+func (lf *LiveFeed) ServeWS(w http.ResponseWriter, r *http.Request, scope Scope) {
 	opts := &websocket.AcceptOptions{
 		InsecureSkipVerify: true, // Origin/CORS checked by ingress middleware
 	}
@@ -287,7 +291,7 @@ func (lf *LiveFeed) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.CloseNow()
 
-	conn := newLiveConn(uuid.NewString(), lf.queueSize)
+	conn := newLiveConn(uuid.NewString(), lf.queueSize, scope)
 	lf.mu.Lock()
 	lf.connections[conn.id] = conn
 	lf.mu.Unlock()
@@ -357,17 +361,35 @@ func (lf *LiveFeed) handleSubscribe(conn *liveConn, data []byte) {
 		conn.notice(string(b))
 		return
 	}
-	conn.filter.Store(filter)
+	conn.subscribe(filter)
 }
 
-func newLiveConn(id string, maxQ int) *liveConn {
+func newLiveConn(id string, maxQ int, scope Scope) *liveConn {
 	c := &liveConn{
 		id:     id,
+		scope:  scope,
 		maxQ:   maxQ,
 		notify: make(chan struct{}, 1),
 	}
-	c.filter.Store(FilterNothing)
+	c.subscribe(FilterNothing)
 	return c
+}
+
+func (c *liveConn) subscribe(f *Filter) {
+	c.workspaces.Store(f.ForWorkspaces())
+	c.filter.Store(f)
+}
+
+// filterFor is the filter a record of src must match. What c may not see counts
+// as unmatched, so that not even a dropped count tells of it.
+func (c *liveConn) filterFor(src Source) *Filter {
+	switch {
+	case !IsWorkspaceSource(src.Key):
+		return c.getFilter()
+	case !c.scope.Sees(src):
+		return FilterNothing
+	}
+	return c.workspaces.Load()
 }
 
 func (c *liveConn) getFilter() *Filter {

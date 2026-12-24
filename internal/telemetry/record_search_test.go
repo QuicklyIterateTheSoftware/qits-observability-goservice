@@ -79,7 +79,7 @@ const rsEverything = `[{"conditions":[]}]`
 
 func rsSearch(t *testing.T, f *queryFixture, filter *telemetry.Filter, source string, since *time.Time, until time.Time, limit int) apigen.SearchTelemetryRecordsResponse {
 	t.Helper()
-	res, err := f.query.SearchRecords(context.Background(), filter, source, since, until, limit)
+	res, err := f.query.SearchRecords(context.Background(), telemetry.AllWorkspaces(), filter, source, since, until, limit)
 	if err != nil {
 		t.Fatalf("SearchRecords: %v", err)
 	}
@@ -232,7 +232,9 @@ func TestRecordSearchGivesTheSameVerdictAndFrameAsTheLiveFeed(t *testing.T) {
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	feed := telemetry.NewLiveFeed(256, 256, nil)
 	defer feed.Close()
-	srv := httptest.NewServer(http.HandlerFunc(feed.ServeWS))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		feed.ServeWS(w, r, telemetry.AllWorkspaces())
+	}))
 	defer srv.Close()
 
 	logs := []telemetry.StoredLog{

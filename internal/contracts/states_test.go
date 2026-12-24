@@ -341,28 +341,23 @@ func (p *providerStates) twoServices() map[string]any {
 	return params
 }
 
-// twoWorkspaces has one log each from a workspace of a repository with a loaded
-// release, and of one without, whose name is null (qits-4892).
+// twoWorkspaces has one log each from a workspace of two projects, as a reader
+// sees them who is bound to neither.
 func (p *providerStates) twoWorkspaces() map[string]any {
-	ctx := context.Background()
 	p.env.Clock.FixAt(fixedNow)
 	p.env.Ring.SetStartedAt(fixedNow)
-	if _, err := p.env.Rules.HandleRelease(ctx, rules.Release{
-		RepositoryID: rulesRepoID,
-		ProjectID:    rulesProjectSlug,
-		RepoName:     serviceName + "-service",
-		Version:      rulesVersion,
-		PackageType:  "docker",
-		PackageName:  "qits/" + serviceName,
-	}, fakeDeclSource{}); err != nil {
-		p.t.Fatal(err)
-	}
-	for _, repo := range []string{rulesRepoID, undeployedRepoID} {
+	const repository = serviceName + "-service"
+	for _, w := range []struct{ projectID, project, id string }{
+		{testkit.ProjectID, testkit.ProjectSlug, "ws-1000089"},
+		{testkit.PlatformID, "qits", "ws-1000090"},
+	} {
 		req := &collogspb.ExportLogsServiceRequest{ResourceLogs: []*logspb.ResourceLogs{{
 			Resource: &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
 				kv("service.name", serviceName),
-				kv(telemetry.RepositoryAttribute, repo),
-				kv(telemetry.WorkspaceAttribute, "feature-invoices"),
+				kv(telemetry.ProjectIDAttribute, w.projectID),
+				kv(telemetry.ProjectAttribute, w.project),
+				kv(telemetry.RepositoryNameAttribute, repository),
+				kv(telemetry.WorkspaceAttribute, w.id),
 			}},
 			ScopeLogs: []*logspb.ScopeLogs{{LogRecords: []*logspb.LogRecord{{
 				TimeUnixNano:   uint64(t0.UnixNano()),
@@ -371,11 +366,15 @@ func (p *providerStates) twoWorkspaces() map[string]any {
 				Body:           &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: "listing invoices"}},
 			}}}},
 		}}}
-		if err := p.env.Ring.AddLogs(ctx, telemetry.DecodeLogs(req, t0.UnixMilli()+2000)); err != nil {
+		if err := p.env.Ring.AddLogs(context.Background(), telemetry.DecodeLogs(req, t0.UnixMilli()+2000)); err != nil {
 			p.t.Fatal(err)
 		}
 	}
-	return map[string]any{"repositoryId": rulesRepoID, "source": rulesRepoID + "/feature-invoices"}
+	return map[string]any{
+		"repositoryId": testkit.ProjectSlug + "/" + repository,
+		"workspaceId":  "ws-1000089",
+		"source":       "_workspace/" + testkit.ProjectSlug + "/" + repository + "/ws-1000089",
+	}
 }
 
 func (p *providerStates) storedErrorIssues() map[string]any {

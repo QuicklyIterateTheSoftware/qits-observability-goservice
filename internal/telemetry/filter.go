@@ -3,6 +3,7 @@ package telemetry
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -80,6 +81,24 @@ type filterGroup struct {
 // Java TelemetryFilter's semantics and error wording verbatim.
 type Filter struct {
 	groups []filterGroup
+}
+
+// ForWorkspaces is f with only the groups that filter on the workspace: a
+// condition on the resource attribute qits.workspace.id, other than that it is
+// absent. Where the caller names no source, only these find workspace records.
+func (f *Filter) ForWorkspaces() *Filter {
+	if f.IsEmpty() {
+		return FilterNothing
+	}
+	var asking []filterGroup
+	for _, g := range f.groups {
+		if slices.ContainsFunc(g.conditions, func(c filterCondition) bool {
+			return c.field == fieldResource && c.key == WorkspaceAttribute && (c.op != opExists || c.exists)
+		}) {
+			asking = append(asking, g)
+		}
+	}
+	return &Filter{groups: asking}
 }
 
 // FilterNothing matches no records.

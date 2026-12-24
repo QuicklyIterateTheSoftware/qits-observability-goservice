@@ -73,7 +73,7 @@ func (f *declFixture) add(t *testing.T, pts ...telemetry.MetricPoint) {
 // series returns the "series" attribute of each latest-value item of metric name.
 func (f *declFixture) series(t *testing.T, name string) []string {
 	t.Helper()
-	metrics, err := f.query.MetricsIn(context.Background(), declSource, name, "")
+	metrics, err := f.query.MetricsIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, name, "")
 	if err != nil {
 		t.Fatalf("MetricsIn: %v", err)
 	}
@@ -86,7 +86,7 @@ func (f *declFixture) series(t *testing.T, name string) []string {
 
 func (f *declFixture) declared(t *testing.T) []telemetry.TelemetryDeclaredMetricDto {
 	t.Helper()
-	st, err := f.query.StoreState(context.Background())
+	st, err := f.query.StoreState(context.Background(), telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatalf("StoreState: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestDeclaredLimitIsSeparateFromTheSharedCap(t *testing.T) {
 	if got := f.series(t, "table.size"); strings.Join(got, ",") != "t1,t2,t3" {
 		t.Fatalf("table.size series = %v, want t1,t2,t3", got)
 	}
-	st, err := f.query.StoreState(context.Background())
+	st, err := f.query.StoreState(context.Background(), telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestNewestDeclarationWins(t *testing.T) {
 	if d := f.declared(t); len(d) != 0 {
 		t.Fatalf("declaredMetrics = %+v, want none after the sender stopped declaring", d)
 	}
-	metrics, err := f.query.MetricsIn(context.Background(), declSource, "table.size", "")
+	metrics, err := f.query.MetricsIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, "table.size", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestInvalidDeclarationBehavesAsUndeclared(t *testing.T) {
 		t.Fatalf("declaredMetrics = %+v, want none for invalid values", d)
 	}
 	// The metadata is still returned.
-	metrics, err := f.query.MetricsIn(context.Background(), declSource, "table.size", "")
+	metrics, err := f.query.MetricsIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, "table.size", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestDeclaredTTLRemovesStaleSeries(t *testing.T) {
 	if got := f.series(t, "table.size"); strings.Join(got, ",") != "t2" {
 		t.Fatalf("latest-value read = %v, want only t2", got)
 	}
-	hist, err := f.query.MetricSeriesIn(context.Background(), declSource, "table.size", "", nil)
+	hist, err := f.query.MetricSeriesIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, "table.size", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestDeclaredTTLRemovesStaleSeries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.query.SearchRecords(context.Background(), filter, declSource, nil, f.clk.now, 100)
+	res, err := f.query.SearchRecords(context.Background(), telemetry.AllWorkspaces(), filter, declSource, nil, f.clk.now, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestMetadataIsReturnedByEveryMetricRead(t *testing.T) {
 	f.add(t, pts...)
 
 	ctx := context.Background()
-	latest, err := f.query.MetricsIn(ctx, declSource, "", "")
+	latest, err := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestMetadataIsReturnedByEveryMetricRead(t *testing.T) {
 	if got["table.size"] != want || got["plain"] != "{}" {
 		t.Fatalf("latest-value metadata = %v", got)
 	}
-	hist, err := f.query.MetricSeriesIn(ctx, declSource, "table.size", "", nil)
+	hist, err := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: declSource}, "table.size", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestMetadataIsReturnedByEveryMetricRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.query.SearchRecords(ctx, filter, declSource, nil, f.clk.now, 100)
+	res, err := f.query.SearchRecords(ctx, telemetry.AllWorkspaces(), filter, declSource, nil, f.clk.now, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

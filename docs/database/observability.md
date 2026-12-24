@@ -169,6 +169,7 @@ erDiagram
     boolean is_workspace "not null"
     timestamptz last_seen_at "not null"
     text partition_key "not null"
+    text project_id "not null"
     bigint[] segment_bytes "not null"
     bigint[] segment_counts "not null"
     bigint shed_count "not null"

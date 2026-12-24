@@ -15,6 +15,8 @@ import (
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
+
+	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
 
 // Wire-accurate OTLP fixtures, the Go counterpart of the Java suite's
@@ -54,14 +56,12 @@ func strBody(s string) *commonpb.AnyValue {
 	return &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: s}}
 }
 
-// resource names a service and, when given, the qits workspace pair.
+// resource names a service and, when given, a workspace of the project testkit.ProjectSlug.
 func resource(service, repo, workspace string) *resourcepb.Resource {
 	r := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{attr("service.name", service)}}
-	if repo != "" {
-		r.Attributes = append(r.Attributes, attr("qits.repository.id", repo))
-	}
 	if workspace != "" {
-		r.Attributes = append(r.Attributes, attr("qits.workspace.id", workspace))
+		r.Attributes = append(r.Attributes, attr("qits.project.id", testkit.ProjectID), attr("qits.project.slug", testkit.ProjectSlug),
+			attr("qits.repository.name", repo), attr("qits.workspace.id", workspace))
 	}
 	return r
 }

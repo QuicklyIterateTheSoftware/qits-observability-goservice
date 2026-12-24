@@ -17,7 +17,7 @@ import (
 func TestWorkspaceTelemetryQueries(t *testing.T) {
 	const (
 		repo  = "repo-rest"
-		ws    = "wt-rest"
+		ws    = "ws-42"
 		scope = "repositoryId=" + repo + "&workspaceId=" + ws
 	)
 	env := testkit.Start(t)
@@ -196,10 +196,10 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 		if at(svc, "oldestReceivedAt") == nil {
 			t.Fatal("oldestReceivedAt is null")
 		}
-		wsSrc := find(v, "key", repo+"/"+ws, "sources")
+		wsSrc := find(v, "key", "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws, "sources")
 		eq(t, "ws kind", at(wsSrc, "kind"), "WORKSPACE")
-		eq(t, "ws label", at(wsSrc, "label"), ws)
-		eq(t, "ws repositoryId", at(wsSrc, "repositoryId"), repo)
+		eq(t, "ws label", at(wsSrc, "label"), testkit.ProjectSlug+"/"+repo+"/"+ws)
+		eq(t, "ws repositoryId", at(wsSrc, "repositoryId"), testkit.ProjectSlug+"/"+repo)
 		eq(t, "ws workspaceId", at(wsSrc, "workspaceId"), ws)
 		eq(t, "ws metricSeries", at(wsSrc, "metricSeries"), 2)
 	})
@@ -244,16 +244,18 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 		eq(t, "body", at(v, "logs", 0, "body"), "unscoped log")
 	})
 
-	t.Run("without a source the log tail merges every source", func(t *testing.T) {
+	t.Run("without a source the log tail merges every service, and no workspace", func(t *testing.T) {
 		seed(t)
 		seedService("qits-ci", traceIDB, spanIDB)
+		seedService("qits-idp", traceIDA, spanIDA)
 		v := q("/logs")
 		eq(t, "logs", size(v, "logs"), 2)
 		eq(t, "total", at(v, "total"), 2)
 		eq(t, "ci source", at(find(v, "serviceName", "qits-ci", "logs"), "source"), "_service/qits-ci")
-		eq(t, "svc source", at(find(v, "serviceName", "svc", "logs"), "source"), repo+"/"+ws)
+		eq(t, "idp source", at(find(v, "serviceName", "qits-idp", "logs"), "source"), "_service/qits-idp")
 		eq(t, "by service", at(q("/logs?service=qits-ci"), "logs", 0, "body"), "unscoped log")
-		eq(t, "by query", at(q("/logs?query=rest"), "logs", 0, "serviceName"), "svc")
+		eq(t, "by query", size(q("/logs?query=unscoped"), "logs"), 2)
+		eq(t, "a workspace's by query", size(q("/logs?query=rest"), "logs"), 0)
 		eq(t, "truncated", at(q("/logs?limit=1"), "truncated"), true)
 	})
 

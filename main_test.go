@@ -510,7 +510,7 @@ func TestRunSchedules(t *testing.T) {
 	env.Clock.FixAt(at)
 	if err := env.Ring.AddLogs(ctx, []obs.StoredLog{{
 		EpochNanos: at.UnixNano(), SeverityNumber: 9, Body: "hi", ServiceName: "ws-svc",
-		ResourceAttributes: map[string]string{"service.name": "ws-svc", obs.RepositoryAttribute: "repo-9", obs.WorkspaceAttribute: "ws-1"},
+		ResourceAttributes: map[string]string{"service.name": "ws-svc", obs.WorkspaceAttribute: "ws-1"},
 		ReceivedAtMillis:   at.UnixMilli(),
 	}}); err != nil {
 		t.Fatal(err)

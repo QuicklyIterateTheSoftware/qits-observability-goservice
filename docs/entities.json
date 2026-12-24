@@ -125,21 +125,12 @@
     {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRuleSource",
       "table": "metric_rule_source",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "The newest release loaded per repository, by which the release listener skips an older one; readers see its rules in listMetricRules.",
       "projectionOf": null,
       "knownGap": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "listTelemetrySources",
-          "method": "GET",
-          "path": "/observability/api/telemetry/sources",
-          "dto": "ListTelemetrySourcesResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.MetricRuleTransition",

@@ -217,7 +217,9 @@ func TestFeedsAndStamp(t *testing.T) {
 	warn.SeverityNumber = 13
 	ws := errLog("svc", "boom", nil)
 	ws.ResourceAttributes = map[string]string{telemetry.WorkspaceAttribute: "ws-1"}
-	if !f.Feeds(errLog("svc", "boom", nil)) || f.Feeds(warn) || f.Feeds(errLog(" ", "boom", nil)) || f.Feeds(ws) {
+	unnamed := errLog("svc", "boom", nil)
+	unnamed.ResourceAttributes = map[string]string{telemetry.WorkspaceAttribute: ""}
+	if !f.Feeds(errLog("svc", "boom", nil)) || f.Feeds(warn) || f.Feeds(errLog(" ", "boom", nil)) || f.Feeds(ws) || f.Feeds(unnamed) {
 		t.Fatal("only service errors outside workspaces feed")
 	}
 

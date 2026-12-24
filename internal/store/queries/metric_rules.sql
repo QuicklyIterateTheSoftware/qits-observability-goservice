@@ -188,7 +188,3 @@ ORDER BY queued_at, repository_id;
 -- name: DeleteMetricRulePendingRelease :exec
 DELETE FROM metric_rule_pending_release
 WHERE repository_id = $1 AND version = $2;
-
--- name: ListRepositoryNames :many
-SELECT repository_id, repo_name FROM metric_rule_source
-WHERE repository_id = ANY(sqlc.arg('repository_ids')::text[]);

@@ -65,8 +65,16 @@ func (f *queryFixture) exec(t *testing.T, sql string) {
 	}
 }
 
+const (
+	projectA = "00000000-0000-4000-8000-0000000000a1"
+	projectB = "00000000-0000-4000-8000-0000000000b2"
+)
+
 func wsResource(service, repo, ws string) map[string]string {
-	return map[string]string{"service.name": service, "qits.repository.id": repo, "qits.workspace.id": ws}
+	return map[string]string{
+		"service.name": service, "qits.project.id": projectA, "qits.project.slug": "proj",
+		"qits.repository.name": repo, "qits.workspace.id": ws,
+	}
 }
 
 // qSpan builds a span of service in the bucket res names.
@@ -99,8 +107,8 @@ func intp(n int) *int { return &n }
 // --- TelemetryQueryServiceTracesTest: the trace summary's route derivation --------------------
 
 func TestTraceSummaryRouteDerivation(t *testing.T) {
-	const key = "repo-routes/wt-routes"
-	res := wsResource("svc", "repo-routes", "wt-routes")
+	const key = "_workspace/proj/repo-routes/ws-2"
+	res := wsResource("svc", "repo-routes", "ws-2")
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	recv := qT0.UnixMilli()
 	withAttrs := func(sp telemetry.StoredSpan, attrs map[string]string) telemetry.StoredSpan {
@@ -120,7 +128,7 @@ func TestTraceSummaryRouteDerivation(t *testing.T) {
 		withAttrs(qSpan("trace-rootless", "s1", "s-evicted", "earliest child", "svc", 1e9, 250, res, recv),
 			map[string]string{"http.route": "/early/{id}"}),
 	)
-	page, err := f.query.TracesIn(context.Background(), key, "", 0, nil, telemetry.SortRecent, 100)
+	page, err := f.query.TracesIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortRecent, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,34 +199,34 @@ func TestTracesInFiltersSortsAndPages(t *testing.T) {
 		return out
 	}
 
-	byDuration, err := f.query.TracesIn(ctx, key, "", 0, nil, telemetry.SortDuration, 100)
+	byDuration, err := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := ids(byDuration); !reflect.DeepEqual(got, []string{"t-ancient", "t-slow", "t-mid", "t-old", "t-fast"}) {
 		t.Errorf("by duration: %v", got)
 	}
-	recent, _ := f.query.TracesIn(ctx, key, "", 0, nil, telemetry.SortRecent, 100)
+	recent, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortRecent, 100)
 	if got := ids(recent); !reflect.DeepEqual(got, []string{"t-ancient", "t-old", "t-mid", "t-fast", "t-slow"}) {
 		t.Errorf("recent: %v", got)
 	}
-	windowed, _ := f.query.TracesIn(ctx, key, "", 0, intp(60), telemetry.SortDuration, 100)
+	windowed, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, intp(60), telemetry.SortDuration, 100)
 	if got := ids(windowed); !reflect.DeepEqual(got, []string{"t-slow", "t-mid", "t-old", "t-fast"}) {
 		t.Errorf("last 60 minutes: %v", got)
 	}
-	slow, _ := f.query.TracesIn(ctx, key, "", 400, nil, telemetry.SortDuration, 100)
+	slow, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 400, nil, telemetry.SortDuration, 100)
 	if got := ids(slow); !reflect.DeepEqual(got, []string{"t-ancient", "t-slow", "t-mid"}) {
 		t.Errorf("threshold 400ms: %v", got)
 	}
-	other, _ := f.query.TracesIn(ctx, key, "other", 0, nil, telemetry.SortDuration, 100)
+	other, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "other", 0, nil, telemetry.SortDuration, 100)
 	if got := ids(other); !reflect.DeepEqual(got, []string{"t-old"}) {
 		t.Errorf("service other: %v", got)
 	}
-	paged, _ := f.query.TracesIn(ctx, key, "", 0, nil, telemetry.SortDuration, 2)
+	paged, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 2)
 	if got := ids(paged); !reflect.DeepEqual(got, []string{"t-ancient", "t-slow"}) || paged.Total != 5 || !paged.Truncated {
 		t.Errorf("limit 2: %v total=%d truncated=%v", got, paged.Total, paged.Truncated)
 	}
-	exact, _ := f.query.TracesIn(ctx, key, "", 0, nil, telemetry.SortDuration, 5)
+	exact, _ := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 5)
 	if exact.Truncated || exact.Total != 5 {
 		t.Errorf("exactly the limit is not truncated: %+v", exact)
 	}
@@ -236,7 +244,7 @@ func TestTracesInFiltersSortsAndPages(t *testing.T) {
 		t.Errorf("services in first-seen order: %v", fast.Services)
 	}
 
-	empty, err := f.query.TracesIn(ctx, "nobody", "", 0, nil, telemetry.SortRecent, 10)
+	empty, err := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: "nobody"}, "", 0, nil, telemetry.SortRecent, 10)
 	if err != nil || empty.Items == nil || len(empty.Items) != 0 || empty.Total != 0 {
 		t.Errorf("an empty source answers an empty page: %+v %v", empty, err)
 	}
@@ -279,7 +287,7 @@ func TestSlowSpansIn(t *testing.T) {
 		{"limit", "", 0, nil, telemetry.SortDuration, 1, []string{"b"}},
 	}
 	for _, c := range cases {
-		page, err := f.query.SlowSpansIn(ctx, key, c.service, c.thresh, c.since, c.sort, c.limit)
+		page, err := f.query.SlowSpansIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, c.service, c.thresh, c.since, c.sort, c.limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -290,14 +298,14 @@ func TestSlowSpansIn(t *testing.T) {
 			t.Errorf("%s: total %d", c.name, page.Total)
 		}
 	}
-	if p, _ := f.query.SlowSpansIn(ctx, key, "", 0, nil, telemetry.SortDuration, 1); p.Total != 4 || !p.Truncated {
+	if p, _ := f.query.SlowSpansIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 1); p.Total != 4 || !p.Truncated {
 		t.Errorf("limit page: %+v", p)
 	}
 }
 
 func TestErrorsInGroupsErrorSpansAndLogsByTrace(t *testing.T) {
-	const key = "repo/wt"
-	res := wsResource("svc", "repo", "wt")
+	const key = "_workspace/proj/repo/ws-1"
+	res := wsResource("svc", "repo", "ws-1")
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	now := qT0.UnixMilli()
 	old := qT0.Add(-2 * time.Hour).UnixMilli()
@@ -322,7 +330,7 @@ func TestErrorsInGroupsErrorSpansAndLogsByTrace(t *testing.T) {
 	)
 	ctx := context.Background()
 
-	page, err := f.query.ErrorsIn(ctx, key, "", nil, 100)
+	page, err := f.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,23 +356,23 @@ func TestErrorsInGroupsErrorSpansAndLogsByTrace(t *testing.T) {
 		t.Errorf("an exception event makes an error group: %+v", b)
 	}
 
-	windowed, _ := f.query.ErrorsIn(ctx, key, "", intp(60), 100)
+	windowed, _ := f.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", intp(60), 100)
 	if windowed.Total != 3 {
 		t.Errorf("last 60 minutes: %d groups", windowed.Total)
 	}
-	api, _ := f.query.ErrorsIn(ctx, key, "api", nil, 100)
+	api, _ := f.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "api", nil, 100)
 	if api.Total != 3 { // trace-a (logs), trace-b, trace-old
 		t.Errorf("service api: %d groups", api.Total)
 	}
-	limited, _ := f.query.ErrorsIn(ctx, key, "", nil, 1)
+	limited, _ := f.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, 1)
 	if len(limited.Items) != 1 || !limited.Truncated || limited.Total != 4 {
 		t.Errorf("limit 1: %+v", limited)
 	}
 }
 
 func TestTraceInReturnsTheTracesSpansAndLogs(t *testing.T) {
-	const key = "repo/wt"
-	res := wsResource("svc", "repo", "wt")
+	const key = "_workspace/proj/repo/ws-1"
+	res := wsResource("svc", "repo", "ws-1")
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	recv := qT0.UnixMilli()
 	f.spans(t,
@@ -378,7 +386,7 @@ func TestTraceInReturnsTheTracesSpansAndLogs(t *testing.T) {
 		qLog(traceIDB, "svc", "other", 9, 1e9, res, recv),
 	)
 	ctx := context.Background()
-	tr, err := f.query.TraceIn(ctx, key, traceIDA)
+	tr, err := f.query.TraceIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +396,7 @@ func TestTraceInReturnsTheTracesSpansAndLogs(t *testing.T) {
 	if len(tr.Logs) != 2 || tr.Logs[0].Body != "first" || tr.Logs[1].Body != "second" {
 		t.Errorf("logs = %+v", tr.Logs)
 	}
-	none, err := f.query.TraceIn(ctx, key, "ffff")
+	none, err := f.query.TraceIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "ffff")
 	if err != nil || none.Spans == nil || none.Logs == nil || len(none.Spans)+len(none.Logs) != 0 {
 		t.Errorf("an unknown trace is empty, not null: %+v %v", none, err)
 	}
@@ -443,7 +451,7 @@ func TestSearchLogsIn(t *testing.T) {
 		{name: "truncation keeps the newest", limit: 2, want: []string{"token rejected", "Connection refused"}, wantTotal: 4, wantTruncated: true},
 	}
 	for _, c := range cases {
-		page, err := f.query.SearchLogsIn(ctx, c.source, c.query, c.since, c.svc, c.minSev, c.trace, c.fingerprint, c.limit)
+		page, err := f.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: c.source}, c.query, c.since, c.svc, c.minSev, c.trace, c.fingerprint, c.limit)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -451,7 +459,7 @@ func TestSearchLogsIn(t *testing.T) {
 			t.Errorf("%s: %v total=%d truncated=%v", c.name, got, page.Total, page.Truncated)
 		}
 	}
-	if page, _ := f.query.SearchLogsIn(ctx, "", "", nil, "", nil, "", "", 100); page.Items[0].Source != "_service/qits-ci" {
+	if page, _ := f.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{}, "", nil, "", nil, "", "", 100); page.Items[0].Source != "_service/qits-ci" {
 		t.Errorf("a log names its source: %+v", page.Items[0])
 	}
 }
@@ -459,9 +467,9 @@ func TestSearchLogsIn(t *testing.T) {
 // --- metrics -----------------------------------------------------------------------------------
 
 func TestMetricsInReturnsTheLatestPointPerSeries(t *testing.T) {
-	const key = "repo/wt"
-	res := wsResource("svc", "repo", "wt")
-	other := wsResource("other", "repo", "wt")
+	const key = "_workspace/proj/repo/ws-1"
+	res := wsResource("svc", "repo", "ws-1")
+	other := wsResource("other", "repo", "ws-1")
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	// Ported from metricSeriesReplaceInPlace…: a series reports again, the read shows its newest point.
 	f.metrics(t, qPoint("m1", map[string]string{"k": "b"}, res, 1))
@@ -470,7 +478,7 @@ func TestMetricsInReturnsTheLatestPointPerSeries(t *testing.T) {
 	f.metrics(t, qPoint("m0", map[string]string{}, other, 4))
 	ctx := context.Background()
 
-	all, err := f.query.MetricsIn(ctx, key, "", "")
+	all, err := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,20 +490,20 @@ func TestMetricsInReturnsTheLatestPointPerSeries(t *testing.T) {
 	if !reflect.DeepEqual(got, []string{"m0/=4", "m1/b=3", "m1/a=2"}) {
 		t.Errorf("latest points = %v", got)
 	}
-	if byName, _ := f.query.MetricsIn(ctx, key, "m0", ""); len(byName) != 1 || byName[0].Name != "m0" {
+	if byName, _ := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m0", ""); len(byName) != 1 || byName[0].Name != "m0" {
 		t.Errorf("by name: %+v", byName)
 	}
-	if bySvc, _ := f.query.MetricsIn(ctx, key, "", "svc"); len(bySvc) != 2 {
+	if bySvc, _ := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", "svc"); len(bySvc) != 2 {
 		t.Errorf("by service: %+v", bySvc)
 	}
-	if none, err := f.query.MetricsIn(ctx, "nope", "", ""); err != nil || none == nil || len(none) != 0 {
+	if none, err := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: "nope"}, "", ""); err != nil || none == nil || len(none) != 0 {
 		t.Errorf("an unknown source answers [], got %v %v", none, err)
 	}
 }
 
 func TestMetricSeriesAndHistoryReads(t *testing.T) {
-	const key = "repo/wt"
-	res := wsResource("svc", "repo", "wt")
+	const key = "_workspace/proj/repo/ws-1"
+	res := wsResource("svc", "repo", "ws-1")
 	f := newQueryFixture(t, telemetry.RingConfig{MaxPointsPerSeries: 3})
 	// Ported from historyReadsMatchByNameAndEveryAttributeFilterEntry.
 	f.metrics(t,
@@ -517,28 +525,28 @@ func TestMetricSeriesAndHistoryReads(t *testing.T) {
 		}
 		return out
 	}
-	if h, _ := f.query.MetricHistoryIn(ctx, key, "http", nil); len(h) != 2 {
+	if h, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", nil); len(h) != 2 {
 		t.Errorf("http series = %d", len(h))
 	}
-	routeA, _ := f.query.MetricHistoryIn(ctx, key, "http", map[string]string{"route": "/a"})
+	routeA, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", map[string]string{"route": "/a"})
 	if len(routeA) != 1 || !reflect.DeepEqual(values(routeA[0]), []float64{2, 3}) {
 		t.Errorf("route /a = %v", routeA)
 	}
-	if h, _ := f.query.MetricHistoryIn(ctx, key, "http", map[string]string{"route": "/c"}); len(h) != 0 {
+	if h, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", map[string]string{"route": "/c"}); len(h) != 0 {
 		t.Errorf("route /c = %v", h)
 	}
-	if h, _ := f.query.MetricHistoryIn(ctx, key, "missing", nil); len(h) != 0 {
+	if h, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "missing", nil); len(h) != 0 {
 		t.Errorf("missing metric = %v", h)
 	}
-	if h, _ := f.query.MetricHistoryIn(ctx, "nope", "http", nil); len(h) != 0 {
+	if h, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: "nope"}, "http", nil); len(h) != 0 {
 		t.Errorf("unknown source = %v", h)
 	}
-	ring, _ := f.query.MetricHistoryIn(ctx, key, "ring", nil)
+	ring, _ := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "ring", nil)
 	if len(ring) != 1 || !reflect.DeepEqual(values(ring[0]), []float64{12, 13, 14}) {
 		t.Errorf("the oldest points leave the read, the rest stay oldest first: %v", ring)
 	}
 
-	series, err := f.query.MetricSeriesIn(ctx, key, "http", "", nil)
+	series, err := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,17 +556,17 @@ func TestMetricSeriesAndHistoryReads(t *testing.T) {
 	if len(series[0].Points) != 2 || series[0].Points[1].Value != 3 {
 		t.Errorf("series points = %+v", series[0].Points)
 	}
-	filtered, _ := f.query.MetricSeriesIn(ctx, key, "http", "", []string{"route=/b", "method=GET", "route=/b"})
+	filtered, _ := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", "", []string{"route=/b", "method=GET", "route=/b"})
 	if len(filtered) != 1 || filtered[0].Attributes["route"] != "/b" {
 		t.Errorf("attr filter: %+v", filtered)
 	}
-	if other, _ := f.query.MetricSeriesIn(ctx, key, "http", "nobody", nil); len(other) != 0 {
+	if other, _ := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", "nobody", nil); len(other) != 0 {
 		t.Errorf("service filter: %+v", other)
 	}
-	if _, err := f.query.MetricSeriesIn(ctx, key, " ", "", nil); !errors.Is(err, telemetry.ErrBadRequest) || !strings.Contains(err.Error(), "name is required") {
+	if _, err := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, " ", "", nil); !errors.Is(err, telemetry.ErrBadRequest) || !strings.Contains(err.Error(), "name is required") {
 		t.Errorf("blank name: %v", err)
 	}
-	if _, err := f.query.MetricSeriesIn(ctx, key, "http", "", []string{"novalue"}); !errors.Is(err, telemetry.ErrBadRequest) {
+	if _, err := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "http", "", []string{"novalue"}); !errors.Is(err, telemetry.ErrBadRequest) {
 		t.Errorf("bad attr: %v", err)
 	}
 }
@@ -570,7 +578,7 @@ func TestMetricHistoryReadsAtLeastOnePoint(t *testing.T) {
 	f.metrics(t, qPoint("m", nil, res, 1), qPoint("m", nil, res, 2))
 	// A configured cap below one still returns the newest point.
 	q := &telemetry.QueryService{Ring: telemetry.NewRingStore(f.pool, telemetry.RingConfig{MaxPointsPerSeries: -1})}
-	h, err := q.MetricHistoryIn(context.Background(), key, "m", nil)
+	h, err := q.MetricHistoryIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m", nil)
 	if err != nil || len(h) != 1 {
 		t.Fatalf("history = %v %v", h, err)
 	}
@@ -604,7 +612,7 @@ func TestParseAttributeFilters(t *testing.T) {
 func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	ctx := context.Background()
-	if got, err := f.query.Sources(ctx); err != nil || got == nil || len(got) != 0 {
+	if got, err := f.query.Sources(ctx, telemetry.AllWorkspaces()); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("an empty store lists [], got %v %v", got, err)
 	}
 	ci := map[string]string{"service.name": "qits-ci"}
@@ -615,10 +623,10 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	svcLog := qLog("", "svc", "hello", 9, 1e9, ci, 200) // the record's own service, as the Java fixture's "svc"
 	f.logs(t, svcLog)
 	f.metrics(t, qPoint("m", nil, ci, 250))
-	f.spans(t, qSpan("t3", "c", "", "c", "svc", 1e9, 1, wsResource("svc", "repo", "wt"), 50))
+	f.spans(t, qSpan("t3", "c", "", "c", "svc", 1e9, 1, wsResource("svc", "repo", "ws-1"), 50))
 	f.spans(t, qSpan("t4", "d", "", "d", "", 1e9, 1, map[string]string{}, 400))
 
-	sources, err := f.query.Sources(ctx)
+	sources, err := f.query.Sources(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,7 +634,7 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	for _, s := range sources {
 		keys = append(keys, s.Key)
 	}
-	if !reflect.DeepEqual(keys, []string{"_service/qits-ci", "_unscoped", "repo/wt"}) {
+	if !reflect.DeepEqual(keys, []string{"_service/qits-ci", "_unscoped", "_workspace/proj/repo/ws-1"}) {
 		t.Fatalf("sources in key order: %v", keys)
 	}
 	c := sources[0]
@@ -643,18 +651,18 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	if u := sources[1]; u.Kind != apigen.TelemetrySourceKindUnscoped || u.Label != "unscoped" || u.Spans != 1 {
 		t.Errorf("unscoped = %+v", u)
 	}
-	if w := sources[2]; w.Kind != apigen.TelemetrySourceKindWorkspace || w.Label != "wt" || *w.RepositoryID != "repo" || *w.WorkspaceID != "wt" {
+	if w := sources[2]; w.Kind != apigen.TelemetrySourceKindWorkspace || w.Label != "proj/repo/ws-1" || *w.RepositoryID != "proj/repo" || *w.RepoName != "repo" || *w.WorkspaceID != "ws-1" {
 		t.Errorf("workspace = %+v", w)
 	}
 
 	// An emptied bucket is still listed, so its silence is distinguishable.
 	f.exec(t, `DELETE FROM telemetry_spans WHERE source = '_unscoped'`)
-	sources, _ = f.query.Sources(ctx)
+	sources, _ = f.query.Sources(ctx, telemetry.AllWorkspaces())
 	if u := sources[1]; u.Key != "_unscoped" || u.Spans != 0 || u.OldestReceivedAt != nil || u.NewestReceivedAt != nil {
 		t.Errorf("emptied bucket = %+v", u)
 	}
 
-	st, err := f.query.StoreState(ctx)
+	st, err := f.query.StoreState(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,36 +679,21 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 	}
 }
 
-// A workspace key that is not a repo/ws pair (written straight into the state table) still lists.
-func TestSourcesListAKeyWithoutASlashAsAWorkspace(t *testing.T) {
+// A key of the form before qits-5124 names no parts and still lists.
+func TestSourcesListAnOldKeyAsAWorkspace(t *testing.T) {
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	f.exec(t, `INSERT INTO telemetry_ring_state (source, kind, partition_key, segment_bytes, segment_counts, last_seen_at, created_at)
 	           VALUES ('odd', 'spans', 's_odd', '{0}', '{0}', now(), now())`)
-	sources, err := f.query.Sources(context.Background())
+	sources, err := f.query.Sources(context.Background(), telemetry.AllWorkspaces())
 	if err != nil || len(sources) != 1 {
 		t.Fatalf("sources = %v %v", sources, err)
 	}
-	if s := sources[0]; s.Kind != apigen.TelemetrySourceKindWorkspace || *s.RepositoryID != "odd" || *s.WorkspaceID != "" {
+	if s := sources[0]; s.Kind != apigen.TelemetrySourceKindWorkspace || s.Label != "odd" || s.RepositoryID != nil || s.RepoName != nil || s.WorkspaceID != nil {
 		t.Errorf("odd = %+v", s)
 	}
 }
 
 // --- the small parsers --------------------------------------------------------------------------
-
-func TestSourceKeyHelpers(t *testing.T) {
-	if got := telemetry.SourceKey("_service/x", "r", "w"); got != "_service/x" {
-		t.Errorf("source wins: %q", got)
-	}
-	if got := telemetry.SourceKey(" ", "r", "w"); got != "r/w" {
-		t.Errorf("pair: %q", got)
-	}
-	if got := telemetry.LogSourceKey("", " ", ""); got != "" {
-		t.Errorf("nothing named reads every source: %q", got)
-	}
-	if got := telemetry.LogSourceKey("", "r", "w"); got != "r/w" {
-		t.Errorf("pair: %q", got)
-	}
-}
 
 func TestSeverityFloor(t *testing.T) {
 	for raw, want := range map[string]int32{
@@ -739,8 +732,8 @@ func TestFingerprintFilter(t *testing.T) {
 // --- failures surface as errors -----------------------------------------------------------------
 
 func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
-	res := wsResource("svc", "repo", "wt")
-	const key = "repo/wt"
+	res := map[string]string{"service.name": "svc"}
+	const key = "_service/svc"
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	f.spans(t, qSpan(traceIDA, "s1", "", "root", "svc", 1e9, 5, res, 1))
 	f.logs(t, qLog(traceIDA, "svc", "b", 17, 1e9, res, 1))
@@ -751,31 +744,49 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	calls := map[string]func(ctx context.Context) error{
-		"StoreState": func(ctx context.Context) error { _, err := f.query.StoreState(ctx); return err },
-		"Sources":    func(ctx context.Context) error { _, err := f.query.Sources(ctx); return err },
-		"ErrorsIn":   func(ctx context.Context) error { _, err := f.query.ErrorsIn(ctx, key, "", nil, 10); return err },
-		"TracesIn": func(ctx context.Context) error {
-			_, err := f.query.TracesIn(ctx, key, "", 0, nil, telemetry.SortDuration, 10)
+		"StoreState": func(ctx context.Context) error {
+			_, err := f.query.StoreState(ctx, telemetry.AllWorkspaces())
 			return err
 		},
-		"TraceIn": func(ctx context.Context) error { _, err := f.query.TraceIn(ctx, key, traceIDA); return err },
+		"Sources": func(ctx context.Context) error { _, err := f.query.Sources(ctx, telemetry.AllWorkspaces()); return err },
+		"ErrorsIn": func(ctx context.Context) error {
+			_, err := f.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, 10)
+			return err
+		},
+		"TracesIn": func(ctx context.Context) error {
+			_, err := f.query.TracesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 10)
+			return err
+		},
+		"TraceIn": func(ctx context.Context) error {
+			_, err := f.query.TraceIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA)
+			return err
+		},
 		"SlowSpansIn": func(ctx context.Context) error {
-			_, err := f.query.SlowSpansIn(ctx, key, "", 0, nil, telemetry.SortDuration, 10)
+			_, err := f.query.SlowSpansIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 10)
 			return err
 		},
 		"SearchLogsIn all": func(ctx context.Context) error {
-			_, err := f.query.SearchLogsIn(ctx, "", "", nil, "", nil, "", "", 10)
+			_, err := f.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{}, "", nil, "", nil, "", "", 10)
 			return err
 		},
 		"SearchLogsIn source": func(ctx context.Context) error {
-			_, err := f.query.SearchLogsIn(ctx, key, "", nil, "", nil, "", "", 10)
+			_, err := f.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, "", nil, "", "", 10)
 			return err
 		},
-		"MetricsIn":       func(ctx context.Context) error { _, err := f.query.MetricsIn(ctx, key, "", ""); return err },
-		"MetricSeriesIn":  func(ctx context.Context) error { _, err := f.query.MetricSeriesIn(ctx, key, "m", "", nil); return err },
-		"MetricHistoryIn": func(ctx context.Context) error { _, err := f.query.MetricHistoryIn(ctx, key, "m", nil); return err },
+		"MetricsIn": func(ctx context.Context) error {
+			_, err := f.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", "")
+			return err
+		},
+		"MetricSeriesIn": func(ctx context.Context) error {
+			_, err := f.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m", "", nil)
+			return err
+		},
+		"MetricHistoryIn": func(ctx context.Context) error {
+			_, err := f.query.MetricHistoryIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m", nil)
+			return err
+		},
 		"SearchRecords": func(ctx context.Context) error {
-			_, err := f.query.SearchRecords(ctx, everythingFilter, "", nil, qT0, 10)
+			_, err := f.query.SearchRecords(ctx, telemetry.AllWorkspaces(), everythingFilter, "", nil, qT0, 10)
 			return err
 		},
 	}
@@ -800,13 +811,13 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 			g.spans(t, qSpan(traceIDA, "s1", "", "root", "svc", 1e9, 5, res, 1))
 			g.exec(t, c.sql)
 			ctx := context.Background()
-			if _, err := g.query.TraceIn(ctx, key, traceIDA); err == nil {
+			if _, err := g.query.TraceIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA); err == nil {
 				t.Error("TraceIn decoded a corrupt span")
 			}
-			if _, err := g.query.SlowSpansIn(ctx, key, "", 0, nil, telemetry.SortDuration, 10); err == nil {
+			if _, err := g.query.SlowSpansIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", 0, nil, telemetry.SortDuration, 10); err == nil {
 				t.Error("SlowSpansIn decoded a corrupt span")
 			}
-			if _, err := g.query.SearchRecords(ctx, everythingFilter, "", nil, qT0, 10); err == nil {
+			if _, err := g.query.SearchRecords(ctx, telemetry.AllWorkspaces(), everythingFilter, "", nil, qT0, 10); err == nil {
 				t.Error("SearchRecords decoded a corrupt span")
 			}
 		})
@@ -821,19 +832,19 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 			g.logs(t, qLog(traceIDA, "svc", "b", 17, 1e9, res, 1))
 			g.exec(t, c.sql)
 			ctx := context.Background()
-			if _, err := g.query.SearchLogsIn(ctx, "", "", nil, "", nil, "", "", 10); err == nil {
+			if _, err := g.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{}, "", nil, "", nil, "", "", 10); err == nil {
 				t.Error("SearchLogsIn (all) decoded a corrupt log")
 			}
-			if _, err := g.query.SearchLogsIn(ctx, key, "", nil, "", nil, "", "", 10); err == nil {
+			if _, err := g.query.SearchLogsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, "", nil, "", "", 10); err == nil {
 				t.Error("SearchLogsIn decoded a corrupt log")
 			}
-			if _, err := g.query.ErrorsIn(ctx, key, "", nil, 10); err == nil {
+			if _, err := g.query.ErrorsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, 10); err == nil {
 				t.Error("ErrorsIn decoded a corrupt log")
 			}
-			if _, err := g.query.TraceIn(ctx, key, traceIDA); err == nil {
+			if _, err := g.query.TraceIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA); err == nil {
 				t.Error("TraceIn decoded a corrupt log")
 			}
-			if _, err := g.query.SearchRecords(ctx, everythingFilter, "", nil, qT0, 10); err == nil {
+			if _, err := g.query.SearchRecords(ctx, telemetry.AllWorkspaces(), everythingFilter, "", nil, qT0, 10); err == nil {
 				t.Error("SearchRecords decoded a corrupt log")
 			}
 		})
@@ -848,13 +859,13 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 			g.metrics(t, qPoint("m", nil, res, 1))
 			g.exec(t, c.sql)
 			ctx := context.Background()
-			if _, err := g.query.MetricsIn(ctx, key, "", ""); err == nil {
+			if _, err := g.query.MetricsIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", ""); err == nil {
 				t.Error("MetricsIn decoded a corrupt point")
 			}
-			if _, err := g.query.MetricSeriesIn(ctx, key, "m", "", nil); err == nil {
+			if _, err := g.query.MetricSeriesIn(ctx, telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m", "", nil); err == nil {
 				t.Error("MetricSeriesIn decoded a corrupt point")
 			}
-			if _, err := g.query.SearchRecords(ctx, everythingFilter, "", nil, qT0, 10); err == nil {
+			if _, err := g.query.SearchRecords(ctx, telemetry.AllWorkspaces(), everythingFilter, "", nil, qT0, 10); err == nil {
 				t.Error("SearchRecords decoded a corrupt point")
 			}
 		})
@@ -866,28 +877,40 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 		call      func(q *telemetry.QueryService) error
 	}
 	for _, d := range []dropped{
-		{"span stats", `DROP TABLE telemetry_spans`, func(q *telemetry.QueryService) error { _, err := q.Sources(context.Background()); return err }},
-		{"log stats", `DROP TABLE telemetry_logs`, func(q *telemetry.QueryService) error { _, err := q.Sources(context.Background()); return err }},
-		{"metric stats", `DROP TABLE telemetry_metrics`, func(q *telemetry.QueryService) error { _, err := q.Sources(context.Background()); return err }},
-		{"declarations of the store state", `DROP TABLE telemetry_metric_declarations`, func(q *telemetry.QueryService) error { _, err := q.StoreState(context.Background()); return err }},
+		{"span stats", `DROP TABLE telemetry_spans`, func(q *telemetry.QueryService) error {
+			_, err := q.Sources(context.Background(), telemetry.AllWorkspaces())
+			return err
+		}},
+		{"log stats", `DROP TABLE telemetry_logs`, func(q *telemetry.QueryService) error {
+			_, err := q.Sources(context.Background(), telemetry.AllWorkspaces())
+			return err
+		}},
+		{"metric stats", `DROP TABLE telemetry_metrics`, func(q *telemetry.QueryService) error {
+			_, err := q.Sources(context.Background(), telemetry.AllWorkspaces())
+			return err
+		}},
+		{"declarations of the store state", `DROP TABLE telemetry_metric_declarations`, func(q *telemetry.QueryService) error {
+			_, err := q.StoreState(context.Background(), telemetry.AllWorkspaces())
+			return err
+		}},
 		{"declarations of the latest points", `DROP TABLE telemetry_metric_declarations`, func(q *telemetry.QueryService) error {
-			_, err := q.MetricsIn(context.Background(), key, "", "")
+			_, err := q.MetricsIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", "")
 			return err
 		}},
 		{"declarations of the history", `DROP TABLE telemetry_metric_declarations`, func(q *telemetry.QueryService) error {
-			_, err := q.MetricHistoryIn(context.Background(), key, "m", nil)
+			_, err := q.MetricHistoryIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "m", nil)
 			return err
 		}},
 		{"declarations of the search", `DROP TABLE telemetry_metric_declarations`, func(q *telemetry.QueryService) error {
-			_, err := q.SearchRecords(context.Background(), everythingFilter, "", nil, qT0, 10)
+			_, err := q.SearchRecords(context.Background(), telemetry.AllWorkspaces(), everythingFilter, "", nil, qT0, 10)
 			return err
 		}},
 		{"logs of the errors", `DROP TABLE telemetry_logs`, func(q *telemetry.QueryService) error {
-			_, err := q.ErrorsIn(context.Background(), key, "", nil, 10)
+			_, err := q.ErrorsIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, "", nil, 10)
 			return err
 		}},
 		{"logs of a trace", `DROP TABLE telemetry_logs`, func(q *telemetry.QueryService) error {
-			_, err := q.TraceIn(context.Background(), key, traceIDA)
+			_, err := q.TraceIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA)
 			return err
 		}},
 	} {
@@ -906,7 +929,7 @@ func TestQueriesSurfaceDatabaseFailures(t *testing.T) {
 
 // Search over a store whose per-source span or metric read fails while the source stats still answer.
 func TestSearchRecordsSurfacesAFailingSpanAndMetricRead(t *testing.T) {
-	res := wsResource("svc", "repo", "wt")
+	res := wsResource("svc", "repo", "ws-1")
 	everythingFilter, _ := telemetry.ParseFilterGroups([]byte(`[{"conditions":[]}]`))
 	for _, alter := range []string{
 		`ALTER TABLE telemetry_spans RENAME COLUMN events TO events_gone`,
@@ -916,7 +939,7 @@ func TestSearchRecordsSurfacesAFailingSpanAndMetricRead(t *testing.T) {
 			g := newQueryFixture(t, telemetry.RingConfig{})
 			g.logs(t, qLog(traceIDA, "svc", "b", 17, 1e9, res, 1))
 			g.exec(t, alter)
-			if _, err := g.query.SearchRecords(context.Background(), everythingFilter, "repo/wt", nil, qT0, 10); err == nil {
+			if _, err := g.query.SearchRecords(context.Background(), telemetry.AllWorkspaces(), everythingFilter, "_workspace/proj/repo/ws-1", nil, qT0, 10); err == nil {
 				t.Errorf("SearchRecords succeeded after %s", alter)
 			}
 		})
@@ -925,12 +948,12 @@ func TestSearchRecordsSurfacesAFailingSpanAndMetricRead(t *testing.T) {
 
 // JSON null in a stored map or event list reads as empty; a stored declaration that is no object fails.
 func TestStoredNullsReadAsEmptyAndABrokenDeclarationFails(t *testing.T) {
-	const key = "repo/wt"
-	res := wsResource("svc", "repo", "wt")
+	const key = "_workspace/proj/repo/ws-1"
+	res := wsResource("svc", "repo", "ws-1")
 	f := newQueryFixture(t, telemetry.RingConfig{})
 	f.spans(t, qSpan(traceIDA, "s1", "", "root", "svc", 1e9, 5, res, 1))
 	f.exec(t, `UPDATE telemetry_spans SET events = 'null', attributes = 'null'`)
-	tr, err := f.query.TraceIn(context.Background(), key, traceIDA)
+	tr, err := f.query.TraceIn(context.Background(), telemetry.AllWorkspaces(), telemetry.Bucket{Source: key}, traceIDA)
 	if err != nil || len(tr.Spans) != 1 || tr.Spans[0].Events == nil || tr.Spans[0].Attributes == nil {
 		t.Errorf("null events/attributes = %+v %v", tr, err)
 	}
@@ -939,7 +962,7 @@ func TestStoredNullsReadAsEmptyAndABrokenDeclarationFails(t *testing.T) {
 	m.Metadata = map[string]string{telemetry.SeriesLimitKey: "3"}
 	f.metrics(t, m)
 	f.exec(t, `UPDATE telemetry_metric_declarations SET metadata = '[1]'`)
-	if _, err := f.query.StoreState(context.Background()); err == nil {
+	if _, err := f.query.StoreState(context.Background(), telemetry.AllWorkspaces()); err == nil {
 		t.Error("StoreState decoded a broken declaration")
 	}
 }

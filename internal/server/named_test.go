@@ -30,44 +30,26 @@ func TestBucketMustBeNamed(t *testing.T) {
 	}
 }
 
-func TestSourcesNameTheirRepository(t *testing.T) {
-	const known, unknown = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2"
+func TestSourcesNameTheirWorkspace(t *testing.T) {
 	env := testkit.Start(t)
-	if _, err := env.Rules.HandleRelease(context.Background(), rules.Release{RepositoryID: known, ProjectID: testkit.ProjectID, RepoName: "shop",
-		Version: "2026.1222.100000", PackageType: "go", PackageName: "x"}, declarations{}); err != nil {
-		t.Fatal(err)
-	}
-	c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:agent"))
+	c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
 	c.ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
-	c.ingest("traces", pb(okTraceRequest("svc", known, "one", traceIDA, spanIDA)))
-	c.ingest("traces", pb(okTraceRequest("svc", known, "two", traceIDA, spanIDA)))
-	c.ingest("traces", pb(okTraceRequest("svc", unknown, "one", traceIDA, spanIDA)))
-	names := func(c client, want map[string]any) {
-		t.Helper()
-		v := c.ok(queryBase + "/sources")
-		eq(t, "sources", size(v, "sources"), len(want))
-		for key, name := range want {
-			eq(t, key, at(find(v, "key", key, "sources"), "repoName"), name)
+	c.ingest("traces", pb(okTraceRequest("svc", "shop", "ws-1", traceIDA, spanIDA)))
+	c.ingest("traces", pb(okTraceRequest("svc", "no name", "ws-2", traceIDA, spanIDA)))
+	v := c.ok(queryBase + "/sources")
+	eq(t, "sources", size(v, "sources"), 3)
+	for key, want := range map[string][4]any{
+		"_service/svc":                  {"svc", nil, nil, nil},
+		"_workspace/contract/shop/ws-1": {"contract/shop/ws-1", "contract/shop", "shop", "ws-1"},
+		"_workspace":                    {"_workspace", nil, nil, nil},
+	} {
+		s := find(v, "key", key, "sources")
+		if got := [4]any{at(s, "label"), at(s, "repositoryId"), at(s, "repoName"), at(s, "workspaceId")}; got != want {
+			t.Errorf("%s: %v, want %v", key, got, want)
 		}
 	}
-	// A bucket of no workspace, or of a repository without a loaded release, has no name.
-	names(c, map[string]any{"_service/svc": nil, known + "/one": "shop", known + "/two": "shop", unknown + "/one": nil})
-	eq(t, "the id stays", at(find(c.ok(queryBase+"/sources"), "key", known+"/one", "sources"), "repositoryId"), known)
-
-	// Without the rule store the list goes on without names.
-	d := depsOf(env)
-	d.Rules = nil
-	names(as(t, serve(t, d), env.Idp.Mint(t, "operator", "qits:agent")),
-		map[string]any{"_service/svc": nil, known + "/one": nil, known + "/two": nil, unknown + "/one": nil})
-	_, err := env.Pool.Exec(context.Background(), "DROP TABLE metric_rule_source CASCADE")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := c.get(queryBase + "/sources")
-	eq(t, "without the table", r.status, http.StatusInternalServerError)
-	if !strings.Contains(string(r.raw), "failed listing sources") {
-		t.Errorf("without the table: %s", r.raw)
-	}
+	// What the list says is what the parameters take.
+	eq(t, "traces", size(c.ok(queryBase+"/traces?repositoryId=contract/shop&workspaceId=ws-1"), "traces"), 1)
 }
 
 func TestRulesByName(t *testing.T) {

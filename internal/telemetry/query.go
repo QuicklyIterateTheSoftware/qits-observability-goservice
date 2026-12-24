@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,20 +56,43 @@ func (q *QueryService) now() time.Time {
 	return time.Now()
 }
 
-// SourceKey selects ?source= when present, otherwise <repositoryId>/<workspaceId>.
-func SourceKey(source, repoID, workspaceID string) string {
-	if strings.TrimSpace(source) != "" {
-		return source
+// nowhere is a key no source has. A read of it goes the way of any other, so
+// that a workspace the caller may not see answers as one that does not exist.
+const nowhere = ""
+
+// find is the key of the source b names, or nowhere when there is none that
+// scope sees.
+func (q *QueryService) find(ctx context.Context, scope Scope, b Bucket) (string, error) {
+	if strings.TrimSpace(b.Source) != "" && !IsWorkspaceSource(b.Source) {
+		return b.Source, nil
 	}
-	return repoID + "/" + workspaceID
+	sources, err := q.Ring.q.ListSources(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range sources {
+		if IsWorkspaceSource(s.Source) && b.matches(s.Source) && scope.Sees(Source{Key: s.Source, ProjectID: s.ProjectID}) {
+			return s.Source, nil
+		}
+	}
+	return nowhere, nil
 }
 
-// LogSourceKey returns "" (read all sources merged) when neither source nor workspace pair is named.
-func LogSourceKey(source, repoID, workspaceID string) string {
-	if strings.TrimSpace(source) == "" && strings.TrimSpace(repoID) == "" && strings.TrimSpace(workspaceID) == "" {
-		return ""
+// ringStates are the states of the sources scope sees, and whether a source
+// read elsewhere is one of them.
+func (q *QueryService) ringStates(ctx context.Context, scope Scope) ([]store.TelemetryRingState, func(source string) bool, error) {
+	all, err := q.Ring.q.ListRingStates(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-	return SourceKey(source, repoID, workspaceID)
+	seen := map[string]bool{}
+	states := slices.DeleteFunc(all, func(st store.TelemetryRingState) bool {
+		return !scope.Sees(Source{Key: st.Source, ProjectID: st.ProjectID})
+	})
+	for _, st := range states {
+		seen[st.Source] = true
+	}
+	return states, func(source string) bool { return seen[source] || !IsWorkspaceSource(source) }, nil
 }
 
 // SeverityFloor parses a severity band name or 1..24 integer; returns nil when blank.
@@ -102,8 +126,8 @@ func FingerprintFilter(raw string) (string, error) {
 }
 
 // StoreState implements getTelemetryStore from telemetry_ring_state in PostgreSQL.
-func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, error) {
-	states, err := q.Ring.q.ListRingStates(ctx)
+func (q *QueryService) StoreState(ctx context.Context, scope Scope) (TelemetryStoreStateDto, error) {
+	states, seen, err := q.ringStates(ctx, scope)
 	if err != nil {
 		return TelemetryStoreStateDto{}, err
 	}
@@ -122,7 +146,7 @@ func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, 
 			evictedMetricPts += st.EvictedCount
 		}
 	}
-	declared, err := q.declaredMetrics(ctx)
+	declared, err := q.declaredMetrics(ctx, seen)
 	if err != nil {
 		return TelemetryStoreStateDto{}, err
 	}
@@ -148,8 +172,8 @@ func (q *QueryService) StoreState(ctx context.Context) (TelemetryStoreStateDto, 
 }
 
 // declaredMetrics lists each metric that declares a usable series limit or TTL,
-// per source, with its current series count (expired series not counted).
-func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclaredMetricDto, error) {
+// per source seen tells, with its current series count (expired series not counted).
+func (q *QueryService) declaredMetrics(ctx context.Context, seen func(source string) bool) ([]TelemetryDeclaredMetricDto, error) {
 	rows, err := q.Ring.q.ListDeclaredMetricSeries(ctx)
 	if err != nil {
 		return nil, err
@@ -158,6 +182,9 @@ func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclared
 	out := []TelemetryDeclaredMetricDto{}
 	var decl MetricDeclaration
 	for _, row := range rows {
+		if !seen(row.Source) {
+			continue
+		}
 		last := len(out) - 1
 		if last < 0 || out[last].Source != row.Source || out[last].Metric != row.Name {
 			decl, err = declarationOf(row.Metadata)
@@ -187,8 +214,8 @@ func (q *QueryService) declaredMetrics(ctx context.Context) ([]TelemetryDeclared
 }
 
 // Sources implements listTelemetrySources from PostgreSQL ring tables.
-func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error) {
-	states, err := q.Ring.q.ListRingStates(ctx)
+func (q *QueryService) Sources(ctx context.Context, scope Scope) ([]TelemetrySourceDto, error) {
+	states, seen, err := q.ringStates(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -258,18 +285,27 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 		return e
 	}
 	for _, s := range spanStats {
+		if !seen(s.Source) {
+			continue
+		}
 		a := getAgg(s.Source)
 		a.spans += int(s.Cnt)
 		svcEntry(a, s.ServiceName).spans += int(s.Cnt)
 		updateTime(a, s.OldestMs, s.NewestMs)
 	}
 	for _, l := range logStats {
+		if !seen(l.Source) {
+			continue
+		}
 		a := getAgg(l.Source)
 		a.logs += int(l.Cnt)
 		svcEntry(a, l.ServiceName).logs += int(l.Cnt)
 		updateTime(a, l.OldestMs, l.NewestMs)
 	}
 	for _, m := range metricStats {
+		if !seen(m.Source) {
+			continue
+		}
 		a := getAgg(m.Source)
 		a.metrics += int(m.Cnt)
 		svcEntry(a, m.ServiceName).metricSeries += int(m.Cnt)
@@ -302,7 +338,7 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 		}
 		var kind apigen.TelemetrySourceKind
 		var label string
-		var repoID, wsID *string
+		var repoID, repoName, wsID *string
 		if key == UnscopedKey {
 			kind = apigen.TelemetrySourceKindUnscoped
 			label = "unscoped"
@@ -311,13 +347,10 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			label = strings.TrimPrefix(key, ServiceKeyPrefix)
 		} else {
 			kind = apigen.TelemetrySourceKindWorkspace
-			r, w, ok := strings.Cut(key, "/")
-			if !ok {
-				r, w = key, ""
+			label = strings.TrimPrefix(key, WorkspaceKeyPrefix)
+			if project, repository, workspace, ok := workspaceNames(key); ok {
+				repoID, repoName, wsID = new(project+"/"+repository), &repository, &workspace
 			}
-			repoID = &r
-			wsID = &w
-			label = w
 		}
 		var shed *int64
 		if a.shed != 0 {
@@ -335,7 +368,7 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 			Kind:             kind,
 			Label:            label,
 			RepositoryID:     repoID,
-			RepoName:         nil, // the server adds it from the loaded releases
+			RepoName:         repoName,
 			WorkspaceID:      wsID,
 			Services:         services,
 			Spans:            int32(a.spans),
@@ -351,7 +384,11 @@ func (q *QueryService) Sources(ctx context.Context) ([]TelemetrySourceDto, error
 }
 
 // ErrorsIn implements listTelemetryErrors.
-func (q *QueryService) ErrorsIn(ctx context.Context, sourceKey, service string, sinceMinutes *int, limit int) (Page[TelemetryErrorGroupDto], error) {
+func (q *QueryService) ErrorsIn(ctx context.Context, scope Scope, bucket Bucket, service string, sinceMinutes *int, limit int) (Page[TelemetryErrorGroupDto], error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return Page[TelemetryErrorGroupDto]{}, err
+	}
 	cutoff := q.cutoff(sinceMinutes)
 	spans, err := q.loadSpansBySource(ctx, sourceKey)
 	if err != nil {
@@ -446,7 +483,11 @@ func firstMessage(spans []StoredSpan, logs []StoredLog) string {
 }
 
 // TracesIn implements listTelemetryTraces.
-func (q *QueryService) TracesIn(ctx context.Context, sourceKey, service string, thresholdMs int64, sinceMinutes *int, sortBy SpanSort, limit int) (Page[TelemetryTraceSummaryDto], error) {
+func (q *QueryService) TracesIn(ctx context.Context, scope Scope, bucket Bucket, service string, thresholdMs int64, sinceMinutes *int, sortBy SpanSort, limit int) (Page[TelemetryTraceSummaryDto], error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return Page[TelemetryTraceSummaryDto]{}, err
+	}
 	cutoff := q.cutoff(sinceMinutes)
 	spans, err := q.loadSpansBySource(ctx, sourceKey)
 	if err != nil {
@@ -557,7 +598,11 @@ func summariseTrace(traceID string, spans []StoredSpan) TelemetryTraceSummaryDto
 }
 
 // TraceIn implements getTelemetryTrace.
-func (q *QueryService) TraceIn(ctx context.Context, sourceKey, traceID string) (TelemetryTraceDto, error) {
+func (q *QueryService) TraceIn(ctx context.Context, scope Scope, bucket Bucket, traceID string) (TelemetryTraceDto, error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return TelemetryTraceDto{}, err
+	}
 	rows, err := q.Ring.q.ListSpansByTrace(ctx, store.ListSpansByTraceParams{
 		Source:  sourceKey,
 		TraceID: traceID,
@@ -597,7 +642,11 @@ func (q *QueryService) TraceIn(ctx context.Context, sourceKey, traceID string) (
 }
 
 // SlowSpansIn implements listSlowSpans.
-func (q *QueryService) SlowSpansIn(ctx context.Context, sourceKey, service string, thresholdMs int64, sinceMinutes *int, sortBy SpanSort, limit int) (Page[TelemetrySpanDto], error) {
+func (q *QueryService) SlowSpansIn(ctx context.Context, scope Scope, bucket Bucket, service string, thresholdMs int64, sinceMinutes *int, sortBy SpanSort, limit int) (Page[TelemetrySpanDto], error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return Page[TelemetrySpanDto]{}, err
+	}
 	cutoff := q.cutoff(sinceMinutes)
 	spans, err := q.loadSpansBySource(ctx, sourceKey)
 	if err != nil {
@@ -621,10 +670,13 @@ func (q *QueryService) SlowSpansIn(ctx context.Context, sourceKey, service strin
 	return paginateHead(dtos, limit), nil
 }
 
-// SearchLogsIn implements searchTelemetryLogs.
+// SearchLogsIn implements searchTelemetryLogs. A bucket that names nothing reads
+// the logs of every service, and no workspace's.
 func (q *QueryService) SearchLogsIn(
 	ctx context.Context,
-	sourceKey, query string,
+	scope Scope,
+	bucket Bucket,
+	query string,
 	sinceMinutes *int,
 	service string,
 	minSeverity *int32,
@@ -636,10 +688,13 @@ func (q *QueryService) SearchLogsIn(
 
 	var held []StoredLog
 	var err error
-	if sourceKey == "" {
-		held, err = q.loadAllLogs(ctx)
+	if bucket.Named() {
+		var sourceKey string
+		if sourceKey, err = q.find(ctx, scope, bucket); err == nil {
+			held, err = q.loadLogsBySource(ctx, sourceKey)
+		}
 	} else {
-		held, err = q.loadLogsBySource(ctx, sourceKey)
+		held, err = q.loadServiceLogs(ctx)
 	}
 	if err != nil {
 		return Page[TelemetryLogDto]{}, err
@@ -684,7 +739,11 @@ func (q *QueryService) SearchLogsIn(
 }
 
 // MetricsIn implements listTelemetryMetrics (latest point per series).
-func (q *QueryService) MetricsIn(ctx context.Context, sourceKey, name, service string) ([]TelemetryMetricDto, error) {
+func (q *QueryService) MetricsIn(ctx context.Context, scope Scope, bucket Bucket, name, service string) ([]TelemetryMetricDto, error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return nil, err
+	}
 	// Read latest point per series along with first-seen ordering so ties on metric name
 	// match arrival order deterministically (matching Java's LinkedHashMap).
 	rows, err := q.Ring.pool.Query(ctx, `
@@ -748,7 +807,7 @@ func (q *QueryService) MetricsIn(ctx context.Context, sourceKey, name, service s
 }
 
 // MetricSeriesIn implements listTelemetryMetricSeries.
-func (q *QueryService) MetricSeriesIn(ctx context.Context, sourceKey, name, service string, attrFilters []string) ([]TelemetryMetricSeriesDto, error) {
+func (q *QueryService) MetricSeriesIn(ctx context.Context, scope Scope, bucket Bucket, name, service string, attrFilters []string) ([]TelemetryMetricSeriesDto, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("%w: name is required: the metric whose series to read", ErrBadRequest)
 	}
@@ -756,7 +815,7 @@ func (q *QueryService) MetricSeriesIn(ctx context.Context, sourceKey, name, serv
 	if err != nil {
 		return nil, err
 	}
-	history, err := q.MetricHistoryIn(ctx, sourceKey, name, filter)
+	history, err := q.MetricHistoryIn(ctx, scope, bucket, name, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -779,7 +838,11 @@ func (q *QueryService) MetricSeriesIn(ctx context.Context, sourceKey, name, serv
 
 // MetricHistoryIn returns matching series point lists (oldest first, capped at maxPointsPerSeries)
 // for a source, metric name, and exact attribute filter. Also used to seed new metric rules.
-func (q *QueryService) MetricHistoryIn(ctx context.Context, sourceKey, name string, attrFilter map[string]string) ([][]MetricPoint, error) {
+func (q *QueryService) MetricHistoryIn(ctx context.Context, scope Scope, bucket Bucket, name string, attrFilter map[string]string) ([][]MetricPoint, error) {
+	sourceKey, err := q.find(ctx, scope, bucket)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.Ring.q.ListMetricHistoryBySourceAndName(ctx, store.ListMetricHistoryBySourceAndNameParams{
 		Source: sourceKey,
 		Name:   name,
@@ -859,21 +922,25 @@ func ParseAttributeFilters(entries []string) (map[string]string, error) {
 }
 
 // SearchRecords implements POST /observability/api/telemetry/records/search.
-func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source string, since *time.Time, until time.Time, limit int) (apigen.SearchTelemetryRecordsResponse, error) {
+// Without a source, a workspace's records match only the groups of filter that
+// ask for a workspace.
+func (q *QueryService) SearchRecords(ctx context.Context, scope Scope, filter *Filter, source string, since *time.Time, until time.Time, limit int) (apigen.SearchTelemetryRecordsResponse, error) {
 	var fromNanos int64 = math.MinInt64
 	if since != nil {
 		fromNanos = instantToNanos(*since)
 	}
 	toNanos := instantToNanos(until)
 
-	sources, err := q.Sources(ctx)
+	sources, err := q.Sources(ctx, scope)
 	if err != nil {
 		return apigen.SearchTelemetryRecordsResponse{}, err
 	}
+	named := strings.TrimSpace(source) != ""
+	forWorkspaces := filter.ForWorkspaces()
 	var keys []string
 	var oldest *time.Time
 	for _, s := range sources {
-		if strings.TrimSpace(source) != "" && s.Key != source {
+		if named && s.Key != source || !named && IsWorkspaceSource(s.Key) && forWorkspaces.IsEmpty() {
 			continue
 		}
 		keys = append(keys, s.Key)
@@ -891,6 +958,10 @@ func (q *QueryService) SearchRecords(ctx context.Context, filter *Filter, source
 
 	if !filter.IsEmpty() {
 		for _, key := range keys {
+			filter := filter
+			if !named && IsWorkspaceSource(key) {
+				filter = forWorkspaces
+			}
 			logs, err := q.loadLogsBySource(ctx, key)
 			if err != nil {
 				return apigen.SearchTelemetryRecordsResponse{}, err
@@ -1000,8 +1071,18 @@ func (q *QueryService) loadLogsBySource(ctx context.Context, sourceKey string) (
 	return out, nil
 }
 
-func (q *QueryService) loadAllLogs(ctx context.Context) ([]StoredLog, error) {
-	rows, err := q.Ring.q.ListAllLogs(ctx)
+func (q *QueryService) loadServiceLogs(ctx context.Context) ([]StoredLog, error) {
+	sources, err := q.Ring.q.ListSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var services []string
+	for _, s := range sources {
+		if !IsWorkspaceSource(s.Source) {
+			services = append(services, s.Source)
+		}
+	}
+	rows, err := q.Ring.q.ListLogsBySources(ctx, services)
 	if err != nil {
 		return nil, err
 	}

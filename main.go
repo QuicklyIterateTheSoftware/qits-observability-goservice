@@ -345,7 +345,7 @@ func runSchedules(
 			if dropped, err := ring.CleanupIdleWorkspaces(ctx); err != nil {
 				log.Warn("workspace partition TTL cleanup failed", "error", err)
 			} else if len(dropped) > 0 {
-				log.Info("dropped idle workspace telemetry partitions", "count", len(dropped))
+				log.Info("dropped idle workspace telemetry partitions")
 			}
 		}
 	}

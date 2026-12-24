@@ -14,7 +14,9 @@
 // Only container.memory.* points whose resource carries container.id are
 // taken: qits-system-go's sampler reads every service container's cgroup and
 // stamps it, so one reading per container counts once. A service's own
-// self-report (golib telemetry) carries none and is left to the ring.
+// self-report (golib telemetry) carries none and is left to the ring. A
+// workspace's points are never taken: memory limits are set from this table,
+// and every project reads it.
 package memory
 
 import (
@@ -100,7 +102,7 @@ func (t *Tracker) Offer(points []telemetry.MetricPoint) {
 			continue
 		}
 		container := pt.ResourceAttributes[ContainerIDAttribute]
-		if pt.ServiceName == "" || container == "" || math.IsNaN(pt.Value) || pt.Value < 0 {
+		if pt.ServiceName == "" || container == "" || telemetry.IsWorkspaceRecord(pt.ResourceAttributes) || math.IsNaN(pt.Value) || pt.Value < 0 {
 			continue
 		}
 		at := pt.EpochNanos

@@ -216,6 +216,14 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Call:        listProjects,
 		},
 		contracts.GoldenRow{
+			Trigger:     contracts.OnCall("a delivery desk's read of telemetry"),
+			State:       "two projects exist",
+			OperationID: "listProjects",
+			Client:      "internal/peers.ProjectsIssueDoors.Projects",
+			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
+			Call:        listProjects,
+		},
+		contracts.GoldenRow{
 			Trigger:     contracts.OnSchedule("the metric rule issue pass"),
 			State:       "a ticket with a comment",
 			OperationID: "addWorkComment",

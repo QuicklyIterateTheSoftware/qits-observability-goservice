@@ -262,7 +262,7 @@ func TestBearerTokens(t *testing.T) {
 func TestOneDoorEach(t *testing.T) {
 	const (
 		repo   = "uf-open-door"
-		ws     = "uf-workspace-open-door"
+		ws     = "ws-44"
 		trace  = "cc33cc33cc33cc33cc33cc33cc33cc33"
 		spanID = "cc33cc33cc33cc33"
 	)
@@ -284,7 +284,7 @@ func TestOneDoorEach(t *testing.T) {
 	v := operator.ok(queryBase + "/traces/" + trace + "?repositoryId=" + repo + "&workspaceId=" + ws)
 	eq(t, "spans", size(v, "trace", "spans"), 1)
 	eq(t, "spanId", at(v, "trace", "spans", 0, "spanId"), spanID)
-	eq(t, "source spans", at(find(operator.ok(sources), "key", repo+"/"+ws, "sources"), "spans"), 1)
+	eq(t, "source spans", at(find(operator.ok(sources), "key", "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws, "sources"), "spans"), 1)
 	eq(t, "one export, one forward", up.count("/v1/traces"), 1)
 }
 

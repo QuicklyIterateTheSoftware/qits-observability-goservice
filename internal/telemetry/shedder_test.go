@@ -38,7 +38,7 @@ func TestLoadShedderSlidingWindowAndNeverShedsWarnOrError(t *testing.T) {
 	if len(keptLogs) != 8 {
 		t.Fatalf("expected 8 kept logs (5 under cap + WARN + ERROR + FATAL), got %d", len(keptLogs))
 	}
-	if shedLogs["_service/svc-noisy"] != 2 {
+	if shedLogs[telemetry.Source{Key: "_service/svc-noisy"}] != 2 {
 		t.Fatalf("expected 2 shed logs for _service/svc-noisy, got %v", shedLogs)
 	}
 	keptBodies := map[string]bool{}
@@ -66,7 +66,7 @@ func TestLoadShedderSlidingWindowAndNeverShedsWarnOrError(t *testing.T) {
 	if len(keptSpans) != 2 {
 		t.Fatalf("expected 2 kept error spans, got %d", len(keptSpans))
 	}
-	if shedSpans["_service/svc-noisy"] != 1 {
+	if shedSpans[telemetry.Source{Key: "_service/svc-noisy"}] != 1 {
 		t.Fatalf("expected 1 shed span, got %v", shedSpans)
 	}
 
@@ -110,11 +110,11 @@ func TestShedCountsPersistedAndExposedInSources(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("AddLogs: %v", err)
 	}
-	if err := ring.RecordShed(ctx, telemetry.KindLogs, map[string]int64{"_service/svc-shed": 42}); err != nil {
+	if err := ring.RecordShed(ctx, telemetry.KindLogs, map[telemetry.Source]int64{{Key: "_service/svc-shed"}: 42}); err != nil {
 		t.Fatalf("RecordShed: %v", err)
 	}
 
-	sources, err := query.Sources(ctx)
+	sources, err := query.Sources(ctx, telemetry.AllWorkspaces())
 	if err != nil {
 		t.Fatalf("Sources: %v", err)
 	}

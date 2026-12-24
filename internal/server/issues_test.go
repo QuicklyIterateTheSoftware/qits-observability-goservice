@@ -17,7 +17,7 @@ import (
 func TestRecordSearch(t *testing.T) {
 	const (
 		repo   = "repo-search"
-		ws     = "wt-search"
+		ws     = "ws-43"
 		search = queryBase + "/records/search"
 		errors = `[{"conditions":[{"field":"severity","op":"min","value":"ERROR"}]}]`
 	)
@@ -27,6 +27,7 @@ func TestRecordSearch(t *testing.T) {
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "search error log", traceIDA)))
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "search info log", traceIDA)))
 	exporter.ingest("metrics", pb(metricsRequest("svc", repo, ws, 1.5, 3)))
+	exporter.ingest("metrics", pb(metricsRequest("svc", "", "", 1.5, 3)))
 	body := func(subscribe, rest string) []byte {
 		if rest != "" {
 			rest = "," + rest
@@ -36,12 +37,12 @@ func TestRecordSearch(t *testing.T) {
 	post := func(b []byte) reply { return admin.post(search, "application/json", b) }
 
 	t.Run("answers the live frames the filter matches", func(t *testing.T) {
-		r := post(body(errors, `"since":"1970-01-01T00:00:00Z","until":"2100-01-01T00:00:00Z","limit":10,"source":"`+repo+"/"+ws+`"`))
+		r := post(body(errors, `"since":"1970-01-01T00:00:00Z","until":"2100-01-01T00:00:00Z","limit":10,"source":"`+"_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws+`"`))
 		eq(t, "status", r.status, http.StatusOK)
 		v := r.json()
 		eq(t, "records", size(v, "records"), 1)
 		eq(t, "kind", at(v, "records", 0, "kind"), "log")
-		eq(t, "source", at(v, "records", 0, "source"), repo+"/"+ws)
+		eq(t, "source", at(v, "records", 0, "source"), "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws)
 		if at(v, "records", 0, "receivedAtMillis") == nil || at(v, "bufferedSince") == nil {
 			t.Fatalf("receivedAtMillis and bufferedSince must be set: %s", r.raw)
 		}

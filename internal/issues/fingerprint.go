@@ -72,10 +72,7 @@ func (f *Fingerprinter) Feeds(lg telemetry.StoredLog) bool {
 	if !lg.IsError() || strings.TrimSpace(lg.ServiceName) == "" {
 		return false
 	}
-	if _, hasWs := lg.ResourceAttributes[telemetry.WorkspaceAttribute]; hasWs {
-		return false
-	}
-	return true
+	return !telemetry.IsWorkspaceRecord(lg.ResourceAttributes)
 }
 
 // Compute computes the deterministic fingerprint and parts for lg.

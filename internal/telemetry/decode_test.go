@@ -22,7 +22,7 @@ import (
 // Ported from TelemetryDecoderTest, plus the parse/gunzip front door and every OTLP value type.
 
 func TestDecodesErrorSpanWithExceptionEventAndResourceAttributes(t *testing.T) {
-	spans := telemetry.DecodeSpans(fxErrorTraceRequest(t, "my-service", "repo-1", "wt-1", traceIDA, spanIDA), 42)
+	spans := telemetry.DecodeSpans(fxErrorTraceRequest(t, "my-service", "repo-1", "ws-1", traceIDA, spanIDA), 42)
 	if len(spans) != 1 {
 		t.Fatalf("spans = %d, want 1", len(spans))
 	}
@@ -36,8 +36,8 @@ func TestDecodesErrorSpanWithExceptionEventAndResourceAttributes(t *testing.T) {
 		{"kind", sp.Kind, "SERVER"},
 		{"status", sp.Status, "ERROR"},
 		{"statusMessage", sp.StatusMessage, "boom"},
-		{"repo", sp.ResourceAttributes["qits.repository.id"], "repo-1"},
-		{"workspace", sp.ResourceAttributes["qits.workspace.id"], "wt-1"},
+		{"repo", sp.ResourceAttributes["qits.repository.name"], "repo-1"},
+		{"workspace", sp.ResourceAttributes["qits.workspace.id"], "ws-1"},
 		{"exception.type", sp.Events[0].Attributes["exception.type"], "java.lang.IllegalStateException"},
 	}
 	for _, c := range checks {
@@ -60,7 +60,7 @@ func TestDecodesErrorSpanWithExceptionEventAndResourceAttributes(t *testing.T) {
 }
 
 func TestDecodesLogWithTraceCorrelationAndObservedTimeFallback(t *testing.T) {
-	logs := telemetry.DecodeLogs(fxLogsRequest(t, "my-service", "repo-1", "wt-1", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA), 42)
+	logs := telemetry.DecodeLogs(fxLogsRequest(t, "my-service", "repo-1", "ws-1", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA), 42)
 	if len(logs) != 1 {
 		t.Fatalf("logs = %d", len(logs))
 	}
@@ -89,7 +89,7 @@ func TestDecodesLogWithTraceCorrelationAndObservedTimeFallback(t *testing.T) {
 }
 
 func TestDecodesGaugeAndMonotonicSum(t *testing.T) {
-	points := telemetry.DecodeMetrics(fxGaugeAndCounter("my-service", "repo-1", "wt-1", 12.5, 300), 42)
+	points := telemetry.DecodeMetrics(fxGaugeAndCounter("my-service", "repo-1", "ws-1", 12.5, 300), 42)
 	if len(points) != 2 {
 		t.Fatalf("points = %d", len(points))
 	}

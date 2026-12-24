@@ -89,11 +89,22 @@ type RingStore struct {
 	// In-memory cache of initialized sources and per-source metric series keys
 	// (rehydrated lazily from Postgres after restarts or rotations).
 	cacheMu     sync.RWMutex
-	knownSource map[string]string                       // source -> partition_key
+	knownSource map[string]knownSource                  // source -> what its state rows say
 	knownSeries map[string]*sourceSeries                // source -> its metric series
 	declared    map[string]map[string]MetricDeclaration // source -> metric name -> declaration
 	warnedCap   map[string]bool                         // source, or source+metric for a declared limit
 	warnedDecl  map[string]bool                         // source+metric+key of an invalid declaration
+}
+
+type knownSource struct {
+	partKey   string
+	projectID string
+}
+
+// holds reports whether k is up to date for records of src. A workspace whose
+// records named different projects has lost its project for good.
+func (k knownSource) holds(src Source) bool {
+	return k.projectID == src.ProjectID || k.projectID == ""
 }
 
 // seriesEntry is one metric series the ring counts for a source.
@@ -154,7 +165,7 @@ func NewRingStore(pool *db.Pool, cfg RingConfig) *RingStore {
 		cfg:         cfg,
 		startedAt:   cfg.Now().UTC(),
 		srcLocks:    make(map[string]*sync.Mutex),
-		knownSource: make(map[string]string),
+		knownSource: make(map[string]knownSource),
 		knownSeries: make(map[string]*sourceSeries),
 		declared:    make(map[string]map[string]MetricDeclaration),
 		warnedCap:   make(map[string]bool),
@@ -215,12 +226,15 @@ func (r *RingStore) sourceMutex(source string) *sync.Mutex {
 }
 
 // ensureSource ensures the source's three mid-level partitions, 3*N leaf segment
-// partitions, and telemetry_ring_state rows exist in PostgreSQL.
-func (r *RingStore) ensureSource(ctx context.Context, source string) (string, error) {
+// partitions, and telemetry_ring_state rows exist in PostgreSQL. A workspace
+// belongs to one project: when its records name another than its rows hold, the
+// rows hold none from then on, so that no project reads another's records.
+func (r *RingStore) ensureSource(ctx context.Context, src Source) (string, error) {
+	source := src.Key
 	r.cacheMu.RLock()
-	if pk, ok := r.knownSource[source]; ok {
+	if known, ok := r.knownSource[source]; ok && known.holds(src) {
 		r.cacheMu.RUnlock()
-		return pk, nil
+		return known.partKey, nil
 	}
 	r.cacheMu.RUnlock()
 
@@ -230,9 +244,9 @@ func (r *RingStore) ensureSource(ctx context.Context, source string) (string, er
 
 	// Double-check after acquiring source mutex.
 	r.cacheMu.RLock()
-	if pk, ok := r.knownSource[source]; ok {
+	if known, ok := r.knownSource[source]; ok && known.holds(src) {
 		r.cacheMu.RUnlock()
-		return pk, nil
+		return known.partKey, nil
 	}
 	r.cacheMu.RUnlock()
 
@@ -253,6 +267,7 @@ func (r *RingStore) ensureSource(ctx context.Context, source string) (string, er
 	quotedSource := pgQuoteLiteral(source)
 	zeros := make([]int64, r.cfg.SegmentCount)
 
+	var projectID string
 	for _, kind := range []string{KindSpans, KindLogs, KindMetrics} {
 		srcTbl := SourcePartitionName(kind, partKey)
 		createSrc := fmt.Sprintf(
@@ -272,15 +287,18 @@ func (r *RingStore) ensureSource(ctx context.Context, source string) (string, er
 				return "", fmt.Errorf("create leaf partition %s: %w", leafTbl, err)
 			}
 		}
-		if _, err := tx.Exec(ctx, `
+		if err := tx.QueryRow(ctx, `
 			INSERT INTO telemetry_ring_state (
 				source, kind, partition_key, current_segment, current_segment_bytes,
 				segment_bytes, segment_counts, total_bytes, evicted_count,
-				dropped_series_count, shed_count, is_workspace, last_seen_at, created_at
-			) VALUES ($1, $2, $3, 0, 0, $4, $5, 0, 0, 0, 0, $6, $7, $7)
-			ON CONFLICT (source, kind) DO NOTHING`,
-			source, kind, partKey, zeros, zeros, isWorkspace, now,
-		); err != nil {
+				dropped_series_count, shed_count, is_workspace, last_seen_at, created_at,
+				project_id
+			) VALUES ($1, $2, $3, 0, 0, $4, $5, 0, 0, 0, 0, $6, $7, $7, $8)
+			ON CONFLICT (source, kind) DO UPDATE SET project_id =
+				CASE WHEN telemetry_ring_state.project_id = EXCLUDED.project_id THEN EXCLUDED.project_id ELSE '' END
+			RETURNING project_id`,
+			source, kind, partKey, zeros, zeros, isWorkspace, now, src.ProjectID,
+		).Scan(&projectID); err != nil {
 			return "", fmt.Errorf("init ring state (%s, %s): %w", source, kind, err)
 		}
 	}
@@ -290,7 +308,7 @@ func (r *RingStore) ensureSource(ctx context.Context, source string) (string, er
 	}
 
 	r.cacheMu.Lock()
-	r.knownSource[source] = partKey
+	r.knownSource[source] = knownSource{partKey: partKey, projectID: projectID}
 	r.cacheMu.Unlock()
 
 	if err := r.EnforceMaxSources(ctx, source); err != nil {
@@ -300,7 +318,7 @@ func (r *RingStore) ensureSource(ctx context.Context, source string) (string, er
 }
 
 // RecordShed persists per-source load-shed counts into telemetry_ring_state.
-func (r *RingStore) RecordShed(ctx context.Context, kind string, shedBySource map[string]int64) error {
+func (r *RingStore) RecordShed(ctx context.Context, kind string, shedBySource map[Source]int64) error {
 	if len(shedBySource) == 0 {
 		return nil
 	}
@@ -310,15 +328,15 @@ func (r *RingStore) RecordShed(ctx context.Context, kind string, shedBySource ma
 			continue
 		}
 		if _, err := r.ensureSource(ctx, src); err != nil {
-			return err
+			return quiet(src.Key, err)
 		}
 		if err := r.q.AddRingShedCount(ctx, store.AddRingShedCountParams{
-			Source:     src,
+			Source:     src.Key,
 			Kind:       kind,
 			ShedCount:  count,
 			LastSeenAt: now,
 		}); err != nil {
-			return fmt.Errorf("record shed count (%s, %s): %w", src, kind, err)
+			return quiet(src.Key, fmt.Errorf("record shed count (%s, %s): %w", src.Key, kind, err))
 		}
 	}
 	return nil
@@ -330,10 +348,10 @@ func (r *RingStore) AddSpans(ctx context.Context, spans []StoredSpan) error {
 	if len(spans) == 0 {
 		return nil
 	}
-	bySource := make(map[string][]StoredSpan)
-	var order []string
+	bySource := make(map[Source][]StoredSpan)
+	var order []Source
 	for _, sp := range spans {
-		src := KeyFor(sp.ResourceAttributes)
+		src := SourceOf(sp.ResourceAttributes)
 		if _, exists := bySource[src]; !exists {
 			order = append(order, src)
 		}
@@ -341,14 +359,15 @@ func (r *RingStore) AddSpans(ctx context.Context, spans []StoredSpan) error {
 	}
 	for _, src := range order {
 		if err := r.addSpansForSource(ctx, src, bySource[src]); err != nil {
-			return err
+			return quiet(src.Key, err)
 		}
 	}
 	return nil
 }
 
-func (r *RingStore) addSpansForSource(ctx context.Context, source string, spans []StoredSpan) error {
-	partKey, err := r.ensureSource(ctx, source)
+func (r *RingStore) addSpansForSource(ctx context.Context, src Source, spans []StoredSpan) error {
+	source := src.Key
+	partKey, err := r.ensureSource(ctx, src)
 	if err != nil {
 		return err
 	}
@@ -418,10 +437,10 @@ func (r *RingStore) AddLogs(ctx context.Context, logs []StoredLog) error {
 	if len(logs) == 0 {
 		return nil
 	}
-	bySource := make(map[string][]StoredLog)
-	var order []string
+	bySource := make(map[Source][]StoredLog)
+	var order []Source
 	for _, lg := range logs {
-		src := KeyFor(lg.ResourceAttributes)
+		src := SourceOf(lg.ResourceAttributes)
 		if _, exists := bySource[src]; !exists {
 			order = append(order, src)
 		}
@@ -429,14 +448,15 @@ func (r *RingStore) AddLogs(ctx context.Context, logs []StoredLog) error {
 	}
 	for _, src := range order {
 		if err := r.addLogsForSource(ctx, src, bySource[src]); err != nil {
-			return err
+			return quiet(src.Key, err)
 		}
 	}
 	return nil
 }
 
-func (r *RingStore) addLogsForSource(ctx context.Context, source string, logs []StoredLog) error {
-	partKey, err := r.ensureSource(ctx, source)
+func (r *RingStore) addLogsForSource(ctx context.Context, src Source, logs []StoredLog) error {
+	source := src.Key
+	partKey, err := r.ensureSource(ctx, src)
 	if err != nil {
 		return err
 	}
@@ -503,10 +523,10 @@ func (r *RingStore) AddMetrics(ctx context.Context, points []MetricPoint) error 
 	if len(points) == 0 {
 		return nil
 	}
-	bySource := make(map[string][]MetricPoint)
-	var order []string
+	bySource := make(map[Source][]MetricPoint)
+	var order []Source
 	for _, pt := range points {
-		src := KeyFor(pt.ResourceAttributes)
+		src := SourceOf(pt.ResourceAttributes)
 		if _, exists := bySource[src]; !exists {
 			order = append(order, src)
 		}
@@ -514,14 +534,15 @@ func (r *RingStore) AddMetrics(ctx context.Context, points []MetricPoint) error 
 	}
 	for _, src := range order {
 		if err := r.addMetricsForSource(ctx, src, bySource[src]); err != nil {
-			return err
+			return quiet(src.Key, err)
 		}
 	}
 	return nil
 }
 
-func (r *RingStore) addMetricsForSource(ctx context.Context, source string, points []MetricPoint) error {
-	partKey, err := r.ensureSource(ctx, source)
+func (r *RingStore) addMetricsForSource(ctx context.Context, src Source, points []MetricPoint) error {
+	source := src.Key
+	partKey, err := r.ensureSource(ctx, src)
 	if err != nil {
 		return err
 	}
@@ -563,7 +584,7 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 			if limit := decls[pt.Name].Limit; limit > 0 {
 				if known.perMetric[pt.Name] >= limit {
 					droppedSeries++
-					r.warnCapOnce(source+"\x00"+pt.Name,
+					r.warnCapOnce(source, source+"\x00"+pt.Name,
 						"telemetry metric-series limit declared by the sender reached; dropping new series",
 						"source", source, "metric", pt.Name, "limit", limit)
 					continue
@@ -571,7 +592,7 @@ func (r *RingStore) addMetricsForSource(ctx context.Context, source string, poin
 			} else {
 				if shared >= r.cfg.MaxMetricSeries {
 					droppedSeries++
-					r.warnCapOnce(source,
+					r.warnCapOnce(source, source,
 						"telemetry metric-series cap reached for source; dropping new series",
 						"source", source, "cap", r.cfg.MaxMetricSeries)
 					continue
@@ -722,13 +743,13 @@ func (r *RingStore) getOrLoadDeclarationsLocked(ctx context.Context, source stri
 func (r *RingStore) LoadDeclarations(ctx context.Context, source string) (map[string]MetricDeclaration, error) {
 	rows, err := r.q.ListMetricDeclarationsBySource(ctx, source)
 	if err != nil {
-		return nil, fmt.Errorf("load metric declarations(%s): %w", source, err)
+		return nil, quiet(source, fmt.Errorf("load metric declarations(%s): %w", source, err))
 	}
 	m := make(map[string]MetricDeclaration, len(rows))
 	for _, row := range rows {
 		d, err := declarationOf(row.Metadata)
 		if err != nil {
-			return nil, fmt.Errorf("decode metric declaration(%s, %s): %w", source, row.Name, err)
+			return nil, quiet(source, fmt.Errorf("decode metric declaration(%s, %s): %w", source, row.Name, err))
 		}
 		m[row.Name] = d
 	}
@@ -767,7 +788,7 @@ func (r *RingStore) planDeclarationsLocked(ctx context.Context, source string, p
 	for _, name := range order {
 		md, cut := BoundMetadata(newest[name])
 		if cut {
-			r.warnOnce(r.warnedDecl, source+"\x00"+name+"\x00bounds",
+			r.warnOnce(source, r.warnedDecl, source+"\x00"+name+"\x00bounds",
 				"telemetry metric metadata over its bounds; dropping extra keys and long values",
 				"source", source, "metric", name, "maxKeys", MaxMetadataKeys, "maxValueBytes", MaxMetadataValueBytes)
 		}
@@ -787,7 +808,7 @@ func (r *RingStore) planDeclarationsLocked(ctx context.Context, source string, p
 		// cannot grow the table without bound.
 		if !had {
 			if len(decls)+added >= r.cfg.MaxMetricSeries {
-				r.warnOnce(r.warnedDecl, source+"\x00declarations",
+				r.warnOnce(source, r.warnedDecl, source+"\x00declarations",
 					"telemetry metric declarations cap reached for source; ignoring new declarations",
 					"source", source, "cap", r.cfg.MaxMetricSeries)
 				continue
@@ -860,12 +881,16 @@ func (r *RingStore) expireSeriesLocked(known *sourceSeries, decls map[string]Met
 	}
 }
 
-func (r *RingStore) warnCapOnce(key, msg string, args ...any) {
-	r.warnOnce(r.warnedCap, key, msg, args...)
+func (r *RingStore) warnCapOnce(source, key, msg string, args ...any) {
+	r.warnOnce(source, r.warnedCap, key, msg, args...)
 }
 
-// warnOnce logs msg the first time key is seen in warned.
-func (r *RingStore) warnOnce(warned map[string]bool, key, msg string, args ...any) {
+// warnOnce logs msg the first time key is seen in warned. Nothing is logged
+// about a workspace: every project reads this service's log.
+func (r *RingStore) warnOnce(source string, warned map[string]bool, key, msg string, args ...any) {
+	if IsWorkspaceSource(source) {
+		return
+	}
 	r.cacheMu.Lock()
 	defer r.cacheMu.Unlock()
 	if warned[key] {
@@ -878,15 +903,9 @@ func (r *RingStore) warnOnce(warned map[string]bool, key, msg string, args ...an
 // warnInvalidOnce logs an unusable limit or TTL once per source, metric and key.
 func (r *RingStore) warnInvalidOnce(source, name string, d MetricDeclaration) {
 	for _, key := range d.Invalid {
-		id := source + "\x00" + name + "\x00" + key
-		r.cacheMu.Lock()
-		warned := r.warnedDecl[id]
-		r.warnedDecl[id] = true
-		r.cacheMu.Unlock()
-		if !warned {
-			r.cfg.Log.Warn("telemetry metric declares an unusable value; ignoring it",
-				"source", source, "metric", name, "key", key, "value", d.Metadata[key])
-		}
+		r.warnOnce(source, r.warnedDecl, source+"\x00"+name+"\x00"+key,
+			"telemetry metric declares an unusable value; ignoring it",
+			"source", source, "metric", name, "key", key, "value", d.Metadata[key])
 	}
 }
 
@@ -1068,6 +1087,10 @@ func (r *RingStore) EnforceMaxSources(ctx context.Context, protectSource string)
 // DropSource drops a source's mid-level partitions (which atomically drops all
 // leaf segment partitions) and removes its telemetry_ring_state rows.
 func (r *RingStore) DropSource(ctx context.Context, source, partKey string) error {
+	return quiet(source, r.dropSource(ctx, source, partKey))
+}
+
+func (r *RingStore) dropSource(ctx context.Context, source, partKey string) error {
 	mu := r.sourceMutex(source)
 	mu.Lock()
 	defer mu.Unlock()
@@ -1138,7 +1161,7 @@ func (r *RingStore) Clear(ctx context.Context) error {
 		}
 	}
 	r.cacheMu.Lock()
-	r.knownSource = make(map[string]string)
+	r.knownSource = make(map[string]knownSource)
 	r.knownSeries = make(map[string]*sourceSeries)
 	r.declared = make(map[string]map[string]MetricDeclaration)
 	r.warnedCap = make(map[string]bool)

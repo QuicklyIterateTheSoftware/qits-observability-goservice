@@ -64,33 +64,6 @@ func TestSeriesKeyIsTheNameAndTheSortedAttributes(t *testing.T) {
 	}
 }
 
-// Ported from TelemetryStoreTest's bucketing scenarios: the qits pair wins, then service.name, then _unscoped.
-func TestKeyForBucketsByPairThenServiceThenUnscoped(t *testing.T) {
-	cases := []struct {
-		name  string
-		attrs map[string]string
-		want  string
-	}{
-		{"pair wins over service", map[string]string{"service.name": "svc", "qits.repository.id": "repo", "qits.workspace.id": "wt"}, "repo/wt"},
-		{"pair is trimmed", map[string]string{"qits.repository.id": " repo ", "qits.workspace.id": " wt "}, "repo/wt"},
-		{"half a pair falls back to service", map[string]string{"service.name": "qits-ci", "qits.repository.id": "repo"}, "_service/qits-ci"},
-		{"service name", map[string]string{"service.name": "qits-ci"}, "_service/qits-ci"},
-		{"blank service is unscoped", map[string]string{"service.name": " "}, telemetry.UnscopedKey},
-		{"nothing is unscoped", map[string]string{}, telemetry.UnscopedKey},
-		{"nil is unscoped", nil, telemetry.UnscopedKey},
-	}
-	for _, c := range cases {
-		if got := telemetry.KeyFor(c.attrs); got != c.want {
-			t.Errorf("%s: KeyFor = %q, want %q", c.name, got, c.want)
-		}
-	}
-	for key, want := range map[string]bool{"repo/wt": true, "_service/qits-ci": false, telemetry.UnscopedKey: false, "noslash": false} {
-		if got := telemetry.IsWorkspaceSource(key); got != want {
-			t.Errorf("IsWorkspaceSource(%q) = %v", key, got)
-		}
-	}
-}
-
 func TestDtoConvertersNeverEmitNullMaps(t *testing.T) {
 	sp := telemetry.SpanDtoOf(telemetry.StoredSpan{TraceID: "t", StartEpochNanos: 0, EndEpochNanos: 5_000_000})
 	if sp.Attributes == nil || sp.ResourceAttributes == nil || sp.Events == nil || sp.DurationMs != 5 || sp.TraceID != "t" {

@@ -42,14 +42,12 @@ func fxAttr(k, v string) *commonpb.KeyValue {
 	return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: v}}}
 }
 
-// fxResource names the service and, when non-empty, the qits.* workspace pair.
-func fxResource(service, repoID, workspaceID string) *resourcepb.Resource {
+// fxResource names the service and, when a workspace is given, the qits.* attributes of it.
+func fxResource(service, repo, workspaceID string) *resourcepb.Resource {
 	r := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{fxAttr("service.name", service)}}
-	if repoID != "" {
-		r.Attributes = append(r.Attributes, fxAttr("qits.repository.id", repoID))
-	}
 	if workspaceID != "" {
-		r.Attributes = append(r.Attributes, fxAttr("qits.workspace.id", workspaceID))
+		r.Attributes = append(r.Attributes, fxAttr("qits.project.id", projectA), fxAttr("qits.project.slug", "proj"),
+			fxAttr("qits.repository.name", repo), fxAttr("qits.workspace.id", workspaceID))
 	}
 	return r
 }

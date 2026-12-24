@@ -589,36 +589,6 @@ func (q *Queries) ListMetricRulesByRepositoryForUpdate(ctx context.Context, repo
 	return items, nil
 }
 
-const listRepositoryNames = `-- name: ListRepositoryNames :many
-SELECT repository_id, repo_name FROM metric_rule_source
-WHERE repository_id = ANY($1::text[])
-`
-
-type ListRepositoryNamesRow struct {
-	RepositoryID string
-	RepoName     string
-}
-
-func (q *Queries) ListRepositoryNames(ctx context.Context, repositoryIds []string) ([]ListRepositoryNamesRow, error) {
-	rows, err := q.db.Query(ctx, listRepositoryNames, repositoryIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListRepositoryNamesRow
-	for rows.Next() {
-		var i ListRepositoryNamesRow
-		if err := rows.Scan(&i.RepositoryID, &i.RepoName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const maxMetricRuleTransitionAt = `-- name: MaxMetricRuleTransitionAt :one
 SELECT at FROM metric_rule_transition
 WHERE repository_id = $1 AND rule_id = $2

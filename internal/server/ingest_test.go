@@ -25,7 +25,7 @@ import (
 func TestOTLPReceiver(t *testing.T) {
 	const (
 		repo = "repo-1"
-		ws   = "wt-1"
+		ws   = "ws-1"
 	)
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
@@ -46,7 +46,7 @@ func TestOTLPReceiver(t *testing.T) {
 		eq(t, "serviceName", at(g, "serviceName"), "my-service")
 		eq(t, "spanId", at(g, "errorSpans", 0, "spanId"), spanIDA)
 		eq(t, "name", at(g, "errorSpans", 0, "name"), "GET /boom")
-		eq(t, "repo attribute", at(g, "errorSpans", 0, "resourceAttributes", "qits.repository.id"), repo)
+		eq(t, "repo attribute", at(g, "errorSpans", 0, "resourceAttributes", "qits.repository.name"), repo)
 		eq(t, "exception event", at(g, "errorSpans", 0, "events", 0, "attributes", "exception.type"), "java.lang.IllegalStateException")
 	})
 
@@ -462,7 +462,7 @@ func (s *statusRecorder) WriteHeader(code int) {
 func TestOTLPTee(t *testing.T) {
 	const (
 		repo = "repo-1"
-		ws   = "wt-1"
+		ws   = "ws-1"
 	)
 	env := testkit.Start(t)
 	up := newUpstream(t)
@@ -589,9 +589,9 @@ func TestOTLPTeeUnreachable(t *testing.T) {
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder("http://127.0.0.1:1", nil)
 	base := serve(t, d)
-	anon(t, base).ingest("traces", pb(okTraceRequest("my-service", "repo-1", "wt-1", traceIDA, spanIDA)))
+	anon(t, base).ingest("traces", pb(okTraceRequest("my-service", "repo-1", "ws-1", traceIDA, spanIDA)))
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
-	eq(t, "stored", size(admin.ok(queryBase+"/traces/"+traceIDA+"?repositoryId=repo-1&workspaceId=wt-1"), "trace", "spans"), 1)
+	eq(t, "stored", size(admin.ok(queryBase+"/traces/"+traceIDA+"?repositoryId=repo-1&workspaceId=ws-1"), "trace", "spans"), 1)
 }
 
 // Ported from stories/buffer/BufferEvictionIT. The Go ring evicts by byte
@@ -602,7 +602,7 @@ func TestOTLPTeeUnreachable(t *testing.T) {
 func TestBufferEviction(t *testing.T) {
 	const (
 		repo  = "uf-buffer"
-		ws    = "uf-workspace-buffer"
+		ws    = "ws-41"
 		batch = 2001
 	)
 	env := testkit.Start(t)
@@ -630,7 +630,7 @@ func TestBufferEviction(t *testing.T) {
 		t.Fatalf("the batch was not relayed whole: status %d, %d of %d bytes", f.status, len(f.body), len(body))
 	}
 
-	held := num(at(find(q("/sources"), "key", repo+"/"+ws, "sources"), "spans"))
+	held := num(at(find(q("/sources"), "key", "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws, "sources"), "spans"))
 	evicted := num(at(q("/store"), "evictedSpans"))
 	if evicted <= 0 || held <= 0 || held+evicted != batch {
 		t.Fatalf("held %v + evicted %v must be the batch of %d, both above zero", held, evicted, batch)
