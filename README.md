@@ -47,7 +47,31 @@ another form, the record goes to the source `_workspace`, which belongs to no pr
 whose records name two projects keeps its source, but belongs to no project from then on.
 `qits.repository.id` means nothing here.
 
-The receiver takes no credential yet, so these attributes are what the sender claims.
+Who may send them (`internal/server/ingest.go`), on all three OTLP routes:
+
+| Sender | Result |
+|---|---|
+| token with `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | taken; the token's four attributes replace the sender's |
+| token with `qits:agent` without them, such as an agent's own | 403 |
+| anyone else, for a resource with `qits.workspace.id` | that resource is refused, the rest is taken; the answer is an OTLP partial success |
+| anyone else, with another token or none | taken |
+| invalid or expired token | 401 |
+
+`QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `false`) lets workspaces send. While it is off they get
+403; nothing else depends on it.
+
+A workspace has limits of its own:
+
+- 1 MiB per request, packed and unpacked; above it 413.
+- 1000 logs and spans a minute together, WARN and ERROR included. The rest is dropped and counted as
+  shed. Each process counts for itself and in memory: two replicas take up to twice as much, and a
+  restart begins a new minute. An entry for its source in `QITS_OBSERVABILITY_SHED_OVERRIDES` replaces
+  the number.
+- No metrics. They are dropped with a partial success, not a 403, on which a sender pauses its logs too.
+- Nothing of it goes to the upstream collector (`OTEL_EXPORTER_OTLP_ENDPOINT`). A body that cannot be
+  read here still goes there as it came.
+
+A refusal is logged at most once a minute, without saying whose it was.
 
 Who reads a workspace's records (`internal/desk`, the rule of agent sessions):
 

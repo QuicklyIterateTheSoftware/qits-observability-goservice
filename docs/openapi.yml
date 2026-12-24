@@ -2047,7 +2047,8 @@ x-qits-subtrees:
     post:
       operationId: exportTelemetry
       x-qits-open: Every process sends its OTLP traces, logs and metrics here, with
-        no credential.
+        no credential. A token that is sent is checked, and one with qits:agent sends
+        only for the workspace it names.
   /observability/stream:
     get:
       operationId: streamTelemetry
