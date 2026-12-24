@@ -19,7 +19,7 @@ require (
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261224.31924
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261219.212634
 	qits.wohlben.eu/qits-integrations-golib v0.20261224.92552
-	qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261224.92622
+	qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261224.94202
 )
 
 require (
