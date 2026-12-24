@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -9,6 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
+	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-observability-goservice/internal/desk"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
@@ -16,14 +20,18 @@ import (
 )
 
 const (
-	// projectsKept is how long the project list is kept. A project it does not
-	// hold is asked for again.
+	// projectsKept is how long the project list is kept, and that an id names no
+	// project. A project the list does not hold is asked for again.
 	projectsKept = time.Minute
 	// projectsPause is how long an answer goes without slugs after
 	// qits-projects did not answer.
 	projectsPause = 30 * time.Second
 	// slugWait is how long an answer waits for slugs.
 	slugWait = 2 * time.Second
+	// slugLimit ends a call for a slug that nobody waits for any more.
+	slugLimit = 10 * time.Second
+	// slugsHeld is how many ids are kept with their slug, and as many without.
+	slugsHeld = 1000
 )
 
 var (
@@ -39,13 +47,17 @@ var (
 // id (qits-5086), so a project is looked for by both.
 type names struct {
 	projects func(context.Context) ([]peers.Project, error) // nil: this process does not know qits-projects
+	slug     func(ctx context.Context, id string) (string, error)
 	rules    *rules.Service
 	now      func() time.Time
+	asking   singleflight.Group // the calls for a slug, by id
 
-	mu     sync.Mutex
-	held   []peers.Project
-	readAt time.Time
-	failed time.Time
+	mu      sync.Mutex
+	held    []peers.Project
+	readAt  time.Time
+	known   map[string]string    // id to slug, which never changes
+	unknown map[string]time.Time // an id that names no project, and when that was said
+	failed  time.Time            // when a slug could not be read, zero after one was
 }
 
 // refusal is why an id leads nowhere.
@@ -68,11 +80,91 @@ func (n *names) list(ctx context.Context, fresh bool) ([]peers.Project, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err != nil {
-		n.failed = n.now()
 		return held, err
 	}
-	n.held, n.readAt, n.failed = read, n.now(), time.Time{}
+	n.held, n.readAt = read, n.now()
 	return read, nil
+}
+
+// slugOf is the slug of the project with the id, "" when there is none. For one
+// id there is one call at a time, whoever waits for it.
+func (n *names) slugOf(ctx context.Context, id string) (string, error) {
+	id = strings.ToLower(id)
+	if slug, ok := n.seen(id); ok {
+		return slug, nil
+	}
+	answer := n.asking.DoChan(id, func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slugLimit)
+		defer cancel()
+		slug, err := n.slug(ctx, id)
+		n.keep(id, slug, err)
+		return slug, err
+	})
+	select {
+	case a := <-answer:
+		slug, _ := a.Val.(string)
+		return slug, a.Err
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			n.keep(id, "", ctx.Err())
+		}
+		return "", ctx.Err()
+	}
+}
+
+// slugSoon is slugOf, but asks nothing for a while after a failure.
+func (n *names) slugSoon(ctx context.Context, id string) (string, error) {
+	if slug, ok := n.seen(strings.ToLower(id)); ok {
+		return slug, nil
+	}
+	n.mu.Lock()
+	pause := !n.failed.IsZero() && n.now().Sub(n.failed) < projectsPause
+	n.mu.Unlock()
+	if n.slug == nil || pause {
+		return "", errors.New("qits-projects is not asked now")
+	}
+	return n.slugOf(ctx, id)
+}
+
+// seen is what is known of id without a call.
+func (n *names) seen(id string) (slug string, ok bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if slug, ok = n.known[id]; ok {
+		return slug, true
+	}
+	at, ok := n.unknown[id]
+	return "", ok && n.now().Sub(at) < projectsKept
+}
+
+func (n *names) keep(id, slug string, err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err != nil {
+		n.failed = n.now()
+		return
+	}
+	n.failed = time.Time{}
+	if slug == "" {
+		n.unknown = putBounded(n.unknown, id, n.now())
+		return
+	}
+	n.known = putBounded(n.known, id, slug)
+}
+
+// putBounded puts v into m, for any other entry when m is full.
+func putBounded[V any](m map[string]V, id string, v V) map[string]V {
+	if m == nil {
+		m = map[string]V{}
+	}
+	if _, ok := m[id]; !ok && len(m) >= slugsHeld {
+		for other := range m {
+			delete(m, other)
+			break
+		}
+	}
+	m[id] = v
+	return m
 }
 
 // project is what a rule of the project ref names may hold as its project: the
@@ -95,7 +187,7 @@ func (n *names) project(ctx context.Context, ref string) ([]string, error) {
 	for _, fresh := range []bool{false, true} {
 		all, err := n.list(ctx, fresh)
 		if err != nil {
-			return nil, &refusal{http.StatusServiceUnavailable, "qits-projects could not be asked for the project " + ref + "; try again shortly"}
+			return nil, notAsked(ref)
 		}
 		for _, field := range []func(peers.Project) string{
 			func(p peers.Project) string { return p.Slug },
@@ -103,7 +195,7 @@ func (n *names) project(ctx context.Context, ref string) ([]string, error) {
 		} {
 			found := slices.DeleteFunc(slices.Clone(all), func(p peers.Project) bool { return !strings.EqualFold(field(p), ref) })
 			if len(found) == 1 {
-				return heldAs(found[0]), nil
+				return n.heldAs(ctx, found[0].Slug, ref)
 			}
 			if len(found) > 1 {
 				slugs := make([]string, len(found))
@@ -117,36 +209,48 @@ func (n *names) project(ctx context.Context, ref string) ([]string, error) {
 	return nil, &refusal{http.StatusNotFound, "no project " + ref}
 }
 
-// projectByID is project for an id. A project's slug never changes, so one seen
-// before is not asked for again. One qits-projects does not know is looked for
-// by the id alone.
+// projectByID is project for an id. One qits-projects does not know is looked
+// for by the id alone.
 func (n *names) projectByID(ctx context.Context, id string) ([]string, error) {
-	n.mu.Lock()
-	all := n.held
-	n.mu.Unlock()
-	has := func(p peers.Project) bool { return strings.EqualFold(p.ID, id) }
-	i := slices.IndexFunc(all, has)
-	if i < 0 {
-		if n.projects == nil {
-			return nil, &refusal{http.StatusServiceUnavailable, "this process cannot look up the project " + id}
-		}
-		var err error
-		if all, err = n.list(ctx, true); err != nil {
-			return nil, &refusal{http.StatusServiceUnavailable, "qits-projects could not be asked for the project " + id + "; try again shortly"}
-		}
-		if i = slices.IndexFunc(all, has); i < 0 {
-			return []string{id}, nil
-		}
+	if n.slug == nil {
+		return nil, &refusal{http.StatusServiceUnavailable, "this process cannot look up the project " + id}
 	}
-	return heldAs(all[i]), nil
+	id = strings.ToLower(id)
+	slug, err := n.slugOf(ctx, id)
+	if err != nil {
+		return nil, notAsked(id)
+	}
+	if slug == "" {
+		return []string{id}, nil
+	}
+	return []string{id, slug}, nil
 }
 
-// heldAs is what a rule of p may hold as its project.
-func heldAs(p peers.Project) []string {
-	if p.Slug == "" {
-		return []string{p.ID}
+// heldAs is what a rule of the project with the slug, which ref names, may hold
+// as its project: the slug, and the id where a rule still has that.
+func (n *names) heldAs(ctx context.Context, slug, ref string) ([]string, error) {
+	held, err := n.rules.Projects(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return []string{p.ID, p.Slug}
+	out := []string{slug}
+	for _, h := range held {
+		if !uuidForm.MatchString(h) {
+			continue
+		}
+		of, err := n.slugOf(ctx, h)
+		if err != nil {
+			return nil, notAsked(ref)
+		}
+		if of == slug {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func notAsked(ref string) *refusal {
+	return &refusal{http.StatusServiceUnavailable, "qits-projects could not be asked for the project " + ref + "; try again shortly"}
 }
 
 // repository is the id of the repository ref names among those with metric
@@ -190,47 +294,43 @@ func (n *names) repository(ctx context.Context, project []string, ref string) (s
 // own and costs no call. The slug of an id is missing when qits-projects does
 // not know the id or does not answer soon.
 func (n *names) slugs(ctx context.Context, held []string) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, slugWait)
+	defer cancel()
 	out := make(map[string]string, len(held))
 	for _, h := range held {
 		if !uuidForm.MatchString(h) {
 			out[h] = h
+		} else if slug, err := n.slugSoon(ctx, h); err == nil {
+			out[h] = slug
 		}
-	}
-	if n.projects == nil || !slices.ContainsFunc(held, uuidForm.MatchString) {
-		return out
-	}
-	n.mu.Lock()
-	all, pause := n.held, !n.failed.IsZero() && n.now().Sub(n.failed) < projectsPause
-	n.mu.Unlock()
-	if !pause {
-		ctx, cancel := context.WithTimeout(ctx, slugWait)
-		defer cancel()
-		all, _ = n.list(ctx, false)
-	}
-	for _, p := range all {
-		out[p.ID] = p.Slug
 	}
 	return out
 }
 
-// platformProject is the id of the project with the slug desk.PlatformProject,
-// exactly; "" when there is none or the list cannot be read now.
+// platformProject is the project id in the caller's token, when that project's
+// slug is desk.PlatformProject, exactly; "" when it is not or cannot be read now.
 func (n *names) platformProject(ctx context.Context) string {
-	n.mu.Lock()
-	pause := !n.failed.IsZero() && n.now().Sub(n.failed) < projectsPause
-	n.mu.Unlock()
-	if n.projects == nil || pause {
+	c := auth.ClaimsFrom(ctx)
+	if c == nil {
 		return ""
+	}
+	var ids []any // a claim is one value or a list, as package desk reads it
+	switch v := claimsIn(c.Raw)["project"].(type) {
+	case string:
+		ids = []any{v}
+	case []any:
+		ids = v
 	}
 	ctx, cancel := context.WithTimeout(ctx, slugWait)
 	defer cancel()
-	all, err := n.list(ctx, false)
-	if err != nil {
-		return ""
-	}
-	for _, p := range all {
-		if p.Slug == desk.PlatformProject {
-			return p.ID
+	for _, v := range ids {
+		// Only an id as qits-projects writes it: it also finds projects by name.
+		id, _ := v.(string)
+		if !uuidForm.MatchString(id) || id != strings.ToLower(id) {
+			continue
+		}
+		if slug, err := n.slugSoon(ctx, id); err == nil && slug == desk.PlatformProject {
+			return id
 		}
 	}
 	return ""

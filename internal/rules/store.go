@@ -284,6 +284,11 @@ func (s *Store) Replace(ctx context.Context, src RuleSource, declared []MetricRu
 	return transitions, nil
 }
 
+// Projects are what rules hold as their project, a slug or an id, each once.
+func (s *Store) Projects(ctx context.Context) ([]string, error) {
+	return s.q.ListMetricRuleProjects(ctx)
+}
+
 // RepositoriesNamed are the repositories with metric rules that have the name.
 func (s *Store) RepositoriesNamed(ctx context.Context, name string) ([]Repository, error) {
 	rows, err := s.q.ListMetricRuleRepositoriesNamed(ctx, name)

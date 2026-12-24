@@ -56,6 +56,10 @@ WHERE (sqlc.narg('project_ids')::text[] IS NULL OR project_id = ANY(sqlc.narg('p
   AND (sqlc.narg('state')::varchar IS NULL OR state = sqlc.narg('state'))
 ORDER BY repository_id ASC, rule_id ASC;
 
+-- name: ListMetricRuleProjects :many
+SELECT DISTINCT project_id FROM metric_rule
+ORDER BY project_id;
+
 -- name: ListMetricRuleRepositoriesNamed :many
 SELECT DISTINCT repository_id, project_id FROM metric_rule
 WHERE repo_name = $1
