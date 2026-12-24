@@ -12,9 +12,7 @@ import (
 	"strings"
 	"time"
 
-	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
-	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
-	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"qits.wohlben.eu/qits-integrations-golib/apicall"
@@ -102,8 +100,10 @@ type Deps struct {
 	Projects     func(context.Context) ([]peers.Project, error)
 	Probes       *health.Registry
 	MaxBodyBytes int64
-	Now          func() time.Time
-	Log          *slog.Logger
+	// WorkspaceIngest lets workspaces send.
+	WorkspaceIngest bool
+	Now             func() time.Time
+	Log             *slog.Logger
 }
 
 // Mux is the subset of *http.ServeMux needed to register routes (compatible with contracts.Mux).
@@ -159,126 +159,9 @@ func Register(mux Mux, d Deps) {
 		return h
 	}
 
-	// OTLP ingest subtree (hidden from OpenAPI, unauthenticated @PermitAll).
+	// The OTLP ingest subtree is open to callers without a credential; one that is sent counts (ingest.go).
 	otelMux := http.NewServeMux()
-	otelMux.HandleFunc("POST /traces", func(w http.ResponseWriter, r *http.Request) {
-		body, ok := readBoundedBody(w, r, maxBody)
-		if !ok {
-			return
-		}
-		ct := r.Header.Get("Content-Type")
-		ce := r.Header.Get("Content-Encoding")
-		if d.Forwarder != nil {
-			d.Forwarder.Forward("traces", ct, ce, body)
-		}
-		req, err := telemetry.ParseTraceRequest(body, ct, maxBody)
-		if err != nil {
-			writeTelemetryErr(w, err)
-			return
-		}
-		decoded := telemetry.DecodeSpans(req, nowFn().UnixMilli())
-		kept := decoded
-		if d.Shedder != nil {
-			var shed map[telemetry.Source]int64
-			kept, shed = d.Shedder.FilterSpans(r.Context(), decoded)
-			if len(shed) > 0 && d.Ring != nil {
-				if err := d.Ring.RecordShed(r.Context(), telemetry.KindSpans, shed); err != nil {
-					logWarn(d.Log, "failed recording span shed count", err)
-				}
-			}
-		}
-		if d.Ring != nil && len(kept) > 0 {
-			if err := d.Ring.AddSpans(r.Context(), kept); err != nil {
-				logWarn(d.Log, "failed storing spans", err)
-				writeError(w, http.StatusInternalServerError, "failed storing spans")
-				return
-			}
-		}
-		if d.LiveFeed != nil {
-			d.LiveFeed.PublishSpans(kept)
-		}
-		writeOTLPResponse(w, ct, &coltracepb.ExportTraceServiceResponse{})
-	})
-
-	otelMux.HandleFunc("POST /logs", func(w http.ResponseWriter, r *http.Request) {
-		body, ok := readBoundedBody(w, r, maxBody)
-		if !ok {
-			return
-		}
-		ct := r.Header.Get("Content-Type")
-		ce := r.Header.Get("Content-Encoding")
-		if d.Forwarder != nil {
-			d.Forwarder.Forward("logs", ct, ce, body)
-		}
-		req, err := telemetry.ParseLogsRequest(body, ct, maxBody)
-		if err != nil {
-			writeTelemetryErr(w, err)
-			return
-		}
-		decoded := telemetry.DecodeLogs(req, nowFn().UnixMilli())
-		mapped := sm.Map(r.Context(), decoded)
-		stamped := fp.Stamp(mapped)
-		kept := stamped
-		if d.Shedder != nil {
-			var shed map[telemetry.Source]int64
-			kept, shed = d.Shedder.FilterLogs(r.Context(), stamped)
-			if len(shed) > 0 && d.Ring != nil {
-				if err := d.Ring.RecordShed(r.Context(), telemetry.KindLogs, shed); err != nil {
-					logWarn(d.Log, "failed recording log shed count", err)
-				}
-			}
-		}
-		if d.Ring != nil && len(kept) > 0 {
-			if err := d.Ring.AddLogs(r.Context(), kept); err != nil {
-				logWarn(d.Log, "failed storing logs", err)
-				writeError(w, http.StatusInternalServerError, "failed storing logs")
-				return
-			}
-		}
-		if d.LiveFeed != nil {
-			d.LiveFeed.PublishLogs(kept)
-		}
-		// WARN and ERROR logs are never shed, so every ERROR log reaches error issues.
-		if d.IssueAgg != nil {
-			d.IssueAgg.Offer(kept)
-		}
-		writeOTLPResponse(w, ct, &collogspb.ExportLogsServiceResponse{})
-	})
-
-	otelMux.HandleFunc("POST /metrics", func(w http.ResponseWriter, r *http.Request) {
-		body, ok := readBoundedBody(w, r, maxBody)
-		if !ok {
-			return
-		}
-		ct := r.Header.Get("Content-Type")
-		ce := r.Header.Get("Content-Encoding")
-		if d.Forwarder != nil {
-			d.Forwarder.Forward("metrics", ct, ce, body)
-		}
-		req, err := telemetry.ParseMetricsRequest(body, ct, maxBody)
-		if err != nil {
-			writeTelemetryErr(w, err)
-			return
-		}
-		decoded := telemetry.DecodeMetrics(req, nowFn().UnixMilli())
-		if d.Ring != nil && len(decoded) > 0 {
-			if err := d.Ring.AddMetrics(r.Context(), decoded); err != nil {
-				logWarn(d.Log, "failed storing metrics", err)
-				writeError(w, http.StatusInternalServerError, "failed storing metrics")
-				return
-			}
-		}
-		if d.LiveFeed != nil {
-			d.LiveFeed.PublishMetrics(decoded)
-		}
-		if d.Rules != nil {
-			d.Rules.Offer(decoded)
-		}
-		if d.Memory != nil {
-			d.Memory.Offer(decoded)
-		}
-		writeOTLPResponse(w, ct, &colmetricspb.ExportMetricsServiceResponse{})
-	})
+	(&ingest{d: d, now: nowFn, maxBody: maxBody, mapper: sm, stamper: fp}).register(otelMux)
 	mux.Handle("/observability/api/otel/v1/", http.StripPrefix("/observability/api/otel/v1", otelMux))
 
 	// Live stream WebSocket (subtree/non-method pattern so CheckOpenAPI treats it as a stream endpoint).
@@ -325,7 +208,8 @@ func writeOTLPResponse(w http.ResponseWriter, reqContentType string, msg proto.M
 	if telemetry.IsJSONContentType(reqContentType) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("{}"))
+		b, _ := protojson.Marshal(msg)
+		_, _ = w.Write(b)
 		return
 	}
 	b, _ := proto.Marshal(msg)

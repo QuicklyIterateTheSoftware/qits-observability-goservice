@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,8 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
+	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
 
@@ -29,18 +33,19 @@ const (
 // (a forwarder, a small queue, a body ceiling) and keep the rest.
 func depsOf(env *testkit.Env) server.Deps {
 	return server.Deps{
-		Auth:          env.Idp.Validator(),
-		Ring:          env.Ring,
-		Query:         env.Query,
-		Shedder:       env.Shedder,
-		LiveFeed:      env.LiveFeed,
-		Fingerprinter: env.Fingerprinter,
-		IssueStore:    env.IssueStore,
-		IssueAgg:      env.IssueAgg,
-		Rules:         env.Rules,
-		Memory:        env.Memory,
-		Probes:        &health.Registry{},
-		Now:           env.Clock.Now,
+		Auth:            env.Idp.Validator(),
+		Ring:            env.Ring,
+		Query:           env.Query,
+		Shedder:         env.Shedder,
+		LiveFeed:        env.LiveFeed,
+		Fingerprinter:   env.Fingerprinter,
+		IssueStore:      env.IssueStore,
+		IssueAgg:        env.IssueAgg,
+		Rules:           env.Rules,
+		Memory:          env.Memory,
+		Probes:          &health.Registry{},
+		WorkspaceIngest: true,
+		Now:             env.Clock.Now,
 	}
 }
 
@@ -68,6 +73,31 @@ func as(t *testing.T, base, token string) client {
 }
 
 func anon(t *testing.T, base string) client { return client{t: t, base: base} }
+
+// inWorkspace is a program in w, a workspace whose token names it.
+func inWorkspace(t *testing.T, env *testkit.Env, base string, w workspace) client {
+	return as(t, base, env.Idp.MintWith(t, "dyn-workspace", map[string]any{
+		"context_kind": "workspace", "project": w.projectID, "workspace": w.project + "/" + w.repository + "/" + w.id,
+	}, "qits:agent"))
+}
+
+// inContract is a program in a workspace of the project testkit.ProjectSlug.
+func inContract(t *testing.T, env *testkit.Env, base, repository, id string) client {
+	return inWorkspace(t, env, base, workspace{testkit.ProjectID, testkit.ProjectSlug, repository, id})
+}
+
+// hold puts metrics where the ingest puts them. A workspace's are not taken
+// there, but reads still answer for one that has some.
+func hold(t *testing.T, env *testkit.Env, req *colmetricspb.ExportMetricsServiceRequest) {
+	t.Helper()
+	points := telemetry.DecodeMetrics(req, env.Clock.Now().UnixMilli())
+	if err := env.Ring.AddMetrics(context.Background(), points); err != nil {
+		t.Fatal(err)
+	}
+	env.LiveFeed.PublishMetrics(points)
+	env.Rules.Offer(points)
+	env.Memory.Offer(points)
+}
 
 type reply struct {
 	status int

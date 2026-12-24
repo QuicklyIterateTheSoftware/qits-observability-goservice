@@ -198,21 +198,22 @@ func Start(t *testing.T) *Env {
 	memoryTracker := memory.NewTracker(pool, clk.Now, log)
 
 	h := server.New(server.Deps{
-		Auth:          idp.Validator(),
-		Ring:          ring,
-		Query:         query,
-		Shedder:       shedder,
-		LiveFeed:      liveFeed,
-		SourceMapper:  sourcemap.NewMapper(nil, log),
-		Fingerprinter: fp,
-		IssueStore:    issueStore,
-		IssueAgg:      issueAgg,
-		Rules:         rulesSvc,
-		Memory:        memoryTracker,
-		Probes:        &health.Registry{},
-		Projects:      projects,
-		Now:           clk.Now,
-		Log:           log,
+		Auth:            idp.Validator(),
+		Ring:            ring,
+		Query:           query,
+		Shedder:         shedder,
+		LiveFeed:        liveFeed,
+		SourceMapper:    sourcemap.NewMapper(nil, log),
+		Fingerprinter:   fp,
+		IssueStore:      issueStore,
+		IssueAgg:        issueAgg,
+		Rules:           rulesSvc,
+		Memory:          memoryTracker,
+		Probes:          &health.Registry{},
+		Projects:        projects,
+		WorkspaceIngest: true,
+		Now:             clk.Now,
+		Log:             log,
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)

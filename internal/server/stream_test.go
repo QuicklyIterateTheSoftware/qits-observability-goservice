@@ -186,7 +186,7 @@ func TestLiveStream(t *testing.T) {
 		service := unique("workspace")
 		c := dial(t)
 		c.subscribe(groups(group(cond("service", "exact", service), `{"field":"resource","key":"qits.workspace.id","op":"exact","value":"ws-9"}`)))
-		exporter.ingest("logs", pb(logsRequest(service, "repo-7", "ws-9", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "hi", "")))
+		inContract(t, env, env.URL, "repo-7", "ws-9").ingest("logs", pb(logsRequest(service, "repo-7", "ws-9", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "hi", "")))
 		eq(t, "source", c.must()["source"], "_workspace/contract/repo-7/ws-9")
 	})
 

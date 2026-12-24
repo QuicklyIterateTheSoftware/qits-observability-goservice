@@ -22,17 +22,17 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 	)
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
-	exporter := anon(t, env.URL)
+	exporter := inContract(t, env, env.URL, repo, ws)
 
 	seed := func(t *testing.T) {
 		env.Reset(t)
 		exporter.ingest("traces", pb(errorTraceRequest("svc", repo, ws, traceIDA, spanIDA)))
 		exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "rest error log", traceIDA)))
-		exporter.ingest("metrics", pb(metricsRequest("svc", repo, ws, 1.5, 3)))
+		hold(t, env, metricsRequest("svc", repo, ws, 1.5, 3))
 	}
 	seedService := func(service, traceID, spanID string) {
-		exporter.ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
-		exporter.ingest("logs", pb(logsRequest(service, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "unscoped log", traceID)))
+		anon(t, env.URL).ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
+		anon(t, env.URL).ingest("logs", pb(logsRequest(service, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "unscoped log", traceID)))
 	}
 	seedTwoTraces := func() {
 		quick := span(traceIDB, spanIDB, "GET /quick", 5_000_000_000, 5_010_000_000)
@@ -117,9 +117,9 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 
 	t.Run("metrics carry type, temporality and the latest histogram point", func(t *testing.T) {
 		seed(t)
-		exporter.ingest("metrics", pb(metricsOf(resource("svc", repo, ws),
+		hold(t, env, metricsOf(resource("svc", repo, ws),
 			latencyHistogram("/work", 1_000, 1, 0, 0, 0),
-			latencyHistogram("/work", 2_000, 2, 1, 1, 0))))
+			latencyHistogram("/work", 2_000, 2, 1, 1, 0)))
 		v := q("/metrics?" + scope + "&name=http.server.request.duration")
 		eq(t, "metrics", size(v, "metrics"), 1)
 		m := at(v, "metrics", 0)
@@ -138,10 +138,10 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 
 	t.Run("metric series answers each matching series oldest first", func(t *testing.T) {
 		seed(t)
-		exporter.ingest("metrics", pb(metricsOf(resource("svc", repo, ws),
+		hold(t, env, metricsOf(resource("svc", repo, ws),
 			latencyHistogram("/work", 1_000, 1, 0, 0, 0),
 			latencyHistogram("/health", 1_500, 5, 0, 0, 0),
-			latencyHistogram("/work", 2_000, 2, 1, 1, 0))))
+			latencyHistogram("/work", 2_000, 2, 1, 1, 0)))
 		series := "/metrics/series?" + scope + "&name=http.server.request.duration"
 		v := q(series)
 		eq(t, "series", size(v, "series"), 2)

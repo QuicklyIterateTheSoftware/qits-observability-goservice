@@ -13,7 +13,6 @@ import (
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
-	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	"gopkg.in/yaml.v3"
 
 	"qits.wohlben.eu/qits-observability-goservice/docs"
@@ -139,9 +138,10 @@ func doors(workspaces []workspace) map[string][]request {
 		"getMemoryReport":   {get("/observability/api/memory")},
 		"listMetricRules":   {get(rulesBase)},
 		"getMetricRule":     {get(rulesBase + "/00000000-0000-4000-8000-0000000000a1/used")},
-		"exportTelemetry":   {{method: http.MethodPost, path: ingestBase + "logs", status: http.StatusOK}},
-		"probes":            {get("/observability/q/health/started"), get("/observability/q/openapi")},
-		"streamTelemetry":   nil, // TestTheStreamKeepsAWorkspaceToItsProject
+		// Who may read may not all send; TestWhoSends has that.
+		"exportTelemetry": {{method: http.MethodPost, path: ingestBase + "logs"}},
+		"probes":          {get("/observability/q/health/started"), get("/observability/q/openapi")},
+		"streamTelemetry": nil, // TestTheStreamKeepsAWorkspaceToItsProject
 	}
 }
 
@@ -177,23 +177,21 @@ func operations(t *testing.T) []string {
 
 // seedWorkspace sends one of each signal of w. Its service.name is that of a
 // service with a rule, an issue and a memory row, which must all stay as they are.
-func seedWorkspace(env *testkit.Env, exporter client, w workspace) {
-	traces := errorTraceRequest("svc", w.repository, w.id, traceIDA, spanIDA)
-	logs := logsRequest("svc", w.repository, w.id, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "secret of "+w.id, traceIDA)
+func seedWorkspace(t *testing.T, env *testkit.Env, w workspace) {
+	t.Helper()
+	exporter := inWorkspace(t, env, env.URL, w)
+	exporter.ingest("traces", pb(errorTraceRequest("svc", w.repository, w.id, traceIDA, spanIDA)))
+	exporter.ingest("logs", pb(logsRequest("svc", w.repository, w.id, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "secret of "+w.id, traceIDA)))
 	metrics := memoryMetrics("svc", w.repository, w.id, env.Clock.Now(), 9e9)
-	for _, r := range []*resourcepb.Resource{traces.ResourceSpans[0].Resource, logs.ResourceLogs[0].Resource, metrics.ResourceMetrics[0].Resource} {
-		for _, a := range r.Attributes {
-			switch a.Key {
-			case "qits.project.id":
-				a.Value = strBody(w.projectID)
-			case "qits.project.slug":
-				a.Value = strBody(w.project)
-			}
+	for _, a := range metrics.ResourceMetrics[0].Resource.Attributes {
+		switch a.Key {
+		case telemetry.ProjectIDAttribute:
+			a.Value = strBody(w.projectID)
+		case telemetry.ProjectAttribute:
+			a.Value = strBody(w.project)
 		}
 	}
-	exporter.ingest("traces", pb(traces))
-	exporter.ingest("logs", pb(logs))
-	exporter.ingest("metrics", pb(metrics))
+	hold(t, env, metrics)
 }
 
 // memoryMetrics are a metric with a declaration, which has a rule, and a
@@ -291,7 +289,7 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 	}
 	ask(nil)
 	for _, w := range workspaces {
-		seedWorkspace(env, exporter, w)
+		seedWorkspace(t, env, w)
 		if err := env.Ring.RecordShed(ctx, telemetry.KindLogs, map[telemetry.Source]int64{{Key: w.source(), ProjectID: w.projectID}: 5}); err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +312,7 @@ func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 			end := unique("end")
 			s := dialStream(t, env.URL, env.Idp.MintWith(t, "someone", c.claims, c.roles...), env.LiveFeed)
 			s.subscribe(groups(group(byWorkspace(w.id)), group(cond("body", "contains", "secret")), group(cond("service", "exact", end))))
-			seedWorkspace(env, exporter, w)
+			seedWorkspace(t, env, w)
 			exporter.ingest("logs", pb(logsRequest(end, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "end", "")))
 			frames := 0
 			for f := s.must(); f["source"] != "_service/"+end; f = s.must() {
@@ -332,9 +330,9 @@ func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 func TestThePlatformsDeskIsTheOneOfTheProjectQits(t *testing.T) {
 	env := testkit.Start(t)
 	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1"}
-	seedWorkspace(env, anon(t, env.URL), w)
+	seedWorkspace(t, env, w)
 	// Records that say another project were qits do not make it so.
-	seedWorkspace(env, anon(t, env.URL), workspace{otherProject, "qits", "shop", "ws-2"})
+	seedWorkspace(t, env, workspace{otherProject, "qits", "shop", "ws-2"})
 	desk := func(project string) string {
 		return env.Idp.MintWith(t, "desk", map[string]any{"context_kind": "desk-delivery", "project": project}, "qits:agent", "qits:desk", "qits:desk-admin")
 	}

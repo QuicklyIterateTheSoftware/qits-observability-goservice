@@ -24,11 +24,15 @@ func TestTheShedMetricDoesNotNameAWorkspace(t *testing.T) {
 	s := NewLoadShedder(1, nil, nil)
 	s.shedCounter = counter
 	log := func(id string) StoredLog {
-		return StoredLog{ResourceAttributes: map[string]string{ServiceNameAttribute: "svc", WorkspaceAttribute: id,
+		return StoredLog{SeverityNumber: SeverityError, ResourceAttributes: map[string]string{ServiceNameAttribute: "svc", WorkspaceAttribute: id,
 			ProjectIDAttribute: "00000000-0000-4000-8000-0000000000a1", ProjectAttribute: "proj", RepositoryNameAttribute: "repo"}}
 	}
 	service := StoredLog{ResourceAttributes: map[string]string{ServiceNameAttribute: "svc"}}
-	_, shed := s.FilterLogs(context.Background(), []StoredLog{log("ws-1"), log("ws-1"), log("ws-2"), log("ws-2"), service, service})
+	logs := []StoredLog{service, service}
+	for range WorkspaceRecordsPerMinute + 1 {
+		logs = append(logs, log("ws-1"), log("ws-2"))
+	}
+	_, shed := s.FilterLogs(context.Background(), logs)
 	if len(shed) != 3 {
 		t.Errorf("each workspace has its own limit: %v", shed)
 	}

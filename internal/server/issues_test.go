@@ -23,11 +23,11 @@ func TestRecordSearch(t *testing.T) {
 	)
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
-	exporter := anon(t, env.URL)
+	exporter := inContract(t, env, env.URL, repo, ws)
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "search error log", traceIDA)))
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "search info log", traceIDA)))
-	exporter.ingest("metrics", pb(metricsRequest("svc", repo, ws, 1.5, 3)))
-	exporter.ingest("metrics", pb(metricsRequest("svc", "", "", 1.5, 3)))
+	hold(t, env, metricsRequest("svc", repo, ws, 1.5, 3))
+	anon(t, env.URL).ingest("metrics", pb(metricsRequest("svc", "", "", 1.5, 3)))
 	body := func(subscribe, rest string) []byte {
 		if rest != "" {
 			rest = "," + rest

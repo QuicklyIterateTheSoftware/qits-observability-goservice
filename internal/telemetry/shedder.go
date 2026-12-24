@@ -10,12 +10,17 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-const shedWindowSeconds = 60
+const (
+	shedWindowSeconds = 60
+	// WorkspaceRecordsPerMinute is what one workspace may send, whatever its
+	// severity: a loop in one must not cost everyone the database.
+	WorkspaceRecordsPerMinute = 1000
+)
 
 // LoadShedder implements in-process per-source sliding 1-minute window load
 // shedding (qits-4041). When a source exceeds its records/min threshold, it
 // sheds non-error spans and logs below WARN while NEVER shedding WARN/ERROR
-// logs or error spans.
+// logs or error spans. A workspace has a limit of its own, which spares nothing.
 type LoadShedder struct {
 	defaultLimit int
 	overrides    map[string]int
@@ -65,12 +70,15 @@ func (s *LoadShedder) LimitFor(source string) int {
 	if v, ok := s.overrides[source]; ok {
 		return v
 	}
+	if IsWorkspaceSource(source) {
+		return WorkspaceRecordsPerMinute
+	}
 	return s.defaultLimit
 }
 
 // FilterSpans applies load shedding to a batch of spans, returning the kept
 // spans and the per-source shed counts. Error spans (status == ERROR or carrying
-// an exception event) are NEVER shed.
+// an exception event) are NEVER shed, except a workspace's.
 func (s *LoadShedder) FilterSpans(ctx context.Context, spans []StoredSpan) (kept []StoredSpan, shedBySource map[Source]int64) {
 	if s == nil || len(spans) == 0 {
 		return spans, nil
@@ -95,7 +103,7 @@ func (s *LoadShedder) FilterSpans(ctx context.Context, spans []StoredSpan) (kept
 
 // FilterLogs applies load shedding to a batch of logs, returning the kept logs
 // and the per-source shed counts. WARN, ERROR, and FATAL logs (severity >= 13)
-// are NEVER shed.
+// are NEVER shed, except a workspace's.
 func (s *LoadShedder) FilterLogs(ctx context.Context, logs []StoredLog) (kept []StoredLog, shedBySource map[Source]int64) {
 	if s == nil || len(logs) == 0 {
 		return logs, nil
@@ -141,7 +149,7 @@ func (s *LoadShedder) admit(source string, nowSec int64, protected bool) bool {
 		s.windows[source] = w
 	}
 	count := w.sum(nowSec)
-	if !protected && count >= limit {
+	if count >= limit && (!protected || IsWorkspaceSource(source)) {
 		return false
 	}
 	w.inc(nowSec)

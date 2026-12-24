@@ -23,19 +23,15 @@ import (
 // every export is anonymous, decodes into the queryable store, and a body the
 // receiver cannot read is a 400 that stores nothing.
 func TestOTLPReceiver(t *testing.T) {
-	const (
-		repo = "repo-1"
-		ws   = "ws-1"
-	)
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
 	exporter := anon(t, env.URL)
-	scope := "repositoryId=" + repo + "&workspaceId=" + ws
+	const scope = "source=_service/my-service"
 	q := func(path string) any { return admin.ok(queryBase + path) }
 
 	t.Run("a trace export is stored with its resource attributes", func(t *testing.T) {
 		env.Reset(t)
-		r := exporter.post(ingestBase+"traces", protobufCT, pb(errorTraceRequest("my-service", repo, ws, traceIDA, spanIDA)))
+		r := exporter.post(ingestBase+"traces", protobufCT, pb(errorTraceRequest("my-service", "", "", traceIDA, spanIDA)))
 		eq(t, "status", r.status, http.StatusOK)
 		eq(t, "content type", r.header.Get("Content-Type"), protobufCT)
 		eq(t, "empty ExportTraceServiceResponse", len(r.raw), 0)
@@ -46,16 +42,16 @@ func TestOTLPReceiver(t *testing.T) {
 		eq(t, "serviceName", at(g, "serviceName"), "my-service")
 		eq(t, "spanId", at(g, "errorSpans", 0, "spanId"), spanIDA)
 		eq(t, "name", at(g, "errorSpans", 0, "name"), "GET /boom")
-		eq(t, "repo attribute", at(g, "errorSpans", 0, "resourceAttributes", "qits.repository.name"), repo)
+		eq(t, "resource attribute", at(g, "errorSpans", 0, "resourceAttributes", "service.name"), "my-service")
 		eq(t, "exception event", at(g, "errorSpans", 0, "events", 0, "attributes", "exception.type"), "java.lang.IllegalStateException")
 	})
 
 	t.Run("a log export is stored, and a workspace error gets no fingerprint", func(t *testing.T) {
 		env.Reset(t)
-		r := exporter.post(ingestBase+"logs", protobufCT, pb(logsRequest("my-service", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA)))
+		r := inContract(t, env, env.URL, "repo-1", "ws-1").post(ingestBase+"logs", protobufCT, pb(logsRequest("my-service", "repo-1", "ws-1", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA)))
 		eq(t, "status", r.status, http.StatusOK)
 		eq(t, "content type", r.header.Get("Content-Type"), protobufCT)
-		v := q("/logs?" + scope)
+		v := q("/logs?repositoryId=repo-1&workspaceId=ws-1")
 		eq(t, "logs", size(v, "logs"), 1)
 		eq(t, "body", at(v, "logs", 0, "body"), "it broke")
 		eq(t, "severityText", at(v, "logs", 0, "severityText"), "ERROR")
@@ -65,7 +61,7 @@ func TestOTLPReceiver(t *testing.T) {
 
 	t.Run("a metric export decodes both gauge and sum", func(t *testing.T) {
 		env.Reset(t)
-		r := exporter.post(ingestBase+"metrics", protobufCT, pb(metricsRequest("my-service", repo, ws, 12.5, 300)))
+		r := exporter.post(ingestBase+"metrics", protobufCT, pb(metricsRequest("my-service", "", "", 12.5, 300)))
 		eq(t, "status", r.status, http.StatusOK)
 		eq(t, "content type", r.header.Get("Content-Type"), protobufCT)
 		v := q("/metrics?" + scope)
@@ -78,11 +74,11 @@ func TestOTLPReceiver(t *testing.T) {
 
 	t.Run("a gzipped body is detected by its magic bytes", func(t *testing.T) {
 		env.Reset(t)
-		exporter.ingest("traces", gzipped(pb(okTraceRequest("my-service", repo, ws, traceIDB, spanIDB))))
+		exporter.ingest("traces", gzipped(pb(okTraceRequest("my-service", "", "", traceIDB, spanIDB))))
 		eq(t, "span", at(q("/traces/"+traceIDB+"?"+scope), "trace", "spans", 0, "spanId"), spanIDB)
 		// And with the header the real exporter sends beside it.
 		r := exporter.do(http.MethodPost, ingestBase+"logs", protobufCT,
-			gzipped(pb(logsRequest("my-service", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "zipped", ""))),
+			gzipped(pb(logsRequest("my-service", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "zipped", ""))),
 			map[string]string{"Content-Encoding": "gzip"})
 		eq(t, "gzip logs", r.status, http.StatusOK)
 		eq(t, "zipped log", at(q("/logs?"+scope), "logs", 0, "body"), "zipped")
@@ -91,9 +87,9 @@ func TestOTLPReceiver(t *testing.T) {
 	t.Run("OTLP/JSON is answered in JSON", func(t *testing.T) {
 		env.Reset(t)
 		for signal, body := range map[string][]byte{
-			"traces":  mustJSON(okTraceRequest("json-service", repo, ws, traceIDA, spanIDA)),
-			"logs":    mustJSON(logsRequest("json-service", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "as json", "")),
-			"metrics": mustJSON(metricsRequest("json-service", repo, ws, 2, 2)),
+			"traces":  mustJSON(okTraceRequest("my-service", "", "", traceIDA, spanIDA)),
+			"logs":    mustJSON(logsRequest("my-service", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "as json", "")),
+			"metrics": mustJSON(metricsRequest("my-service", "", "", 2, 2)),
 		} {
 			r := exporter.post(ingestBase+signal, "application/json; charset=utf-8", body)
 			eq(t, signal+" status", r.status, http.StatusOK)
@@ -460,10 +456,6 @@ func (s *statusRecorder) WriteHeader(code int) {
 // stories/refusals/OneDoorEachIT's export arm: the tee relays every export
 // byte-verbatim before the decode, and the parent tier can never fail the local ingest.
 func TestOTLPTee(t *testing.T) {
-	const (
-		repo = "repo-1"
-		ws   = "ws-1"
-	)
 	env := testkit.Start(t)
 	up := newUpstream(t)
 	d := depsOf(env)
@@ -471,12 +463,12 @@ func TestOTLPTee(t *testing.T) {
 	base := serve(t, d)
 	exporter := anon(t, base)
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
-	scope := "repositoryId=" + repo + "&workspaceId=" + ws
+	const scope = "source=_service/my-service"
 	q := func(path string) any { return admin.ok(queryBase + path) }
 
 	t.Run("a trace export is stored locally and forwarded byte-verbatim", func(t *testing.T) {
 		env.Reset(t)
-		body := pb(okTraceRequest("my-service", repo, ws, traceIDA, spanIDA))
+		body := pb(okTraceRequest("my-service", "", "", traceIDA, spanIDA))
 		exporter.ingest("traces", body)
 		eq(t, "stored", size(q("/traces/"+traceIDA+"?"+scope), "trace", "spans"), 1)
 		f := up.await(t)
@@ -489,7 +481,7 @@ func TestOTLPTee(t *testing.T) {
 
 	t.Run("an upstream rejection does not fail the local ingest", func(t *testing.T) {
 		env.Reset(t)
-		body := pb(logsRequest("my-service", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA))
+		body := pb(logsRequest("my-service", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "it broke", traceIDA))
 		exporter.ingest("logs", body)
 		eq(t, "stored", size(q("/logs?"+scope), "logs"), 1)
 		f := up.await(t)
@@ -502,7 +494,7 @@ func TestOTLPTee(t *testing.T) {
 
 	t.Run("a gzipped body forwards still gzipped with its encoding relayed", func(t *testing.T) {
 		env.Reset(t)
-		zipped := gzipped(pb(okTraceRequest("my-service", repo, ws, traceIDB, spanIDB)))
+		zipped := gzipped(pb(okTraceRequest("my-service", "", "", traceIDB, spanIDB)))
 		r := exporter.do(http.MethodPost, ingestBase+"traces", protobufCT, zipped, map[string]string{"Content-Encoding": "gzip"})
 		eq(t, "status", r.status, http.StatusOK)
 		eq(t, "stored", size(q("/traces/"+traceIDB+"?"+scope), "trace", "spans"), 1)
@@ -516,7 +508,7 @@ func TestOTLPTee(t *testing.T) {
 
 	t.Run("metrics are forwarded too, and a missing content type is sent as protobuf", func(t *testing.T) {
 		env.Reset(t)
-		body := pb(metricsRequest("my-service", repo, ws, 1, 1))
+		body := pb(metricsRequest("my-service", "", "", 1, 1))
 		eq(t, "status", exporter.post(ingestBase+"metrics", "", body).status, http.StatusOK)
 		f := up.await(t)
 		eq(t, "path", f.path, "/v1/metrics")
@@ -545,7 +537,7 @@ func TestOTLPTee(t *testing.T) {
 		// (a) the slow parent: the exporter never waits for it.
 		up.set("/v1/traces", func(w http.ResponseWriter) { time.Sleep(1500 * time.Millisecond); w.WriteHeader(http.StatusOK) })
 		started := time.Now()
-		exporter.ingest("traces", pb(okTraceRequest("uf-parent", repo, ws, slowTrace, slowSpan)))
+		exporter.ingest("traces", pb(okTraceRequest("my-service", "", "", slowTrace, slowSpan)))
 		if elapsed := time.Since(started); elapsed > time.Second {
 			t.Fatalf("the ingest waited for the slow parent: %v", elapsed)
 		}
@@ -553,7 +545,7 @@ func TestOTLPTee(t *testing.T) {
 
 		// (b) the parent that is up and refuses the copy.
 		up.set("/v1/traces", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) })
-		exporter.ingest("traces", pb(errorTraceRequest("uf-parent", repo, ws, refusedTrace, refusedSpan)))
+		exporter.ingest("traces", pb(errorTraceRequest("my-service", "", "", refusedTrace, refusedSpan)))
 		eq(t, "refused forward", up.await(t).status, http.StatusServiceUnavailable)
 		up.set("/v1/traces", nil)
 
@@ -565,7 +557,7 @@ func TestOTLPTee(t *testing.T) {
 				}
 			}
 		})
-		exporter.ingest("logs", pb(logsRequest("uf-parent", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_WARN, "said into the void", refusedTrace)))
+		exporter.ingest("logs", pb(logsRequest("my-service", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_WARN, "said into the void", refusedTrace)))
 		eq(t, "hung up", up.await(t).status, 0)
 		up.set("/v1/logs", nil)
 
@@ -589,9 +581,9 @@ func TestOTLPTeeUnreachable(t *testing.T) {
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder("http://127.0.0.1:1", nil)
 	base := serve(t, d)
-	anon(t, base).ingest("traces", pb(okTraceRequest("my-service", "repo-1", "ws-1", traceIDA, spanIDA)))
+	anon(t, base).ingest("traces", pb(okTraceRequest("my-service", "", "", traceIDA, spanIDA)))
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
-	eq(t, "stored", size(admin.ok(queryBase+"/traces/"+traceIDA+"?repositoryId=repo-1&workspaceId=ws-1"), "trace", "spans"), 1)
+	eq(t, "stored", size(admin.ok(queryBase+"/traces/"+traceIDA+"?source=_service/my-service"), "trace", "spans"), 1)
 }
 
 // Ported from stories/buffer/BufferEvictionIT. The Go ring evicts by byte
@@ -601,9 +593,8 @@ func TestOTLPTeeUnreachable(t *testing.T) {
 // and the trace list is bounded on top with total and truncated beside it.
 func TestBufferEviction(t *testing.T) {
 	const (
-		repo  = "uf-buffer"
-		ws    = "ws-41"
 		batch = 2001
+		scope = "source=_service/uf-chatty"
 	)
 	env := testkit.Start(t)
 	up := newUpstream(t)
@@ -614,7 +605,6 @@ func TestBufferEviction(t *testing.T) {
 	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
 	base := serve(t, d)
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
-	scope := "repositoryId=" + repo + "&workspaceId=" + ws
 	q := func(path string) any { return admin.ok(queryBase + path) }
 	trace := func(i int) string { return fmt.Sprintf("%032x", i+1) }
 
@@ -623,14 +613,14 @@ func TestBufferEviction(t *testing.T) {
 	for i := range spans {
 		spans[i] = defaultSpan(trace(i), fmt.Sprintf("%016x", i+1), fmt.Sprintf("GET /chatty/%d", i))
 	}
-	body := pb(traceRequest(resource("uf-chatty", repo, ws), spans...))
+	body := pb(traceRequest(resource("uf-chatty", "", ""), spans...))
 	anon(t, base).ingest("traces", body)
 	f := up.await(t)
 	if f.status != http.StatusOK || !bytes.Equal(f.body, body) {
 		t.Fatalf("the batch was not relayed whole: status %d, %d of %d bytes", f.status, len(f.body), len(body))
 	}
 
-	held := num(at(find(q("/sources"), "key", "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws, "sources"), "spans"))
+	held := num(at(find(q("/sources"), "key", "_service/uf-chatty", "sources"), "spans"))
 	evicted := num(at(q("/store"), "evictedSpans"))
 	if evicted <= 0 || held <= 0 || held+evicted != batch {
 		t.Fatalf("held %v + evicted %v must be the batch of %d, both above zero", held, evicted, batch)

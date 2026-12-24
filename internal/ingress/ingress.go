@@ -1,7 +1,7 @@
 // Package ingress puts the platform edge's credential gate and CORS rules in
 // front of qits-observability-goservice when it serves direct TLS (`tls: wildcard`).
-// OTLP ingest (/observability/api/otel/v1/*) stays unauthenticated because
-// exporters carry no identity, matching qits-observability-service's doctrine.
+// OTLP ingest (/observability/api/otel/v1/*) stays open to exporters without a
+// credential. One that is sent is checked here, and internal/server judges it.
 package ingress
 
 import (

@@ -261,8 +261,6 @@ func TestBearerTokens(t *testing.T) {
 // is served on the same process and the same port, its batch really stored.
 func TestOneDoorEach(t *testing.T) {
 	const (
-		repo   = "uf-open-door"
-		ws     = "ws-44"
 		trace  = "cc33cc33cc33cc33cc33cc33cc33cc33"
 		spanID = "cc33cc33cc33cc33"
 	)
@@ -279,12 +277,12 @@ func TestOneDoorEach(t *testing.T) {
 	operator.status(sources, http.StatusOK)
 	eq(t, "nothing forwarded for the refusals", up.count("/v1/traces"), 0)
 
-	anon(t, base).ingest("traces", pb(okTraceRequest("uf-open-door-service", repo, ws, trace, spanID)))
+	anon(t, base).ingest("traces", pb(okTraceRequest("uf-open-door-service", "", "", trace, spanID)))
 	eq(t, "forward", up.await(t).status, http.StatusOK)
-	v := operator.ok(queryBase + "/traces/" + trace + "?repositoryId=" + repo + "&workspaceId=" + ws)
+	v := operator.ok(queryBase + "/traces/" + trace + "?source=_service/uf-open-door-service")
 	eq(t, "spans", size(v, "trace", "spans"), 1)
 	eq(t, "spanId", at(v, "trace", "spans", 0, "spanId"), spanID)
-	eq(t, "source spans", at(find(operator.ok(sources), "key", "_workspace/"+testkit.ProjectSlug+"/"+repo+"/"+ws, "sources"), "spans"), 1)
+	eq(t, "source spans", at(find(operator.ok(sources), "key", "_service/uf-open-door-service", "sources"), "spans"), 1)
 	eq(t, "one export, one forward", up.count("/v1/traces"), 1)
 }
 

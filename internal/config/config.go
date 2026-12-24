@@ -21,6 +21,7 @@ type Config struct {
 
 	// OTLP ingest limits & upstream tee.
 	MaxBodyBytes       int64
+	WorkspaceIngest    bool // workspaces may send (qits-5124)
 	OtlpForwardURL     string
 	SourceMapsEnabled  bool
 	SourceMapsBaseURL  string
@@ -132,6 +133,7 @@ func Load() (Config, error) {
 		DBRetryDeadline: envDuration("QITS_DB_RETRY_DEADLINE", 15*time.Second),
 
 		MaxBodyBytes:       envInt64("QITS_OBSERVABILITY_MAX_BODY_BYTES", 64*1024*1024),
+		WorkspaceIngest:    envBool("QITS_OBSERVABILITY_WORKSPACE_INGEST", false),
 		OtlpForwardURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")), "/"),
 		SourceMapsEnabled:  envBool("QITS_OBSERVABILITY_SOURCEMAPS_ENABLED", sourcemapsURL != ""),
 		SourceMapsBaseURL:  sourcemapsURL,

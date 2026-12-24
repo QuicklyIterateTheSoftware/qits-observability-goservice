@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
+	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
 
@@ -34,8 +35,11 @@ func TestSourcesNameTheirWorkspace(t *testing.T) {
 	env := testkit.Start(t)
 	c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
 	c.ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
-	c.ingest("traces", pb(okTraceRequest("svc", "shop", "ws-1", traceIDA, spanIDA)))
-	c.ingest("traces", pb(okTraceRequest("svc", "no name", "ws-2", traceIDA, spanIDA)))
+	inContract(t, env, env.URL, "shop", "ws-1").ingest("traces", pb(okTraceRequest("svc", "shop", "ws-1", traceIDA, spanIDA)))
+	// The ingest takes no such record any more; one from before may be there.
+	if err := env.Ring.AddSpans(context.Background(), telemetry.DecodeSpans(okTraceRequest("svc", "no name", "ws-2", traceIDA, spanIDA), time.Now().UnixMilli())); err != nil {
+		t.Fatal(err)
+	}
 	v := c.ok(queryBase + "/sources")
 	eq(t, "sources", size(v, "sources"), 3)
 	for key, want := range map[string][4]any{
