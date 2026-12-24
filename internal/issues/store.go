@@ -554,7 +554,8 @@ func (a *Aggregator) Offer(logs []telemetry.StoredLog) {
 	var dropped int64
 	a.mu.Lock()
 	for _, lg := range logs {
-		if lg.Attributes[telemetry.FingerprintAttribute] == "" {
+		// The attribute alone proves nothing: a workspace can send it itself.
+		if lg.Attributes[telemetry.FingerprintAttribute] == "" || telemetry.IsWorkspaceRecord(lg.ResourceAttributes) {
 			continue
 		}
 		fp := a.fp.Compute(lg)
