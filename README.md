@@ -57,7 +57,7 @@ Who may send them (`internal/server/ingest.go`), on all three OTLP routes:
 | anyone else, with another token or none | taken |
 | invalid or expired token | 401 |
 
-`QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `false`) lets workspaces send. While it is off they get
+`QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `true`) lets workspaces send. With `false` they get
 403; nothing else depends on it.
 
 A workspace has limits of its own:

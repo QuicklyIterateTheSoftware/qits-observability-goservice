@@ -46,8 +46,8 @@ func TestLoadDefaults(t *testing.T) {
 	if !reflect.DeepEqual(cfg.InAppPrefixes, []string{"eu.wohlben.qits."}) {
 		t.Fatalf("in-app prefixes: %v", cfg.InAppPrefixes)
 	}
-	if cfg.WorkspaceIngest {
-		t.Fatal("workspaces must not send unless switched on")
+	if !cfg.WorkspaceIngest {
+		t.Fatal("workspaces must be able to send unless switched off")
 	}
 	if len(cfg.ShedOverrides) != 0 {
 		t.Fatalf("overrides: %v", cfg.ShedOverrides)
@@ -86,7 +86,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("QITS_DB_RETRY_DEADLINE", "2s")
 	t.Setenv("QITS_OBSERVABILITY_SOURCEMAPS_ENABLED", "false")
 	t.Setenv("QITS_INGRESS_AUTH_ENABLED", "0")
-	t.Setenv("QITS_OBSERVABILITY_WORKSPACE_INGEST", "true")
+	t.Setenv("QITS_OBSERVABILITY_WORKSPACE_INGEST", "false")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel:4318/")
 	t.Setenv("QITS_OBSERVABILITY_ERROR_ISSUES_IN_APP_PREFIXES", " a. , ,b. ")
 	t.Setenv("QITS_OBSERVABILITY_SHED_OVERRIDES", "ws-1=12000, bad, =5, ws-2=x, ws-3=0, ws-4 = 30 ,")
@@ -100,7 +100,7 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.RingKindQuotaBytes != 100 || cfg.RingSegmentCount != 4 || cfg.MaxBodyBytes != 1024 {
 		t.Fatalf("numbers: %+v", cfg)
 	}
-	if cfg.DBRetryDeadline != 2*time.Second || cfg.SourceMapsEnabled || cfg.Ingress.Gate || !cfg.WorkspaceIngest {
+	if cfg.DBRetryDeadline != 2*time.Second || cfg.SourceMapsEnabled || cfg.Ingress.Gate || cfg.WorkspaceIngest {
 		t.Fatalf("deadline/toggles: %+v", cfg)
 	}
 	if cfg.OtlpForwardURL != "http://otel:4318" {
