@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -25,11 +24,12 @@ const (
 	roleAgent = "qits:agent"
 	// maxWorkspaceBody is the largest request of a workspace, packed and unpacked.
 	maxWorkspaceBody = 1 << 20
-	// reportCheckTimeout bounds asking the idp about a token that is only reported.
-	reportCheckTimeout = 2 * time.Second
 
 	refusedResources = "resources with " + telemetry.WorkspaceAttribute + " or " + telemetry.ProgramAttribute + " are taken only with that workspace's token"
 	refusedMetrics   = "metrics of a workspace are not taken"
+	refusedNoToken   = "a bearer token is required"
+	refusedToken     = "invalid bearer token"
+	refusedRole      = "only a service with a client of its own (idp:client), a target runner or a workspace sends telemetry"
 )
 
 // ingest answers the three OTLP routes.
@@ -40,7 +40,7 @@ type ingest struct {
 	mapper   *sourcemap.Mapper
 	stamper  *issues.Fingerprinter
 	refusals refusalLog
-	senders  *senderReport
+	senders  *senderRefusals
 }
 
 // sender is who sends a request.
@@ -48,10 +48,8 @@ type sender struct {
 	// workspace is the one the token names; its Key is empty for everyone else.
 	workspace telemetry.Source
 	maxBody   int64
-	// permit is what the rule lets everyone else write. It is only reported yet;
-	// nil for a workspace, and when nobody could check the token.
-	permit *permit
-	// claims are the checked token's, nil without a valid one.
+	// permit is what everyone else may write.
+	permit permit
 	claims *auth.Claims
 }
 
@@ -64,48 +62,39 @@ func (in *ingest) register(mux *http.ServeMux) {
 }
 
 // sender tells who sends r, or answers the refusal. Whoever holds qits:agent
-// sends as the workspace its token names, or not at all.
-func (in *ingest) sender(w http.ResponseWriter, r *http.Request) (sender, bool) {
-	other := func(claims *auth.Claims) sender {
-		p := permitOf(in.d.Environment, claims, r.Header.Get(sourceHeader))
-		return sender{maxBody: in.maxBody, permit: &p, claims: claims}
-	}
-	unknown := sender{maxBody: in.maxBody}
+// sends as the workspace its token names, everyone else what permitOf says.
+func (in *ingest) sender(w http.ResponseWriter, r *http.Request, signal string) (sender, bool) {
 	claims := auth.ClaimsFrom(r.Context())
 	if claims == nil {
 		// Without a certificate there is no credential gate in front (main.go),
 		// and nobody has checked the token yet.
-		raw, agent := uncheckedToken(r)
-		if raw == "" {
-			return other(nil), true
-		}
-		if in.d.Auth == nil {
-			return unknown, true
-		}
-		ctx := r.Context()
-		if !agent {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, reportCheckTimeout)
-			defer cancel()
-		}
-		checked, err := in.d.Auth.Validate(ctx, raw)
-		switch {
-		case err == nil:
-		case !agent && errors.Is(err, auth.ErrUnauthenticated):
-			return other(nil), true
-		case !agent:
-			return unknown, true
-		case errors.Is(err, auth.ErrUnauthenticated):
-			writeError(w, http.StatusUnauthorized, "invalid bearer token")
+		scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		raw = strings.TrimSpace(raw)
+		if raw == "" || !strings.EqualFold(scheme, "Bearer") {
+			in.unsigned(w, r, signal, refusedNoToken)
 			return sender{}, false
-		default:
+		}
+		err := auth.ErrNotConfigured
+		if in.d.Auth != nil {
+			claims, err = in.d.Auth.Validate(r.Context(), raw)
+		}
+		switch {
+		case errors.Is(err, auth.ErrUnauthenticated):
+			in.unsigned(w, r, signal, refusedToken)
+			return sender{}, false
+		case err != nil:
 			writeError(w, http.StatusServiceUnavailable, "cannot check the bearer now")
 			return sender{}, false
 		}
-		claims = checked
 	}
 	if !claims.HasRole(roleAgent) {
-		return other(claims), true
+		may, ok := permitOf(in.d.Environment, claims, r.Header.Get(sourceHeader))
+		if !ok {
+			in.refusedSender(r.Context(), claims, reasonNoRole, signal, noSource, refusedRole)
+			writeError(w, http.StatusForbidden, refusedRole)
+			return sender{}, false
+		}
+		return sender{maxBody: in.maxBody, permit: may, claims: claims}, true
 	}
 	workspace := workspaceOf(claims.Raw)
 	refusal := ""
@@ -122,16 +111,10 @@ func (in *ingest) sender(w http.ResponseWriter, r *http.Request) (sender, bool) 
 	return sender{}, false
 }
 
-// uncheckedToken is the bearer of r, and whether it says it has qits:agent.
-func uncheckedToken(r *http.Request) (raw string, agent bool) {
-	scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !strings.EqualFold(scheme, "Bearer") {
-		return "", false
-	}
-	raw = strings.TrimSpace(raw)
-	claims := &auth.Claims{}
-	_, _, err := jwt.NewParser().ParseUnverified(raw, claims)
-	return raw, err == nil && claims.HasRole(roleAgent)
+func (in *ingest) unsigned(w http.ResponseWriter, r *http.Request, signal, answer string) {
+	in.refusedSender(r.Context(), nil, reasonUnsigned, signal, noSource, answer)
+	w.Header().Set("WWW-Authenticate", `Bearer realm="qits"`)
+	writeError(w, http.StatusUnauthorized, answer)
 }
 
 // claimsIn are the claims of a checked token, also those auth.Claims does not have.
@@ -153,7 +136,7 @@ func workspaceOf(raw string) telemetry.Source {
 }
 
 func (in *ingest) traces(w http.ResponseWriter, r *http.Request) {
-	from, ok := in.sender(w, r)
+	from, ok := in.sender(w, r, "traces")
 	if !ok {
 		return
 	}
@@ -170,11 +153,11 @@ func (in *ingest) traces(w http.ResponseWriter, r *http.Request) {
 	case from.isWorkspace():
 		telemetry.StampSpans(req, from.workspace)
 	default:
-		if refused = telemetry.RefuseWorkspaceSpans(req); refused.Resources > 0 {
-			answer.PartialSuccess = &coltracepb.ExportTracePartialSuccess{RejectedSpans: refused.Records, ErrorMessage: refusedResources}
+		refuse, why := in.refusing(r.Context(), from, "traces")
+		if refused = telemetry.RefuseSpans(req, from.permit.name, refuse); refused.Resources > 0 {
+			answer.PartialSuccess = &coltracepb.ExportTracePartialSuccess{RejectedSpans: refused.Records, ErrorMessage: why()}
 		}
 	}
-	in.report(r.Context(), from, "traces", telemetry.SpanResources(req), refused)
 	in.forward(from, "traces", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -204,7 +187,7 @@ func (in *ingest) traces(w http.ResponseWriter, r *http.Request) {
 }
 
 func (in *ingest) logs(w http.ResponseWriter, r *http.Request) {
-	from, ok := in.sender(w, r)
+	from, ok := in.sender(w, r, "logs")
 	if !ok {
 		return
 	}
@@ -221,11 +204,11 @@ func (in *ingest) logs(w http.ResponseWriter, r *http.Request) {
 	case from.isWorkspace():
 		telemetry.StampLogs(req, from.workspace)
 	default:
-		if refused = telemetry.RefuseWorkspaceLogs(req); refused.Resources > 0 {
-			answer.PartialSuccess = &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: refused.Records, ErrorMessage: refusedResources}
+		refuse, why := in.refusing(r.Context(), from, "logs")
+		if refused = telemetry.RefuseLogs(req, from.permit.name, refuse); refused.Resources > 0 {
+			answer.PartialSuccess = &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: refused.Records, ErrorMessage: why()}
 		}
 	}
-	in.report(r.Context(), from, "logs", telemetry.LogResources(req), refused)
 	in.forward(from, "logs", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -261,7 +244,7 @@ func (in *ingest) logs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
-	from, ok := in.sender(w, r)
+	from, ok := in.sender(w, r, "metrics")
 	if !ok {
 		return
 	}
@@ -281,11 +264,11 @@ func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	var refused telemetry.Refused
 	if err == nil {
-		if refused = telemetry.RefuseWorkspaceMetrics(req); refused.Resources > 0 {
-			answer.PartialSuccess = &colmetricspb.ExportMetricsPartialSuccess{RejectedDataPoints: refused.Records, ErrorMessage: refusedResources}
+		refuse, why := in.refusing(r.Context(), from, "metrics")
+		if refused = telemetry.RefuseMetrics(req, from.permit.name, refuse); refused.Resources > 0 {
+			answer.PartialSuccess = &colmetricspb.ExportMetricsPartialSuccess{RejectedDataPoints: refused.Records, ErrorMessage: why()}
 		}
 	}
-	in.report(r.Context(), from, "metrics", telemetry.MetricResources(req), refused)
 	in.forward(from, "metrics", r, body, req, refused)
 	if err != nil {
 		writeTelemetryErr(w, err)
@@ -312,17 +295,14 @@ func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // forward hands the body upstream as it came, also one that cannot be read
-// here. A workspace's stays here; of a body with refused resources goes what
-// is left in req.
+// here. A workspace's stays here; of a body that was changed goes what is left
+// in req.
 func (in *ingest) forward(from sender, signal string, r *http.Request, body []byte, req proto.Message, refused telemetry.Refused) {
-	if refused.Resources > 0 {
-		in.refused(refusedResources)
-	}
 	if in.d.Forwarder == nil || from.isWorkspace() || refused.Resources > 0 && refused.Left == 0 {
 		return
 	}
 	ct, ce := r.Header.Get("Content-Type"), r.Header.Get("Content-Encoding")
-	if refused.Resources > 0 {
+	if refused.Changed {
 		left, err := telemetry.EncodeOTLP(req, ct)
 		if err != nil {
 			logWarn(in.d.Log, "failed encoding what is left of an export for the upstream", err)

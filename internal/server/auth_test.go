@@ -91,7 +91,7 @@ func TestReadAccessByRole(t *testing.T) {
 		eq(t, "dismiss", c.post(issuesBase+"/0123456789abcdef0123456789abcdef/dismiss", "", nil).status, http.StatusForbidden)
 		eq(t, "stream", streamStatus(t, env.URL, bearerHeader(token)), http.StatusForbidden)
 	})
-	t.Run("nobody is challenged on every guarded door and served on the open ones", func(t *testing.T) {
+	t.Run("nobody is challenged on every guarded door and served the probes", func(t *testing.T) {
 		c := anon(t, env.URL)
 		for _, p := range readRoutes {
 			r := c.status(p, http.StatusUnauthorized)
@@ -101,7 +101,9 @@ func TestReadAccessByRole(t *testing.T) {
 		eq(t, "dismiss", c.post(issuesBase+"/0123456789abcdef0123456789abcdef/dismiss", "", nil).status, http.StatusUnauthorized)
 		eq(t, "stream", streamStatus(t, env.URL, nil), http.StatusUnauthorized)
 		for _, signal := range []string{"traces", "logs", "metrics"} {
-			eq(t, signal, c.post(ingestBase+signal, protobufCT, nil).status, http.StatusOK)
+			r := c.post(ingestBase+signal, protobufCT, nil)
+			eq(t, signal, r.status, http.StatusUnauthorized)
+			mustContain(t, "challenge", r.header.Get("WWW-Authenticate"), "Bearer")
 		}
 		c.status("/observability/q/health/live", http.StatusOK)
 		c.status("/observability/q/openapi", http.StatusOK)
@@ -185,7 +187,7 @@ func (i *jwksIdp) mint(t *testing.T, sub string, roles []string, opts ...tokenOp
 // refusal paths): a token is the identity only when this platform's idp signed
 // it, for this platform, and it has not expired; forwarded identity headers
 // count for nothing; the keys are fetched once, by the first bearer, and never
-// by ingest or by a refusal that carries no bearer.
+// by a refusal that carries no bearer.
 func TestBearerTokens(t *testing.T) {
 	env := testkit.Start(t)
 	idp := newJwksIdp(t)
@@ -200,7 +202,7 @@ func TestBearerTokens(t *testing.T) {
 
 	// Order matters here, as in BearerJwksTest: nothing has fetched the keys yet.
 	for _, signal := range []string{"traces", "logs", "metrics"} {
-		eq(t, "anonymous "+signal, anon(t, base).post(ingestBase+signal, protobufCT, []byte{}).status, http.StatusOK)
+		eq(t, "anonymous "+signal, anon(t, base).post(ingestBase+signal, protobufCT, []byte{}).status, http.StatusUnauthorized)
 	}
 	anon(t, base).status(store, http.StatusUnauthorized)
 	eq(t, "fetches before any bearer", idp.fetches.Load(), 0)
@@ -257,7 +259,7 @@ func TestBearerTokens(t *testing.T) {
 }
 
 // Ported from stories/refusals/OneDoorEachIT: three callers ask for the source
-// listing and get three answers, and the exporter, carrying no identity at all,
+// listing and get three answers, and the exporter
 // is served on the same process and the same port, its batch really stored.
 func TestOneDoorEach(t *testing.T) {
 	const (
@@ -277,7 +279,7 @@ func TestOneDoorEach(t *testing.T) {
 	operator.status(sources, http.StatusOK)
 	eq(t, "nothing forwarded for the refusals", up.count("/v1/traces"), 0)
 
-	anon(t, base).ingest("traces", pb(okTraceRequest("uf-open-door-service", "", "", trace, spanID)))
+	svc(t, env, base, "uf-open-door-service").ingest("traces", pb(okTraceRequest("uf-open-door-service", "", "", trace, spanID)))
 	eq(t, "forward", up.await(t).status, http.StatusOK)
 	v := operator.ok(queryBase + "/traces/" + trace + "?source=_service/uf-open-door-service")
 	eq(t, "spans", size(v, "trace", "spans"), 1)

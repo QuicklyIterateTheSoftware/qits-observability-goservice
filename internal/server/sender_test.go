@@ -64,7 +64,7 @@ func (u *upstream) quiet(t *testing.T) {
 }
 
 // Behind the credential gate, as the service runs, and without it: who sends
-// is told by the token, for every route.
+// is told by the token, for every route. permit_test.go has all but workspaces.
 func TestWhoSends(t *testing.T) {
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
@@ -87,7 +87,7 @@ func TestWhoSends(t *testing.T) {
 		sources  []any // where a service's resource and one that names a workspace end up
 		upstream bool
 	}
-	asToday := want{http.StatusOK, []any{"_service/qits-idp"}, true}
+	taken := want{http.StatusOK, []any{"_service/qits-idp"}, true}
 	refused := func(status int) want { return want{status: status} }
 
 	for _, gated := range []bool{true, false} {
@@ -109,10 +109,10 @@ func TestWhoSends(t *testing.T) {
 				token string
 				want  want
 			}{
-				"nobody":               {"", asToday},
-				"a service":            {mint(map[string]any{"project": "*"}, "qits:system"), asToday},
-				"a target runner":      {mint(map[string]any{"context_kind": "target-runner"}, "qits:target-runner"), asToday},
-				"a person":             {mint(nil, "qits:admin"), asToday},
+				"nobody":               {"", refused(http.StatusUnauthorized)},
+				"a service":            {env.Idp.MintWith(t, "dev-qits-idp", map[string]any{"project": "*"}, "qits:system"), taken},
+				"a target runner":      {mint(map[string]any{"context_kind": "target-runner"}, "qits:target-runner"), refused(http.StatusForbidden)},
+				"a person":             {mint(nil, "qits:admin"), refused(http.StatusForbidden)},
 				"a workspace":          {good, workspace},
 				"an admin's workspace": {mint(names(testkit.ProjectID, own), "qits:agent", "qits:admin-agent"), workspace},
 				"an agent":             {mint(map[string]any{"context_kind": "named-agent", "project": testkit.ProjectID}, "qits:agent"), refused(http.StatusForbidden)},
@@ -166,39 +166,70 @@ func TestWhoSends(t *testing.T) {
 	}
 }
 
-// Everyone who names no workspace gets the answer, and the upstream the bytes,
-// of before.
-func TestOtherSendersAreAsBefore(t *testing.T) {
+// A sender writes for itself and for nobody else, in every form of a body. What
+// it may write goes upstream as it came.
+func TestNobodyWritesForAnother(t *testing.T) {
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
 	up := newUpstream(t)
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
 	base := serve(t, d)
-	for name, token := range map[string]string{"nobody": "", "a service": env.Idp.Mint(t, "svc", "qits:system"), "a runner": env.Idp.Mint(t, "runner", "qits:target-runner")} {
+	own, browsers := [3]string{"svc"}, [3]string{"qits-landing-browser"}
+	for name, tc := range map[string]struct {
+		c      client
+		status int
+	}{
+		"nobody":    {anon(t, base), http.StatusUnauthorized},
+		"a service": {svc(t, env, base, "svc"), http.StatusOK},
+		"a runner":  {as(t, base, env.Idp.Mint(t, "runner", "qits:target-runner")), http.StatusForbidden},
+	} {
 		t.Run(name, func(t *testing.T) {
-			c := as(t, base, token)
+			env.Reset(t)
 			for _, signal := range signals {
-				env.Reset(t)
-				body := export(signal, [3]string{"svc"}, [3]string{"qits-landing-browser"})
-				for _, tc := range []struct {
-					ct, ce, answer string
-					body           []byte
+				alone, both := export(signal, own), export(signal, own, browsers)
+				for _, form := range []struct {
+					ct, ce string
+					body   func(proto.Message) []byte
 				}{
-					{protobufCT, "", "", pb(body)},
-					{protobufCT, "gzip", "", gzipped(pb(body))},
-					{"application/json", "", "{}", mustJSON(body)},
+					{protobufCT, "", pb},
+					{protobufCT, "gzip", func(m proto.Message) []byte { return gzipped(pb(m)) }},
+					{"application/json", "", mustJSON},
 				} {
-					r := c.do(http.MethodPost, ingestBase+signal, tc.ct, tc.body, map[string]string{"Content-Encoding": tc.ce})
-					eq(t, "status", r.status, http.StatusOK)
-					eq(t, "answer", string(r.raw), tc.answer)
-					f := up.await(t)
-					if !bytes.Equal(f.body, tc.body) || f.contentType != tc.ct || f.contentEncoding != tc.ce {
-						t.Errorf("%s %s %q went upstream changed", signal, tc.ct, tc.ce)
+					send := func(m proto.Message) reply {
+						r := tc.c.do(http.MethodPost, ingestBase+signal, form.ct, form.body(m), map[string]string{"Content-Encoding": form.ce})
+						eq(t, "status", r.status, tc.status)
+						return r
+					}
+					r, mixed := send(alone), reply{}
+					if tc.status == http.StatusOK {
+						eq(t, "answer", string(r.raw), map[string]string{"application/json": "{}"}[form.ct])
+						if f := up.await(t); !bytes.Equal(f.body, form.body(alone)) || f.contentType != form.ct || f.contentEncoding != form.ce {
+							t.Errorf("%s %s %q went upstream changed", signal, form.ct, form.ce)
+						}
+					}
+					if mixed = send(both); tc.status != http.StatusOK {
+						continue
+					}
+					unmarshal := proto.Unmarshal
+					if form.ct != protobufCT {
+						unmarshal = protojson.Unmarshal
+					}
+					n, why := partial(t, signal, mixed.raw, unmarshal)
+					eq(t, "refused", n, map[string]int{"traces": 1, "logs": 1, "metrics": 2}[signal])
+					eq(t, "why", why, "this token may write only service.name=svc")
+					f, got := up.await(t), export(signal)
+					if err := unmarshal(f.body, got); err != nil || !proto.Equal(got, alone) || f.contentEncoding != "" {
+						t.Errorf("%s %s %q upstream: %v %s", signal, form.ct, form.ce, err, f.body)
 					}
 				}
-				eq(t, "sources", len(sourceKeys(admin)), 2)
 			}
+			want := "[]"
+			if tc.status == http.StatusOK {
+				want = "[_service/svc]"
+			}
+			eq(t, "sources", fmt.Sprint(sourceKeys(admin)), want)
+			up.quiet(t)
 		})
 	}
 }
@@ -209,7 +240,7 @@ func TestMixedBodyUpstream(t *testing.T) {
 	up := newUpstream(t)
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
-	c := anon(t, serve(t, d))
+	c := svc(t, env, serve(t, d), "svc")
 	service, workspace := [3]string{"svc"}, [3]string{"svc", "shop", "ws-1"}
 	for _, signal := range signals {
 		r := c.do(http.MethodPost, ingestBase+signal, protobufCT, gzipped(pb(export(signal, workspace, service))), map[string]string{"Content-Encoding": "gzip"})
@@ -317,14 +348,13 @@ func TestAProgramSendsOnlyThroughItsWorkspace(t *testing.T) {
 	}
 	program := attr(telemetry.ProgramAttribute, "true")
 	whole := append(resource("", "shop", "ws-7").Attributes[1:], program)
-	for name, token := range map[string]string{"nobody": "", "a service": env.Idp.Mint(t, "svc", "qits:system")} {
-		for form, attrs := range map[string][]*commonpb.KeyValue{"whole": whole, "alone": {program}} {
-			r := as(t, base, token).post(ingestBase+"logs", protobufCT, pb(request("svc", attrs...)))
-			n, why := partial(t, "logs", r.raw, proto.Unmarshal)
-			eq(t, name+" "+form, fmt.Sprint(r.status, n), "200 1")
-			mustContain(t, name, why, telemetry.ProgramAttribute)
-			eq(t, name+" "+form+" sources", len(sourceKeys(admin)), 0)
-		}
+	c := svc(t, env, base, "svc")
+	for form, attrs := range map[string][]*commonpb.KeyValue{"whole": whole, "alone": {program}} {
+		r := c.post(ingestBase+"logs", protobufCT, pb(request("svc", attrs...)))
+		n, why := partial(t, "logs", r.raw, proto.Unmarshal)
+		eq(t, form, fmt.Sprint(r.status, n), "200 1")
+		mustContain(t, form, why, telemetry.ProgramAttribute)
+		eq(t, form+" sources", len(sourceKeys(admin)), 0)
 	}
 	inContract(t, env, base, "shop", "ws-7").ingest("logs", pb(request("svc", program)))
 	// The boolean is the string.
@@ -376,7 +406,7 @@ func TestAFloodOfAProgram(t *testing.T) {
 func TestWorkspaceBodyLimit(t *testing.T) {
 	const mib = 1 << 20
 	env := testkit.Start(t)
-	workspace, service := inContract(t, env, env.URL, "shop", "ws-7"), anon(t, env.URL)
+	workspace, service := inContract(t, env, env.URL, "shop", "ws-7"), svc(t, env, env.URL, "svc")
 	sized := func(signal string, n int) []byte {
 		body := pb(export(signal, [3]string{"svc"}))
 		// An unknown field, which a reader skips, brings it to n bytes.
@@ -415,7 +445,7 @@ func TestWorkspaceFlood(t *testing.T) {
 	noisy := inContract(t, env, env.URL, "shop", "ws-7")
 	for range 3 {
 		noisy.ingest("logs", pb(flood))
-		anon(t, env.URL).ingest("logs", pb(flood))
+		svc(t, env, env.URL, "svc").ingest("logs", pb(flood))
 	}
 	noisy.ingest("traces", pb(export("traces", [3]string{"svc"})))
 	inContract(t, env, env.URL, "shop", "ws-8").ingest("logs", pb(flood))
@@ -444,7 +474,7 @@ func TestARefusalIsSaidOnceAMinute(t *testing.T) {
 	workspace := inContract(t, env, base, "shop", "ws-7")
 	send := func() {
 		workspace.post(ingestBase+"logs", protobufCT, pb(export("logs", [3]string{"svc"})))
-		anon(t, base).post(ingestBase+"logs", protobufCT, pb(export("logs", [3]string{"svc", "shop", "ws-7"})))
+		svc(t, env, base, "svc").post(ingestBase+"logs", protobufCT, pb(export("logs", [3]string{"svc", "shop", "ws-7"})))
 	}
 	send()
 	send()

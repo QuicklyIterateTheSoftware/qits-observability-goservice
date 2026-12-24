@@ -20,12 +20,12 @@ import (
 )
 
 // Ported from OtelReceiverResourceTest, OtelIngestAnonymousTest and OtelReceiverIT:
-// every export is anonymous, decodes into the queryable store, and a body the
+// every export decodes into the queryable store, and a body the
 // receiver cannot read is a 400 that stores nothing.
 func TestOTLPReceiver(t *testing.T) {
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
-	exporter := anon(t, env.URL)
+	exporter := svc(t, env, env.URL, "my-service")
 	const scope = "source=_service/my-service"
 	q := func(path string) any { return admin.ok(queryBase + path) }
 
@@ -121,7 +121,7 @@ func TestOTLPReceiver(t *testing.T) {
 		eq(t, "totalBytes", at(v, "totalBytes"), 0)
 	})
 
-	t.Run("an empty body is a valid empty export from an anonymous exporter", func(t *testing.T) {
+	t.Run("an empty body is a valid empty export", func(t *testing.T) {
 		for _, signal := range []string{"traces", "logs", "metrics"} {
 			r := exporter.post(ingestBase+signal, protobufCT, []byte{})
 			eq(t, signal, r.status, http.StatusOK)
@@ -143,7 +143,7 @@ func TestOTLPReceiver(t *testing.T) {
 		const traceID = "9cf7651916cd43dd8448eb211c80319e"
 		const spanID = "d9ad6b7169203339"
 		src := "_service/" + service
-		exporter.ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
+		svc(t, env, env.URL, service).ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
 		s := find(q("/sources"), "key", src, "sources")
 		eq(t, "kind", at(s, "kind"), "SERVICE")
 		eq(t, "label", at(s, "label"), service)
@@ -182,7 +182,7 @@ func TestCanaryLogBatch(t *testing.T) {
 	)
 	env := testkit.Start(t)
 	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
-	exporter := anon(t, env.URL)
+	exporter := svc(t, env, env.URL, canaryService)
 	q := func(path string) any { return admin.ok(queryBase + path) }
 	postLogs := func(info, errBody string) {
 		r := exporter.post(ingestBase+"logs", protobufCT, pb(canaryLogsRequest(info, errBody)))
@@ -346,7 +346,7 @@ func TestBodyCeiling(t *testing.T) {
 	d := depsOf(env)
 	d.MaxBodyBytes = 64 * 1024
 	base := serve(t, d)
-	exporter := anon(t, base)
+	exporter := svc(t, env, base, canaryService)
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
 	src := "_service/" + canaryService
 
@@ -461,7 +461,7 @@ func TestOTLPTee(t *testing.T) {
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder(up.url+"/", nil)
 	base := serve(t, d)
-	exporter := anon(t, base)
+	exporter := svc(t, env, base, "my-service")
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
 	const scope = "source=_service/my-service"
 	q := func(path string) any { return admin.ok(queryBase + path) }
@@ -581,7 +581,7 @@ func TestOTLPTeeUnreachable(t *testing.T) {
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder("http://127.0.0.1:1", nil)
 	base := serve(t, d)
-	anon(t, base).ingest("traces", pb(okTraceRequest("my-service", "", "", traceIDA, spanIDA)))
+	svc(t, env, base, "my-service").ingest("traces", pb(okTraceRequest("my-service", "", "", traceIDA, spanIDA)))
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
 	eq(t, "stored", size(admin.ok(queryBase+"/traces/"+traceIDA+"?source=_service/my-service"), "trace", "spans"), 1)
 }
@@ -614,7 +614,7 @@ func TestBufferEviction(t *testing.T) {
 		spans[i] = defaultSpan(trace(i), fmt.Sprintf("%016x", i+1), fmt.Sprintf("GET /chatty/%d", i))
 	}
 	body := pb(traceRequest(resource("uf-chatty", "", ""), spans...))
-	anon(t, base).ingest("traces", body)
+	svc(t, env, base, "uf-chatty").ingest("traces", body)
 	f := up.await(t)
 	if f.status != http.StatusOK || !bytes.Equal(f.body, body) {
 		t.Fatalf("the batch was not relayed whole: status %d, %d of %d bytes", f.status, len(f.body), len(body))
@@ -641,7 +641,7 @@ func TestIngestShedding(t *testing.T) {
 	d := depsOf(env)
 	d.Shedder = telemetry.NewLoadShedder(1, nil, env.Clock.Now)
 	base := serve(t, d)
-	exporter := anon(t, base)
+	exporter := svc(t, env, base, "shed-svc")
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
 	env.Clock.FixAt(time.Now())
 	defer env.Clock.Release()

@@ -55,38 +55,72 @@ func stringAttribute(key, value string) *commonpb.KeyValue {
 	return &commonpb.KeyValue{Key: key, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: value}}}
 }
 
-// Refused is what was taken out of a request, and how many resources it still has.
+// Resource is what a resource of a request says about itself, as it is stored.
+type Resource struct {
+	Attributes map[string]string
+	// Metrics are the names of its metrics.
+	Metrics []string
+}
+
+// Service is the service it names, or empty.
+func (r Resource) Service() string { return strings.TrimSpace(r.Attributes[ServiceNameAttribute]) }
+
+// Source is what logs and metrics call the source of its records.
+func (r Resource) Source() string { return publicName(KeyFor(r.Attributes)) }
+
+// Refused is what was taken out of a request.
 type Refused struct {
 	Resources int
 	Records   int64
-	Left      int
+	// Left is how many resources the request still has.
+	Left int
+	// Changed says the request is no longer what the sender wrote.
+	Changed bool
 }
 
-// RefuseWorkspaceSpans takes the resources that say they are a workspace's out of req.
-func RefuseWorkspaceSpans(req *coltracepb.ExportTraceServiceRequest) (refused Refused) {
-	req.ResourceSpans, refused = withoutWorkspaces(req.ResourceSpans, func(rs *tracepb.ResourceSpans) (n int) {
+// part is a resource of a request and what it has.
+type part struct {
+	resource **resourcepb.Resource
+	records  int
+	metrics  []string
+}
+
+// RefuseSpans takes the resources that refuse tells out of req. Of the others
+// those without a service.name get name.
+func RefuseSpans(req *coltracepb.ExportTraceServiceRequest, name string, refuse func(Resource) bool) (refused Refused) {
+	req.ResourceSpans, refused = without(req.ResourceSpans, name, refuse, func(rs *tracepb.ResourceSpans) part {
+		p := part{resource: &rs.Resource}
 		for _, ss := range rs.GetScopeSpans() {
-			n += len(ss.GetSpans())
+			p.records += len(ss.GetSpans())
 		}
-		return n
+		return p
 	})
 	return refused
 }
 
-// RefuseWorkspaceLogs is RefuseWorkspaceSpans for logs.
-func RefuseWorkspaceLogs(req *collogspb.ExportLogsServiceRequest) (refused Refused) {
-	req.ResourceLogs, refused = withoutWorkspaces(req.ResourceLogs, func(rl *logspb.ResourceLogs) (n int) {
+// RefuseLogs is RefuseSpans for logs.
+func RefuseLogs(req *collogspb.ExportLogsServiceRequest, name string, refuse func(Resource) bool) (refused Refused) {
+	req.ResourceLogs, refused = without(req.ResourceLogs, name, refuse, func(rl *logspb.ResourceLogs) part {
+		p := part{resource: &rl.Resource}
 		for _, sl := range rl.GetScopeLogs() {
-			n += len(sl.GetLogRecords())
+			p.records += len(sl.GetLogRecords())
 		}
-		return n
+		return p
 	})
 	return refused
 }
 
-// RefuseWorkspaceMetrics is RefuseWorkspaceSpans for metrics; a record is a data point.
-func RefuseWorkspaceMetrics(req *colmetricspb.ExportMetricsServiceRequest) (refused Refused) {
-	req.ResourceMetrics, refused = withoutWorkspaces(req.ResourceMetrics, dataPoints)
+// RefuseMetrics is RefuseSpans for metrics; a record is a data point.
+func RefuseMetrics(req *colmetricspb.ExportMetricsServiceRequest, name string, refuse func(Resource) bool) (refused Refused) {
+	req.ResourceMetrics, refused = without(req.ResourceMetrics, name, refuse, func(rm *metricspb.ResourceMetrics) part {
+		p := part{resource: &rm.Resource, records: dataPoints(rm)}
+		for _, sm := range rm.GetScopeMetrics() {
+			for _, m := range sm.GetMetrics() {
+				p.metrics = append(p.metrics, m.GetName())
+			}
+		}
+		return p
+	})
 	return refused
 }
 
@@ -109,61 +143,34 @@ func dataPoints(rm *metricspb.ResourceMetrics) (n int) {
 	return n
 }
 
-func withoutWorkspaces[R interface{ GetResource() *resourcepb.Resource }](resources []R, records func(R) int) ([]R, Refused) {
+func without[R any](resources []R, name string, refuse func(Resource) bool, read func(R) part) ([]R, Refused) {
 	var refused Refused
 	left := slices.DeleteFunc(resources, func(r R) bool {
-		if !slices.ContainsFunc(r.GetResource().GetAttributes(), func(kv *commonpb.KeyValue) bool { return slices.Contains(workspaceMarks, kv.GetKey()) }) {
-			return false
+		p := read(r)
+		res := Resource{Attributes: flattenAttributes((*p.resource).GetAttributes()), Metrics: p.metrics}
+		if refuse(res) {
+			refused.Resources++
+			refused.Records += int64(p.records)
+			refused.Changed = true
+			return true
 		}
-		refused.Resources++
-		refused.Records += int64(records(r))
-		return true
+		if res.Service() == "" {
+			*p.resource = named(*p.resource, name)
+			refused.Changed = true
+		}
+		return false
 	})
 	refused.Left = len(left)
 	return left, refused
 }
 
-// Resource is what a resource of a request says about itself, as it is stored.
-type Resource struct {
-	Attributes map[string]string
-	// Metrics are the names of its metrics.
-	Metrics []string
-}
-
-// Service is the service it names, or empty.
-func (r Resource) Service() string { return strings.TrimSpace(r.Attributes[ServiceNameAttribute]) }
-
-// Source is what logs and metrics call the source of its records.
-func (r Resource) Source() string { return publicName(KeyFor(r.Attributes)) }
-
-// SpanResources are the resources of req.
-func SpanResources(req *coltracepb.ExportTraceServiceRequest) (out []Resource) {
-	for _, rs := range req.GetResourceSpans() {
-		out = append(out, Resource{Attributes: flattenAttributes(rs.GetResource().GetAttributes())})
+func named(res *resourcepb.Resource, name string) *resourcepb.Resource {
+	if res == nil {
+		res = &resourcepb.Resource{}
 	}
-	return out
-}
-
-// LogResources is SpanResources for logs.
-func LogResources(req *collogspb.ExportLogsServiceRequest) (out []Resource) {
-	for _, rl := range req.GetResourceLogs() {
-		out = append(out, Resource{Attributes: flattenAttributes(rl.GetResource().GetAttributes())})
-	}
-	return out
-}
-
-// MetricResources is SpanResources for metrics.
-func MetricResources(req *colmetricspb.ExportMetricsServiceRequest) (out []Resource) {
-	for _, rm := range req.GetResourceMetrics() {
-		res := Resource{Attributes: flattenAttributes(rm.GetResource().GetAttributes())}
-		for _, sm := range rm.GetScopeMetrics() {
-			for _, m := range sm.GetMetrics() {
-				res.Metrics = append(res.Metrics, m.GetName())
-			}
-		}
-		out = append(out, res)
-	}
-	return out
+	res.Attributes = slices.DeleteFunc(res.Attributes, func(kv *commonpb.KeyValue) bool { return kv.GetKey() == ServiceNameAttribute })
+	res.Attributes = append(res.Attributes, stringAttribute(ServiceNameAttribute, name))
+	return res
 }
 
 // EncodeOTLP is msg as contentType has it, not compressed.

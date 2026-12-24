@@ -26,45 +26,46 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
 
-// reports holds what qits.telemetry.sender.refusals counted, each as
+// refusals holds what qits.telemetry.sender.refusals counted, each as
 // "<reason> <signal> <source>".
-type reports struct {
+type refusals struct {
 	mu   sync.Mutex
 	seen []string
 }
 
 type (
-	reportsProvider struct {
+	refusalsProvider struct {
 		noop.MeterProvider
-		to *reports
+		to *refusals
 	}
-	reportsMeter struct {
+	refusalsMeter struct {
 		noop.Meter
-		to *reports
+		to *refusals
 	}
-	reportsCounter struct {
+	refusalsCounter struct {
 		noop.Int64Counter
-		to *reports
+		to *refusals
 	}
 )
 
-func (p reportsProvider) Meter(string, ...metric.MeterOption) metric.Meter {
-	return reportsMeter{to: p.to}
+func (p refusalsProvider) Meter(string, ...metric.MeterOption) metric.Meter {
+	return refusalsMeter{to: p.to}
 }
 
-func (m reportsMeter) Int64Counter(name string, _ ...metric.Int64CounterOption) (metric.Int64Counter, error) {
+func (m refusalsMeter) Int64Counter(name string, _ ...metric.Int64CounterOption) (metric.Int64Counter, error) {
 	if name != "qits.telemetry.sender.refusals" {
 		return noop.Int64Counter{}, nil
 	}
-	return reportsCounter{to: m.to}, nil
+	return refusalsCounter{to: m.to}, nil
 }
 
-func (c reportsCounter) Add(_ context.Context, n int64, opts ...metric.AddOption) {
+func (c refusalsCounter) Add(_ context.Context, n int64, opts ...metric.AddOption) {
 	set := metric.NewAddConfig(opts).Attributes()
 	reason, _ := set.Value("reason")
 	signal, _ := set.Value("signal")
@@ -77,7 +78,7 @@ func (c reportsCounter) Add(_ context.Context, n int64, opts ...metric.AddOption
 }
 
 // take answers what was counted since the last take, sorted.
-func (r *reports) take() []string {
+func (r *refusals) take() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := r.seen
@@ -86,10 +87,10 @@ func (r *reports) take() []string {
 	return out
 }
 
-// countReports is for the servers made after it.
-func countReports(t *testing.T) *reports {
-	r := &reports{}
-	otel.SetMeterProvider(reportsProvider{to: r})
+// countRefusals is for the servers made after it.
+func countRefusals(t *testing.T) *refusals {
+	r := &refusals{}
+	otel.SetMeterProvider(refusalsProvider{to: r})
 	t.Cleanup(func() { otel.SetMeterProvider(noop.NewMeterProvider()) })
 	return r
 }
@@ -140,13 +141,17 @@ func gated(env *testkit.Env, h http.Handler) http.Handler {
 }
 
 // Every row of the rule (README.md, "Who may send them"), for every signal,
-// behind the gate and without it: what would be refused is counted, and all is
-// taken as before.
-func TestWhatTheRuleWouldRefuse(t *testing.T) {
+// behind the gate and without it: what is refused is answered and counted, and
+// is neither stored nor shown live, opens no issue and does not go upstream.
+func TestTheRule(t *testing.T) {
+	ctx := context.Background()
 	env := testkit.Start(t)
-	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
+	operator := env.Idp.Mint(t, "operator", "qits:admin")
+	admin := as(t, env.URL, operator)
 	up := newUpstream(t)
-	counted := countReports(t)
+	counted := countRefusals(t)
+	live := dialStream(t, env.URL, operator, env.LiveFeed)
+	live.subscribe(groups(group()))
 	d := depsOf(env)
 	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
 	bases := map[bool]string{}
@@ -171,124 +176,177 @@ func TestWhatTheRuleWouldRefuse(t *testing.T) {
 	runner := mint("dyn-runner", runnerClaims, "qits:target-runner")
 	runnerID := func(id string) *commonpb.KeyValue { return attr("qits.system.runner.id", id) }
 	const all = "" // every signal
+	other := map[string][]string{all: {"_service/other"}}
 
 	for name, tc := range map[string]struct {
 		token, header string
 		resources     []sent
-		// want is "<reason> <source>" of each report, per signal or for all.
-		want map[string][]string
-		// refused: the gate answers 401.
-		refused bool
+		// status is that of a request refused whole.
+		status int
+		// refused are the sources refused one by one, per signal or for all.
+		refused map[string][]string
+		// name is what a resource without one gets.
+		name string
 	}{
-		"nobody":                  {resources: []sent{named("svc")}, want: map[string][]string{all: {"unsigned _service/svc"}}},
-		"nobody, two resources":   {resources: []sent{named("svc"), named("other")}, want: map[string][]string{all: {"unsigned _service/other", "unsigned _service/svc"}}},
-		"nobody, no name":         {resources: []sent{{}}, want: map[string][]string{all: {"unsigned _unscoped"}}},
-		"nobody, no resource":     {want: map[string][]string{all: {"unsigned none"}}},
-		"nobody, as the browser":  {header: "browser", resources: []sent{named("qits-landing-browser")}, want: map[string][]string{all: {"unsigned _service/qits-landing-browser"}}},
-		"a forged token":          {token: service[:len(service)-8] + "AAAAAAAA", resources: []sent{named("svc")}, want: map[string][]string{all: {"unsigned _service/svc"}}, refused: true},
-		"no JWT":                  {token: "secret", resources: []sent{named("svc")}, want: map[string][]string{all: {"unsigned _service/svc"}}, refused: true},
-		"an expired token":        {token: mint("dev-svc", map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}, system), resources: []sent{named("svc")}, want: map[string][]string{all: {"unsigned _service/svc"}}, refused: true},
-		"a service":               {token: service, resources: []sent{named("svc")}},
-		"a service, blanks":       {token: service, resources: []sent{named(" svc ")}},
-		"a service, no name":      {token: service, resources: []sent{{}, named("")}},
-		"a service, no resource":  {token: service},
-		"a service, another name": {token: service, resources: []sent{named("other")}, want: map[string][]string{all: {"foreign_name _service/other"}}},
-		"a service, its client id": {token: service, resources: []sent{named("dev-svc")},
-			want: map[string][]string{all: {"foreign_name _service/dev-svc"}}},
-		"a service, mixed": {token: service, resources: []sent{named("svc"), named("other")}, want: map[string][]string{all: {"foreign_name _service/other"}}},
-		"a service, the foreign one first": {token: service, resources: []sent{named("other"), named("svc")},
-			want: map[string][]string{all: {"foreign_name _service/other"}}},
-		"a service, the name twice": {token: service, resources: []sent{named("svc", attr("service.name", "other"))},
-			want: map[string][]string{all: {"foreign_name _service/other"}}},
-		"a service, container memory": {token: service, resources: []sent{named("other").with("container.memory.peak")},
-			want: map[string][]string{all: {"foreign_name _service/other"}}},
+		"nobody":                              {resources: []sent{named("svc")}, status: 401},
+		"nobody, no resource":                 {status: 401},
+		"nobody, as the browser":              {header: "browser", resources: []sent{named("qits-landing-browser")}, status: 401},
+		"a forged token":                      {token: service[:len(service)-8] + "AAAAAAAA", resources: []sent{named("svc")}, status: 401},
+		"no JWT":                              {token: "secret", resources: []sent{named("svc")}, status: 401},
+		"an expired token":                    {token: mint("dev-svc", map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}, system), resources: []sent{named("svc")}, status: 401},
+		"a service":                           {token: service, resources: []sent{named("svc")}},
+		"a service, blanks":                   {token: service, resources: []sent{named(" svc ")}},
+		"a service, no name":                  {token: service, resources: []sent{{}}, name: "svc"},
+		"a service, an empty name":            {token: service, resources: []sent{named(" ", attr("service.version", "1"))}, name: "svc"},
+		"a service, no resource":              {token: service},
+		"a service, another name":             {token: service, resources: []sent{named("other")}, refused: other},
+		"a service, its client id":            {token: service, resources: []sent{named("dev-svc")}, refused: map[string][]string{all: {"_service/dev-svc"}}},
+		"a service, mixed":                    {token: service, resources: []sent{named("svc"), named("other")}, refused: other},
+		"a service, the foreign one first":    {token: service, resources: []sent{named("other"), named("svc")}, refused: other},
+		"a service, no name beside a foreign": {token: service, resources: []sent{named("other"), {}}, refused: other, name: "svc"},
+		"a service, the name twice":           {token: service, resources: []sent{named("svc", attr("service.name", "other"))}, refused: other},
+		"a service, container memory":         {token: service, resources: []sent{named("other").with("container.memory.peak")}, refused: other},
 		"a service with the browser's header": {token: service, header: "browser", resources: []sent{named("qits-landing-browser")},
-			want: map[string][]string{all: {"foreign_name _service/qits-landing-browser"}}},
-		"the browser": {token: landing, header: "browser", resources: []sent{named("qits-landing-browser"), {}}},
+			refused: map[string][]string{all: {"_service/qits-landing-browser"}}},
+		"the browser":          {token: landing, header: "browser", resources: []sent{named("qits-landing-browser")}},
+		"the browser, no name": {token: landing, header: "browser", resources: []sent{{}}, name: "qits-landing-browser"},
 		"the browser, another name": {token: landing, header: "browser", resources: []sent{named("qits-landing"), named("svc")},
-			want: map[string][]string{all: {"foreign_name _service/qits-landing", "foreign_name _service/svc"}}},
+			refused: map[string][]string{all: {"_service/qits-landing", "_service/svc"}}},
 		"the landing": {token: landing, resources: []sent{named("qits-landing")}},
 		"the landing, as the browser": {token: landing, resources: []sent{named("qits-landing-browser")},
-			want: map[string][]string{all: {"foreign_name _service/qits-landing-browser"}}},
+			refused: map[string][]string{all: {"_service/qits-landing-browser"}}},
 		"the sampler, itself": {token: sampler, resources: []sent{named("qits-system-go")}},
-		"the sampler, others": {token: sampler, resources: []sent{named("svc").with("container.memory.peak", "container.memory.anon")},
-			want: map[string][]string{"traces": {"foreign_name _service/svc"}, "logs": {"foreign_name _service/svc"}, "metrics": nil}},
-		"the sampler, one other metric": {token: sampler, resources: []sent{named("svc").with("container.memory.peak", "container.cpu.time")},
-			want: map[string][]string{all: {"foreign_name _service/svc"}}},
-		"a runner": {token: runner, resources: []sent{named("qits-target-" + target), named("qits-system-runner", runnerID(target))}},
+		"the sampler, others": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.memory.anon")},
+			refused: map[string][]string{"traces": {"_service/other"}, "logs": {"_service/other"}, "metrics": nil}},
+		"the sampler, one other metric": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.cpu.time")}, refused: other},
+		"a runner":                      {token: runner, resources: []sent{named("qits-target-" + target), named("qits-system-runner", runnerID(target))}},
 		"a runner, others": {token: runner, resources: []sent{named("qits-target-other"), named("qits-system-runner", runnerID("other")), named("svc"), {}},
-			want: map[string][]string{all: {"foreign_name _service/qits-system-runner", "foreign_name _service/qits-target-other", "foreign_name _service/svc", "foreign_name _unscoped"}}},
+			refused: map[string][]string{all: {"_service/qits-system-runner", "_service/qits-target-other", "_service/svc", "_unscoped"}}},
 		"a runner, no id beside it": {token: runner, resources: []sent{named("qits-system-runner")},
-			want: map[string][]string{all: {"foreign_name _service/qits-system-runner"}}},
-		"a runner without an id": {token: mint("dyn-runner", map[string]any{"context_kind": "target-runner"}, "qits:target-runner"), resources: []sent{named("qits-target-")},
-			want: map[string][]string{all: {"no_sender_role _service/qits-target-"}}},
-		"a runner's claims without its role": {token: mint("dyn-runner", runnerClaims, system), resources: []sent{named("qits-target-" + target)},
-			want: map[string][]string{all: {"no_sender_role _service/qits-target-" + target}}},
-		"a person": {token: mint("dev-svc", map[string]any{"credential_type": "cli"}, "qits:admin", system), resources: []sent{named("svc")},
-			want: map[string][]string{all: {"no_sender_role _service/svc"}}},
-		"a person, no resource": {token: mint("someone", nil, "qits:admin"), want: map[string][]string{all: {"no_sender_role none"}}},
-		"a desk": {token: mint("dyn-desk", map[string]any{"context_kind": "desk"}, "qits:desk-admin"), resources: []sent{named("svc")},
-			want: map[string][]string{all: {"no_sender_role _service/svc"}}},
-		"a release step": {token: mint("dyn-step", map[string]any{"context_kind": "release-step"}, system), resources: []sent{named("svc")},
-			want: map[string][]string{all: {"no_sender_role _service/svc"}}},
-		"another environment's service": {token: mint("prod-svc", nil, system), resources: []sent{named("svc")},
-			want: map[string][]string{all: {"no_sender_role _service/svc"}}},
-		"only the environment": {token: mint("dev-", nil, system), resources: []sent{named("")},
-			want: map[string][]string{all: {"no_sender_role _unscoped"}}},
+			refused: map[string][]string{all: {"_service/qits-system-runner"}}},
+		"a runner without an id":             {token: mint("dyn-runner", map[string]any{"context_kind": "target-runner"}, "qits:target-runner"), resources: []sent{named("qits-target-")}, status: 403},
+		"a runner's claims without its role": {token: mint("dyn-runner", runnerClaims, system), resources: []sent{named("qits-target-" + target)}, status: 403},
+		"a person":                           {token: mint("dev-svc", map[string]any{"credential_type": "cli"}, "qits:admin", system), resources: []sent{named("svc")}, status: 403},
+		"a person, no resource":              {token: mint("someone", nil, "qits:admin"), status: 403},
+		"a desk":                             {token: mint("dyn-desk", map[string]any{"context_kind": "desk"}, "qits:desk-admin"), resources: []sent{named("svc")}, status: 403},
+		"a release step":                     {token: mint("dyn-step", map[string]any{"context_kind": "release-step"}, system), resources: []sent{named("svc")}, status: 403},
+		"another environment's service":      {token: mint("prod-svc", nil, system), resources: []sent{named("svc")}, status: 403},
+		"only the environment":               {token: mint("dev-", nil, system), resources: []sent{{}}, status: 403},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env.Reset(t)
 			counted.take()
-			sources := map[string]bool{}
-			for _, s := range tc.resources {
-				attrs := map[string]string{}
-				for _, kv := range s.attrs {
-					attrs[kv.Key] = kv.Value.GetStringValue()
-				}
-				sources[telemetry.KeyFor(attrs)] = true
-			}
 			for _, signal := range signals {
-				body := pb(exportOf(signal, tc.resources...))
-				reasons, ok := tc.want[signal]
+				refused, ok := tc.refused[signal]
 				if !ok {
-					reasons = tc.want[all]
+					refused = tc.refused[all]
 				}
-				want := []string{}
-				for _, w := range reasons {
-					reason, source, _ := strings.Cut(w, " ")
-					want = append(want, reason+" "+signal+" "+source)
-				}
-				stored := 0.0
-				for _, gate := range []bool{true, false} {
-					what := fmt.Sprintf("%s, gate %v, ", signal, gate)
-					r := as(t, bases[gate], tc.token).do(http.MethodPost, ingestBase+signal, protobufCT, body, map[string]string{"X-Qits-Telemetry-Source": tc.header})
-					got := counted.take()
-					if gate && tc.refused {
-						eq(t, what+"answer", r.status, http.StatusUnauthorized)
-						eq(t, what+"reports", len(got), 0)
-						eq(t, what+"stored", held(sourcesOf(admin), signal), stored)
+				var left []sent
+				sources, counts, records := map[string]bool{}, []string{}, 0
+				for _, s := range tc.resources {
+					source := s.source()
+					if slices.Contains(refused, source) {
+						counts = append(counts, "foreign_name "+signal+" "+source)
+						records += s.records(signal)
 						continue
 					}
-					eq(t, what+"answer", fmt.Sprintf("%d %q", r.status, r.raw), `200 ""`)
-					if f := up.await(t); !bytes.Equal(f.body, body) {
-						t.Errorf("%swent upstream changed", what)
+					if source == telemetry.UnscopedKey {
+						s = s.renamed(tc.name)
 					}
-					eq(t, what+"reports", fmt.Sprintf("%q", got), fmt.Sprintf("%q", want))
-					v := sourcesOf(admin)
-					eq(t, what+"sources", len(v), len(sources))
-					for key := range sources {
-						if n := held([]any{find(v, "key", key)}, signal); n == 0 {
-							t.Errorf("%snothing stored for %s", what, key)
+					left = append(left, s)
+					sources[s.source()] = true
+				}
+				slices.Sort(counts)
+				if tc.status != 0 {
+					left, sources = nil, map[string]bool{}
+					counts = []string{map[int]string{401: "unsigned ", 403: "no_sender_role "}[tc.status] + signal + " none"}
+				}
+
+				stored := 0
+				for _, gate := range []bool{true, false} {
+					what := fmt.Sprintf("%s, gate %v, ", signal, gate)
+					r := as(t, bases[gate], tc.token).do(http.MethodPost, ingestBase+signal, protobufCT,
+						pb(exportOf(signal, tc.resources...)), map[string]string{"X-Qits-Telemetry-Source": tc.header})
+					got := fmt.Sprintf("%q", counted.take())
+					if gate && tc.status == 401 {
+						eq(t, what+"status", r.status, 401)
+						eq(t, what+"counted", got, "[]")
+						continue
+					}
+					eq(t, what+"counted", got, fmt.Sprintf("%q", counts))
+					if tc.status != 0 {
+						eq(t, what+"status", r.status, tc.status)
+						continue
+					}
+					eq(t, what+"status", r.status, 200)
+					n, why := partial(t, signal, r.raw, proto.Unmarshal)
+					eq(t, what+"refused records", n, records)
+					if records == 0 {
+						eq(t, what+"answer", string(r.raw), "")
+					} else {
+						mustContain(t, what+"answer", why, "this token may write only service.name=")
+					}
+					if len(left) > 0 || len(tc.resources) == 0 {
+						if f := up.await(t); !bytes.Equal(f.body, pb(exportOf(signal, left...))) {
+							t.Errorf("%supstream: %q", what, f.body)
 						}
 					}
-					if signal != "metrics" { // which are counted as series
-						stored += float64(len(tc.resources))
-						eq(t, what+"stored", held(v, signal), stored)
+					stored += len(left)
+				}
+
+				v := sourcesOf(admin)
+				eq(t, signal+" sources", len(v), len(sources))
+				for key := range sources {
+					if held([]any{find(v, "key", key)}, signal) == 0 {
+						t.Errorf("%s: nothing stored for %s", signal, key)
 					}
 				}
+				if signal != "metrics" { // which are counted as series
+					eq(t, signal+" stored", held(v, signal), stored)
+				}
+				issues := 0
+				if signal == "logs" {
+					issues = len(sources)
+				}
+				eq(t, signal+" issues", env.IssueAgg.Flush(ctx), issues)
+
+				// One connection keeps the order: all that is shown comes before the end.
+				env.LiveFeed.PublishLogs(telemetry.DecodeLogs(export("logs", [3]string{"end"}).(*collogspb.ExportLogsServiceRequest), 0))
+				shown := map[string]bool{}
+				for f := live.must(); f["source"] != "_service/end"; f = live.must() {
+					shown[fmt.Sprint(f["source"])] = true
+				}
+				eq(t, signal+" live", fmt.Sprint(shown), fmt.Sprint(sources))
+				if len(v) > 0 {
+					env.Reset(t)
+				}
 			}
+			up.quiet(t)
 		})
 	}
+}
+
+func (s sent) source() string {
+	attrs := map[string]string{}
+	for _, kv := range s.attrs {
+		attrs[kv.Key] = kv.Value.GetStringValue()
+	}
+	return telemetry.KeyFor(attrs)
+}
+
+func (s sent) records(signal string) int {
+	switch {
+	case signal != "metrics":
+		return 1
+	case s.metrics == nil:
+		return 2 // of metricsRequest
+	}
+	return len(s.metrics)
+}
+
+// renamed is s with name as its only service.name.
+func (s sent) renamed(name string) sent {
+	attrs := slices.DeleteFunc(slices.Clone(s.attrs), func(kv *commonpb.KeyValue) bool { return kv.Key == "service.name" })
+	return sent{append(attrs, attr("service.name", name)), s.metrics}
 }
 
 func sourcesOf(c client) []any {
@@ -304,69 +362,109 @@ func held(sources []any, signal string) (n float64) {
 	return n
 }
 
-// What RefuseWorkspace* and the rule of agents refuse is not reported again;
-// the rest of the same body is.
-func TestWorkspacesAreNotReported(t *testing.T) {
+// A body with another's name and a workspace's in it has one count and both
+// reasons; the rest is taken. What the rules of workspaces and agents refuse is
+// not counted here.
+func TestRefusedForBothReasons(t *testing.T) {
 	env := testkit.Start(t)
-	counted := countReports(t)
-	base := serve(t, depsOf(env))
-	posing := [3]string{"svc", "shop", "ws-1"}
+	admin := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
+	up := newUpstream(t)
+	counted := countRefusals(t)
+	d := depsOf(env)
+	d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
+	base := serve(t, d)
+	own, other, posing := [3]string{"svc"}, [3]string{"other"}, [3]string{"svc", "shop", "ws-1"}
 	agent := as(t, base, env.Idp.Mint(t, "dyn-agent", "qits:agent"))
 	for _, signal := range signals {
-		inContract(t, env, base, "shop", "ws-7").ingest(signal, pb(export(signal, [3]string{"other"})))
-		eq(t, "an agent", agent.post(ingestBase+signal, protobufCT, pb(export(signal, [3]string{"other"}))).status, http.StatusForbidden)
-		anon(t, base).ingest(signal, pb(export(signal, posing)))
-		eq(t, signal, len(counted.take()), 0)
-		anon(t, base).ingest(signal, pb(export(signal, posing, [3]string{"svc"})))
-		eq(t, signal+", mixed", fmt.Sprint(counted.take()), "[unsigned "+signal+" _service/svc]")
+		env.Reset(t)
+		r := svc(t, env, base, "svc").post(ingestBase+signal, protobufCT, pb(export(signal, posing, other, own, posing)))
+		n, why := partial(t, signal, r.raw, proto.Unmarshal)
+		eq(t, signal+" refused", n, map[string]int{"traces": 3, "logs": 3, "metrics": 6}[signal])
+		mustContain(t, signal, why, "qits.workspace.id")
+		mustContain(t, signal, why, "this token may write only service.name=svc")
+		if f := up.await(t); !bytes.Equal(f.body, pb(export(signal, own))) {
+			t.Errorf("%s upstream: %q", signal, f.body)
+		}
+		eq(t, signal+" sources", fmt.Sprint(sourceKeys(admin)), "[_service/svc]")
+		eq(t, signal+" counted", fmt.Sprint(counted.take()), "[foreign_name "+signal+" _service/other]")
+
+		eq(t, "an agent", agent.post(ingestBase+signal, protobufCT, pb(export(signal, other))).status, http.StatusForbidden)
+		inContract(t, env, base, "shop", "ws-7").ingest(signal, pb(export(signal, other)))
+		eq(t, "agents counted", len(counted.take()), 0)
 	}
-	// A body nobody can read is still a request without a token.
-	eq(t, "malformed", anon(t, base).post(ingestBase+"logs", protobufCT, []byte("no protobuf")).status, http.StatusBadRequest)
-	eq(t, "malformed", fmt.Sprint(counted.take()), "[unsigned logs none]")
+	up.quiet(t)
 }
 
-// Without the gate a token is checked for the report only: with the idp away
-// the request is taken and nothing is said about it.
-func TestTheIdpIsAway(t *testing.T) {
+// Refused metrics reach neither the metric rules nor the memory table.
+func TestRefusedMetricsAreNotJudged(t *testing.T) {
+	ctx := context.Background()
 	env := testkit.Start(t)
-	counted := countReports(t)
+	at0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	env.Clock.FixAt(at0)
+	const file = "rules:\n  - id: peak\n    metric: container.memory.peak\n    aggregation: max\n    window: 5m\n    crit: 1000\n"
+	if _, err := env.Rules.HandleRelease(ctx, rules.Release{RepositoryID: "00000000-0000-4000-8000-0000000000a1", ProjectID: testkit.ProjectID,
+		RepoName: "qits-idp", Version: "1", PackageType: "docker", PackageName: "qits/qits-idp"},
+		declarations{"1|.config/qits/deployments.yml": {Text: "memory: 1m\n", CommitSHA: "sha"}, "1|.config/qits/observability.yml": {Text: file, CommitSHA: "sha"}}); err != nil {
+		t.Fatal(err)
+	}
+	res := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{attr("service.name", "qits-idp"), attr("container.id", "c")}}
+	req := metricsOf(res, &metricspb.Metric{Name: "container.memory.peak", Data: &metricspb.Metric_Gauge{Gauge: &metricspb.Gauge{
+		DataPoints: []*metricspb.NumberDataPoint{{TimeUnixNano: uint64(at0.UnixNano()), Value: &metricspb.NumberDataPoint_AsInt{AsInt: 9e9}}}}}})
+	for _, tc := range []struct {
+		sender string
+		want   int
+	}{{"svc", 0}, {"qits-system-go", 1}} {
+		svc(t, env, env.URL, tc.sender).ingest("metrics", pb(req))
+		eq(t, tc.sender+" rule values", env.Rules.FlushPoints(ctx), tc.want)
+		eq(t, tc.sender+" memory rows", env.Memory.Flush(ctx), tc.want)
+	}
+}
+
+// With the idp away, or nothing to ask it with, no token is taken for good.
+func TestNobodyCanCheckTheToken(t *testing.T) {
+	env := testkit.Start(t)
+	counted := countRefusals(t)
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
-	d := depsOf(env)
-	d.Auth = &auth.Validator{IdpURL: gone.URL}
-	base := serve(t, d)
-	body := pb(export("logs", [3]string{"other"}))
-	as(t, base, env.Idp.Mint(t, "dev-svc", "qits:system")).ingest("logs", body)
-	eq(t, "reports", len(counted.take()), 0)
-	anon(t, base).ingest("logs", body)
-	eq(t, "without a token", len(counted.take()), 1)
-	eq(t, "an agent", as(t, base, env.Idp.Mint(t, "dyn-agent", "qits:agent")).post(ingestBase+"logs", protobufCT, body).status, http.StatusServiceUnavailable)
+	for name, validator := range map[string]*auth.Validator{"the idp is away": {IdpURL: gone.URL}, "no validator": nil} {
+		d := depsOf(env)
+		d.Auth = validator
+		base := serve(t, d)
+		for _, signal := range signals {
+			body := pb(export(signal, [3]string{"svc"}))
+			for _, c := range []client{svc(t, env, base, "svc"), inContract(t, env, base, "shop", "ws-7"), as(t, base, "secret")} {
+				eq(t, name+", "+signal, c.post(ingestBase+signal, protobufCT, body).status, http.StatusServiceUnavailable)
+			}
+			eq(t, name+", counted", len(counted.take()), 0)
+			eq(t, name+", without a token", anon(t, base).post(ingestBase+signal, protobufCT, body).status, http.StatusUnauthorized)
+			eq(t, name+", counted", fmt.Sprint(counted.take()), "[unsigned "+signal+" none]")
+		}
+	}
+	eq(t, "sources", len(sourceKeys(as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin")))), 0)
 }
 
 // Made up names do not make series without end.
-func TestReportedSourcesAreBounded(t *testing.T) {
+func TestCountedSourcesAreBounded(t *testing.T) {
 	env := testkit.Start(t)
-	counted := countReports(t)
-	c := anon(t, serve(t, depsOf(env)))
+	counted := countRefusals(t)
+	c := svc(t, env, serve(t, depsOf(env)), "svc")
 	c.ingest("logs", pb(export("logs", [3]string{strings.Repeat("x", 200)})))
-	eq(t, "a long name", fmt.Sprint(counted.take()), "[unsigned logs other]")
+	eq(t, "a long name", fmt.Sprint(counted.take()), "[foreign_name logs other]")
 	var many [][3]string
-	for i := range 35 {
+	for i := range 50 {
 		many = append(many, [3]string{fmt.Sprintf("made-up-%d", i)})
 	}
 	for range 2 {
 		c.ingest("logs", pb(export("logs", many...)))
 		got := counted.take()
-		eq(t, "reports", len(got), 35)
+		eq(t, "counted", len(got), 50)
 		eq(t, "sources", len(slices.Compact(got)), 31)
 	}
-	c.ingest("logs", nil)
-	eq(t, "no resource", fmt.Sprint(counted.take()), "[unsigned logs none]")
 }
 
-// The report has a line of its own, at most once a minute, which says that the
-// records were taken and whose client it was, but never who a person is.
-func TestAReportIsSaidOnceAMinute(t *testing.T) {
+// A sender's refusals have a line of their own, at most once a minute, which
+// says whose client it was and what it may write, but never who a person is.
+func TestASendersRefusalIsSaidOnceAMinute(t *testing.T) {
 	env := testkit.Start(t)
 	at0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	env.Clock.FixAt(at0)
@@ -374,32 +472,34 @@ func TestAReportIsSaidOnceAMinute(t *testing.T) {
 	d := depsOf(env)
 	d.Log = slog.New(slog.NewTextHandler(&log, nil))
 	base := serve(t, d)
-	minute := 0
-	for _, tc := range []struct{ token, reason, sender string }{
-		{env.Idp.Mint(t, "dev-svc", "qits:system"), "foreign_name", "sender=dev-svc "},
-		{env.Idp.MintWith(t, "dyn-runner", map[string]any{"context_kind": "target-runner", "context_id": "7"}, "qits:target-runner"), "foreign_name", "sender=dyn-runner "},
-		{env.Idp.MintWith(t, "jane", map[string]any{"credential_type": "cli"}, "qits:admin", "qits:system"), "no_sender_role", `sender="a person" `},
-		{env.Idp.Mint(t, "jane", "qits:admin"), "no_sender_role", `sender="a person" `},
-		{env.Idp.MintWith(t, "jane-step", map[string]any{"context_kind": "release-step"}, "qits:system"), "no_sender_role", "sender=release-step "},
-		{"", "unsigned", ""},
+	person := `reason=no_sender_role signal=logs source=none sender="a person" answer="only a service with a client`
+	for minute, tc := range []struct{ token, want string }{
+		{env.Idp.Mint(t, "dev-svc", "qits:system"), `reason=foreign_name signal=logs source=_service/other sender=dev-svc answer="this token may write only service.name=svc"`},
+		{env.Idp.MintWith(t, "dyn-runner", map[string]any{"context_kind": "target-runner", "context_id": "7"}, "qits:target-runner"),
+			`source=_service/other sender=dyn-runner answer="this token may write only service.name=qits-target-7, and qits-system-runner with qits.system.runner.id=7"`},
+		{env.Idp.MintWith(t, "jane", map[string]any{"credential_type": "cli"}, "qits:admin", "qits:system"), person},
+		{env.Idp.Mint(t, "jane", "qits:admin"), person},
+		{env.Idp.MintWith(t, "jane-step", map[string]any{"context_kind": "release-step"}, "qits:system"), "reason=no_sender_role signal=logs source=none sender=release-step "},
+		{"", `reason=unsigned signal=logs source=none answer="a bearer token is required"`},
 	} {
 		log.Reset()
 		env.Clock.FixAt(at0.Add(time.Duration(minute) * time.Minute))
-		c := as(t, base, tc.token)
-		c.ingest("logs", pb(export("logs", [3]string{"other"}, [3]string{"other"})))
-		// A refusal has its own line, whatever the report said.
-		c.ingest("logs", pb(export("logs", [3]string{"other", "shop", "ws-7"})))
-		c.ingest("logs", pb(export("logs", [3]string{"other"})))
+		send := func() {
+			as(t, base, tc.token).post(ingestBase+"logs", protobufCT, pb(export("logs", [3]string{"other"})))
+			// A workspace's refusal has its own line, whatever this one said.
+			svc(t, env, base, "svc").ingest("logs", pb(export("logs", [3]string{"svc", "shop", "ws-7"})))
+		}
+		send()
+		send()
 		lines := strings.Split(strings.TrimSpace(log.String()), "\n")
 		eq(t, "lines", len(lines), 2)
-		mustContain(t, "report", lines[0], "level=WARN")
-		mustContain(t, "report", lines[0], `msg="took telemetry that a later release will refuse" reason=`+tc.reason+" signal=logs source=_service/other "+tc.sender+"refusals=")
-		mustContain(t, "refusal", lines[1], `msg="refused telemetry" reason=`)
+		mustContain(t, "sender", lines[0], `level=WARN msg="refused telemetry of a sender who may not write it" `)
+		mustContain(t, "sender", lines[0], tc.want)
+		mustContain(t, "workspace", lines[1], `msg="refused telemetry" reason=`)
 		for _, secret := range []string{"jane", "eyJ", "ws-7"} {
 			if strings.Contains(log.String(), secret) {
 				t.Errorf("the log names %q: %s", secret, log.String())
 			}
 		}
-		minute++
 	}
 }

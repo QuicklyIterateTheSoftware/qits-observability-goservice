@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -20,6 +21,17 @@ import (
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
 )
+
+// postAs exports logs with the token of service.
+func postAs(t *testing.T, env *testkit.Env, service, contentType string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodPost, env.URL+"/observability/api/otel/v1/logs", body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer "+env.Idp.Mint(t, "dev-"+service, "qits:system"))
+	return http.DefaultClient.Do(req)
+}
 
 func TestOTLPIngestFormatsGzipAndAuthRules(t *testing.T) {
 	env := testkit.Start(t)
@@ -42,26 +54,26 @@ func TestOTLPIngestFormatsGzipAndAuthRules(t *testing.T) {
 		}},
 	}
 
-	// 1. Anonymous protobuf POST must succeed (200) — OTel SDK exporters carry no identity.
+	// 1. A protobuf POST with the service's token must succeed (200).
 	pbBytes, err := proto.Marshal(logReq)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Post(env.URL+"/observability/api/otel/v1/logs", "application/x-protobuf", bytes.NewReader(pbBytes))
+	resp, err := postAs(t, env, "svc-otlp", "application/x-protobuf", bytes.NewReader(pbBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("anonymous protobuf OTLP ingest: want 200, got %d", resp.StatusCode)
+		t.Fatalf("protobuf OTLP ingest: want 200, got %d", resp.StatusCode)
 	}
 
-	// 2. Anonymous JSON POST must succeed (200) and return {}.
+	// 2. A JSON POST must succeed (200) and return {}.
 	jsonBytes, err := protojson.Marshal(logReq)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err = http.Post(env.URL+"/observability/api/otel/v1/logs", "application/json", bytes.NewReader(jsonBytes))
+	resp, err = postAs(t, env, "svc-otlp", "application/json", bytes.NewReader(jsonBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +92,7 @@ func TestOTLPIngestFormatsGzipAndAuthRules(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodPost, env.URL+"/observability/api/otel/v1/logs", bytes.NewReader(gzBuf.Bytes()))
 	req.Header.Set("Content-Type", "application/x-protobuf")
 	req.Header.Set("Content-Encoding", "gzip")
+	req.Header.Set("Authorization", "Bearer "+env.Idp.Mint(t, "dev-svc-otlp", "qits:system"))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +103,7 @@ func TestOTLPIngestFormatsGzipAndAuthRules(t *testing.T) {
 	}
 
 	// 4. Malformed protobuf must return 400.
-	resp, err = http.Post(env.URL+"/observability/api/otel/v1/logs", "application/x-protobuf", bytes.NewReader([]byte{0xff, 0xff, 0xff}))
+	resp, err = postAs(t, env, "svc-otlp", "application/x-protobuf", bytes.NewReader([]byte{0xff, 0xff, 0xff}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +198,7 @@ func TestLiveWebSocketStreamFiltering(t *testing.T) {
 			}},
 		}
 		b, _ := proto.Marshal(req)
-		resp, err := http.Post(env.URL+"/observability/api/otel/v1/logs", "application/x-protobuf", bytes.NewReader(b))
+		resp, err := postAs(t, env, service, "application/x-protobuf", bytes.NewReader(b))
 		if err != nil {
 			t.Fatalf("post log %s: %v", service, err)
 		}

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/pact-foundation/pact-go/v2/models"
@@ -41,6 +43,27 @@ func start(t *testing.T) (*testkit.Env, *providerStates, func(*http.Request)) {
 	return env, &providerStates{t: t, env: env}, prepare
 }
 
+// signed answers the address of env's service where every export has the token of
+// its sender. Who may write is told by the token, and the state "an empty
+// telemetry buffer" gives every sender the same placeholder. So each signal gets
+// the token of the one whose pact sends it; a pact with another sender needs its own.
+func signed(t *testing.T, env *testkit.Env) string {
+	senders := map[string]string{
+		"logs": env.Idp.MintWith(t, "dyn-target-runner",
+			map[string]any{"context_kind": "target-runner", "context_id": "00000000-0000-4000-8000-0000000000d4"}, "qits:target-runner"),
+		"metrics": env.Idp.Mint(t, "dev-qits-database-service", "qits:system"),
+		"traces":  env.Idp.Mint(t, "dev-"+serviceName, "qits:system"),
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if signal, ok := strings.CutPrefix(r.URL.Path, "/observability/api/otel/v1/"); ok {
+			r.Header.Set("Authorization", "Bearer "+senders[signal])
+		}
+		env.Server.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // TestOpenAPI verifies that every operation in docs/openapi.yml is routed by
 // server.Register and every routed HTTP-method pattern is documented.
 func TestOpenAPI(t *testing.T) {
@@ -56,7 +79,7 @@ func TestOpenAPI(t *testing.T) {
 func TestGoldenMasters(t *testing.T) {
 	env, s, prepare := start(t)
 	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
-		BaseURL: env.URL,
+		BaseURL: signed(t, env),
 		Prepare: prepare,
 		Published: func() []string {
 			// All events (ErrorIssueOpened, ErrorIssueRegressed, RuleStateChanged)
@@ -85,6 +108,9 @@ func TestRoles(t *testing.T) {
 		Golden: contracts.GoldenOptions{BaseURL: env.URL, Setup: s.setUp},
 		Authorization: func(t *testing.T, roles ...string) string {
 			return "Bearer " + env.Idp.Mint(t, "caller", roles...)
+		},
+		Exceptions: map[string]string{
+			"exportTelemetry": "the subtree itself serves nothing (404); TestTheRule of internal/server asks its three routes",
 		},
 	})
 }
@@ -115,7 +141,7 @@ func TestConsumerPacts(t *testing.T) {
 		DeployedPactsDir: dir,
 		Required:         true,
 		Request: provider.VerifyRequest{
-			ProviderBaseURL: env.URL,
+			ProviderBaseURL: signed(t, env),
 			StateHandlers:   handlers,
 			RequestFilter: func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

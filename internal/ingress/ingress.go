@@ -1,7 +1,7 @@
 // Package ingress puts the platform edge's credential gate and CORS rules in
 // front of qits-observability-goservice when it serves direct TLS (`tls: wildcard`).
-// OTLP ingest (/observability/api/otel/v1/*) stays open to exporters without a
-// credential. One that is sent is checked here, and internal/server judges it.
+// OTLP ingest (/observability/api/otel/v1/*) needs a credential like everything
+// but the health probes; internal/server judges what its sender may write.
 package ingress
 
 import (
@@ -19,11 +19,6 @@ var HealthPaths = []string{
 	"/observability/q/health/started",
 }
 
-// AnonymousPaths are OTLP ingest prefixes open without credentials on both ports.
-var AnonymousPaths = []string{
-	"/observability/api/otel/v1",
-}
-
 // Options configure Wrap.
 type Options struct {
 	Gate   *auth.Normalizer
@@ -36,7 +31,7 @@ func Wrap(h http.Handler, o Options) http.Handler {
 	out := h
 	if o.Gate != nil {
 		o.Gate.HealthPaths = append([]string{}, HealthPaths...)
-		o.Gate.AnonymousPaths = append([]string{}, AnonymousPaths...)
+		o.Gate.AnonymousPaths = nil
 		out = o.Gate.Middleware(h)
 	}
 	if o.CORS {

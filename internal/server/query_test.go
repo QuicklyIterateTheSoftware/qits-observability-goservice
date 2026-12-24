@@ -31,8 +31,8 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 		hold(t, env, metricsRequest("svc", repo, ws, 1.5, 3))
 	}
 	seedService := func(service, traceID, spanID string) {
-		anon(t, env.URL).ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
-		anon(t, env.URL).ingest("logs", pb(logsRequest(service, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "unscoped log", traceID)))
+		svc(t, env, env.URL, service).ingest("traces", pb(errorTraceRequest(service, "", "", traceID, spanID)))
+		svc(t, env, env.URL, service).ingest("logs", pb(logsRequest(service, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "unscoped log", traceID)))
 	}
 	seedTwoTraces := func() {
 		quick := span(traceIDB, spanIDB, "GET /quick", 5_000_000_000, 5_010_000_000)

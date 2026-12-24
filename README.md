@@ -53,36 +53,35 @@ the workspace sent the record, through the relay in the workspace's daemon. Such
 own 24 hours, so that a flood of theirs displaces nothing of the daemon's. The same callers read both.
 The daemon sets the attribute: this keeps accidents apart, not an attacker inside the workspace.
 
-Who may send them (`internal/server/ingest.go`), on all three OTLP routes:
+Who may send them, on all three OTLP routes, with the gate and without it (`internal/server/ingest.go`
+and `permit.go`; the environment is `QITS_ENVIRONMENT`):
 
-| Sender | Result |
+| Token | May write |
 |---|---|
-| token with `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | taken; the token's four attributes replace the sender's |
-| token with `qits:agent` without them, such as an agent's own | 403 |
-| anyone else, for a resource with `qits.workspace.id` or `qits.workspace.program` | that resource is refused, the rest is taken; the answer is an OTLP partial success |
-| anyone else, with another token or none | taken |
-| invalid or expired token | 401 |
+| none, or an invalid or expired one | nothing: 401 |
+| a service client's with the subject `<environment>-<name>` | `<name>`; a resource without `service.name` gets it |
+| that of `qits-landing`, with the header `X-Qits-Telemetry-Source: browser` | `qits-landing-browser` only |
+| that of `qits-system-go` | its own name, and any other in metrics that all start with `container.memory.` |
+| `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
+| `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | that workspace; the token's four attributes replace the sender's |
+| `qits:agent` without them, such as an agent's own | nothing: 403 |
+| any other, such as a person's or a release step's | nothing: 403 |
+
+While qits-idp cannot be asked about a token, the answer is 503.
+
+A resource that the token may not write is refused and the rest is taken; the answer is an OTLP partial
+success that says what the token may write. So is one with `qits.workspace.id` or
+`qits.workspace.program` from anyone but a workspace. What is refused is not stored or shown live, opens
+no error issue, and does not go upstream.
+
+The counter `qits.telemetry.sender.refusals` has one for each request or resource refused by this table,
+those of `qits:agent` and of `qits.workspace.*` excepted, with `reason` (`unsigned`, `no_sender_role`,
+`foreign_name`), `signal` and `source`: the key of the source, `none` for a whole request, or `other`
+after the first 30 sources of a process. A WARN says the same at most once a minute. With the gate in
+front, a request without a valid token gets its 401 there and is not counted.
 
 `QITS_OBSERVABILITY_WORKSPACE_INGEST` (default `true`) lets workspaces send. With `false` they get
 403; nothing else depends on it.
-
-"Anyone else" is taken whatever name it writes, for now. A later release takes only this
-(`internal/server/permit.go`; the environment is `QITS_ENVIRONMENT`):
-
-| Token | May write as |
-|---|---|
-| none, or not valid | nothing |
-| a service client with the subject `<environment>-<name>` | `<name>`, also when `service.name` is missing |
-| that of `qits-landing`, with the header `X-Qits-Telemetry-Source: browser` | `qits-landing-browser` only |
-| that of `qits-system-go` | its own name, and any other for metrics that all start with `container.memory.` |
-| `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
-| any other, such as a person's | nothing |
-
-Until then this service only reports what it would refuse. The counter `qits.telemetry.sender.refusals`
-has one for each resource, or for a whole request without any, with `reason` (`unsigned`,
-`no_sender_role`, `foreign_name`), `signal` and `source`: the key of the source, `none` without a
-resource, or `other` after the first 30 sources of a process. A WARN says the same at most once a
-minute.
 
 A workspace has limits of its own; its programs have the same once more, each source for itself:
 

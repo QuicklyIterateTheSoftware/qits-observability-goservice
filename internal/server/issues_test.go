@@ -27,7 +27,7 @@ func TestRecordSearch(t *testing.T) {
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "search error log", traceIDA)))
 	exporter.ingest("logs", pb(logsRequest("svc", repo, ws, logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "search info log", traceIDA)))
 	hold(t, env, metricsRequest("svc", repo, ws, 1.5, 3))
-	anon(t, env.URL).ingest("metrics", pb(metricsRequest("svc", "", "", 1.5, 3)))
+	svc(t, env, env.URL, "svc").ingest("metrics", pb(metricsRequest("svc", "", "", 1.5, 3)))
 	body := func(subscribe, rest string) []byte {
 		if rest != "" {
 			rest = "," + rest
@@ -86,7 +86,7 @@ func TestRecordSearch(t *testing.T) {
 func TestErrorIssues(t *testing.T) {
 	ctx := context.Background()
 	env := testkit.Start(t)
-	exporter := anon(t, env.URL)
+	exporter := svc(t, env, env.URL, canaryService)
 	agent := as(t, env.URL, env.Idp.Mint(t, "agent", "qits:agent"))
 	alice := as(t, env.URL, env.Idp.Mint(t, "alice", "qits:admin"))
 	desk := as(t, env.URL, env.Idp.Mint(t, "desk", "qits:desk-admin"))
@@ -266,10 +266,9 @@ func TestDoorsWithoutTheirStores(t *testing.T) {
 	d.IssueStore, d.IssueAgg, d.Rules, d.Memory = nil, nil, nil, nil
 	base := serve(t, d)
 	admin := as(t, base, env.Idp.Mint(t, "operator", "qits:admin"))
-	exporter := anon(t, base)
 
-	exporter.ingest("logs", pb(canaryLogsRequest("up", "down")))
-	exporter.ingest("metrics", pb(metricsRequest("qits-ruled", "", "", 1, 1)))
+	svc(t, env, base, canaryService).ingest("logs", pb(canaryLogsRequest("up", "down")))
+	svc(t, env, base, "qits-ruled").ingest("metrics", pb(metricsRequest("qits-ruled", "", "", 1, 1)))
 	eq(t, "logs", size(admin.ok(queryBase+"/logs?service="+canaryService), "logs"), 2)
 
 	const fp = "0123456789abcdef0123456789abcdef"

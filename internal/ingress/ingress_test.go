@@ -100,9 +100,6 @@ func TestEdgeMode(t *testing.T) {
 	}
 
 	// Declared, but acting only while the gate is on.
-	if !slices.Equal(ingress.AnonymousPaths, []string{"/observability/api/otel/v1"}) {
-		t.Fatalf("anonymous paths: %v", ingress.AnonymousPaths)
-	}
 	if !slices.Equal(ingress.HealthPaths, []string{
 		"/observability/q/health", "/observability/q/health/live", "/observability/q/health/ready", "/observability/q/health/started",
 	}) {
@@ -111,7 +108,7 @@ func TestEdgeMode(t *testing.T) {
 }
 
 // Ported from DirectIngressTest, the parts Wrap owns: with the credential gate
-// on, an anonymous call is challenged, the deployer's probes and OTLP ingest
+// on, an anonymous call is challenged, OTLP ingest too, the deployer's probes
 // stay open, a platform bearer and an introspected qits_tok_ reach the API,
 // and the landing page's preflight is answered before any credential check.
 func TestDirectIngress(t *testing.T) {
@@ -142,20 +139,20 @@ func TestDirectIngress(t *testing.T) {
 			IdpURL:    introspect.URL + "/idp",
 			Client:    &auth.ClientCredentials{ClientID: "dev-qits-observability", ClientSecret: "observability-secret"},
 			Domain:    domain,
-			// Whatever a caller set is replaced by the service's own lists.
+			// Whatever a caller set is replaced by the service's own rules.
 			AnonymousPaths: []string{"/observability/api"},
 			HealthPaths:    []string{api},
 		}
 	}
 
-	t.Run("Wrap installs the service's own anonymous and health paths", func(t *testing.T) {
+	t.Run("Wrap installs the service's own health paths and opens nothing else", func(t *testing.T) {
 		g := gate()
 		ingress.Wrap(app, ingress.Options{Gate: g})
-		if !slices.Equal(g.AnonymousPaths, ingress.AnonymousPaths) || !slices.Equal(g.HealthPaths, ingress.HealthPaths) {
+		if len(g.AnonymousPaths) != 0 || !slices.Equal(g.HealthPaths, ingress.HealthPaths) {
 			t.Fatalf("gate paths: anonymous %v health %v", g.AnonymousPaths, g.HealthPaths)
 		}
-		g.AnonymousPaths[0] = "/elsewhere"
-		if ingress.AnonymousPaths[0] != "/observability/api/otel/v1" {
+		g.HealthPaths[0] = "/elsewhere"
+		if ingress.HealthPaths[0] != "/observability/q/health" {
 			t.Fatal("Wrap handed the gate the package's own slice")
 		}
 	})
@@ -177,7 +174,9 @@ func TestDirectIngress(t *testing.T) {
 
 			for _, signal := range []string{"traces", "logs", "metrics"} {
 				a := send(t, h, http.MethodPost, "/observability/api/otel/v1/"+signal, nil)
-				want(t, "anonymous "+signal, a.status, http.StatusOK)
+				want(t, "anonymous "+signal, a.status, http.StatusUnauthorized)
+				a = send(t, h, http.MethodPost, "/observability/api/otel/v1/"+signal, map[string]string{"Authorization": "Bearer " + jwt})
+				want(t, "signed "+signal, a.status, http.StatusOK)
 			}
 			for _, p := range ingress.HealthPaths {
 				want(t, p, send(t, h, http.MethodGet, p, nil).status, http.StatusOK)
@@ -198,7 +197,6 @@ func TestDirectIngress(t *testing.T) {
 			if a.body["claims"] != true || a.body["authorization"] != "Bearer "+jwt {
 				t.Fatalf("the bearer did not reach the handler as the identity: %v", a.body)
 			}
-			// A presented credential is checked even on an anonymous path.
 			want(t, "bad bearer on ingest", send(t, h, http.MethodPost, "/observability/api/otel/v1/logs", map[string]string{"Authorization": "Bearer nope"}).status, http.StatusUnauthorized)
 
 			basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("token:qits_tok_from-qits-observe"))

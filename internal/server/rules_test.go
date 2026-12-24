@@ -55,7 +55,7 @@ func TestMetricRules(t *testing.T) {
 	ctx := context.Background()
 	env := testkit.Start(t)
 	agent := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:agent"))
-	exporter := anon(t, env.URL)
+	exporter := svc(t, env, env.URL, "qits-ruled")
 
 	now := time.Now()
 	for i := 4; i >= 1; i-- {
@@ -181,7 +181,7 @@ func TestMemoryDoor(t *testing.T) {
 	res := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
 		attr("service.name", "qits-hungry"), attr("service.version", "2026.1201.1"), attr("container.id", "c-1"),
 	}}
-	anon(t, env.URL).ingest("metrics", pb(metricsOf(res,
+	svc(t, env, env.URL, "qits-hungry").ingest("metrics", pb(metricsOf(res,
 		gauge(memory.PeakMetric, 900),
 		gauge(memory.AnonMetric, 700),
 		gauge(memory.LimitMetric, 1000),

@@ -2065,9 +2065,16 @@ x-qits-subtrees:
   /observability/api/otel/v1/:
     post:
       operationId: exportTelemetry
-      x-qits-open: Every process sends its OTLP traces, logs and metrics here, with
-        no credential. A token that is sent is checked, and one with qits:agent sends
-        only for the workspace it names.
+      summary: OTLP traces, logs and metrics, from the sender the token names
+      description: "A service client writes as its own application, a target runner as
+        itself and its target, and a token with qits:agent only for the workspace it names.
+        What names anyone else is refused in an OTLP partial success, and a token that
+        names no sender with a 403."
+      security:
+      - SecurityScheme:
+        - qits:agent
+        - qits:system
+        - qits:target-runner
   /observability/stream:
     get:
       operationId: streamTelemetry

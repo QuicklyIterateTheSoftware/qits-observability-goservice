@@ -240,7 +240,7 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 	env := testkit.Start(t)
 	at := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	env.Clock.FixAt(at)
-	exporter := anon(t, env.URL)
+	exporter := svc(t, env, env.URL, "svc")
 	workspaces := []workspace{
 		{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false},
 		{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", true},
@@ -331,7 +331,6 @@ func TestEveryDoorKeepsAWorkspaceToItsProject(t *testing.T) {
 
 func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 	env := testkit.Start(t)
-	exporter := anon(t, env.URL)
 	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false}
 	for _, c := range callers() {
 		t.Run(c.name, func(t *testing.T) {
@@ -342,7 +341,7 @@ func TestTheStreamKeepsAWorkspaceToItsProject(t *testing.T) {
 			programs.programs = true
 			seedWorkspace(t, env, w)
 			seedWorkspace(t, env, programs)
-			exporter.ingest("logs", pb(logsRequest(end, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "end", "")))
+			svc(t, env, env.URL, end).ingest("logs", pb(logsRequest(end, "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "end", "")))
 			frames := map[any]int{}
 			for f := s.must(); f["source"] != "_service/"+end; f = s.must() {
 				frames[f["source"]]++

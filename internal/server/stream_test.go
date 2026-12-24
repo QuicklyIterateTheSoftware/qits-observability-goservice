@@ -115,10 +115,10 @@ func unique(label string) string { return fmt.Sprintf("svc-%s-%d", label, uniq.A
 func TestLiveStream(t *testing.T) {
 	env := testkit.Start(t)
 	token := env.Idp.Mint(t, "operator", "qits:admin")
-	exporter := anon(t, env.URL)
+	exporter := func(service string) client { return svc(t, env, env.URL, service) }
 	dial := func(t *testing.T) *stream { return dialStream(t, env.URL, token, env.LiveFeed) }
 	log := func(service string, sev logspb.SeverityNumber, body string) {
-		exporter.ingest("logs", pb(logsRequest(service, "", "", sev, body, traceIDA)))
+		exporter(service).ingest("logs", pb(logsRequest(service, "", "", sev, body, traceIDA)))
 	}
 
 	t.Run("only the matching record arrives, in the envelope", func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestLiveStream(t *testing.T) {
 		c := dial(t)
 		c.subscribe(groups(group(cond("service", "exact", wanted), cond("kind", "exact", "log"))))
 		log(other, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "another service")
-		exporter.ingest("traces", pb(okTraceRequest(wanted, "", "", traceIDA, spanIDA)))
+		exporter(wanted).ingest("traces", pb(okTraceRequest(wanted, "", "", traceIDA, spanIDA)))
 		log(wanted, logspb.SeverityNumber_SEVERITY_NUMBER_ERROR, "the one that matches")
 
 		raw, f := c.next(soon)
@@ -157,8 +157,8 @@ func TestLiveStream(t *testing.T) {
 		service := unique("spans")
 		c := dial(t)
 		c.subscribe(groups(group(cond("service", "exact", service), cond("event", "exact", "exception"))))
-		exporter.ingest("traces", pb(okTraceRequest(service, "", "", traceIDB, spanIDB)))
-		exporter.ingest("traces", pb(errorTraceRequest(service, "", "", traceIDA, spanIDA)))
+		exporter(service).ingest("traces", pb(okTraceRequest(service, "", "", traceIDB, spanIDB)))
+		exporter(service).ingest("traces", pb(errorTraceRequest(service, "", "", traceIDA, spanIDA)))
 		f := c.must()
 		eq(t, "kind", f["kind"], "span")
 		r := f["record"]
@@ -173,7 +173,7 @@ func TestLiveStream(t *testing.T) {
 		service := unique("metrics")
 		c := dial(t)
 		c.subscribe(groups(group(cond("kind", "exact", "metric"), cond("service", "exact", service), cond("name", "exact", "jvm.memory.used"))))
-		exporter.ingest("metrics", pb(metricsRequest(service, "", "", 123.5, 7)))
+		exporter(service).ingest("metrics", pb(metricsRequest(service, "", "", 123.5, 7)))
 		f := c.must()
 		eq(t, "kind", f["kind"], "metric")
 		eq(t, "name", at(f, "record", "name"), "jvm.memory.used")
@@ -307,7 +307,7 @@ func TestLiveStreamOverflow(t *testing.T) {
 		req.ResourceLogs[0].ScopeLogs[0].LogRecords = recs
 		return pb(req)
 	}
-	anon(t, base).ingest("logs", flood(batch, "line "))
+	svc(t, env, base, service).ingest("logs", flood(batch, "line "))
 
 	var records, notices int
 	var dropped int64
@@ -332,6 +332,6 @@ func TestLiveStreamOverflow(t *testing.T) {
 		t.Fatalf("a queue of 2 held a batch of %d: %d notices, %d dropped", batch, notices, dropped)
 	}
 
-	anon(t, base).ingest("logs", flood(1, "after "))
+	svc(t, env, base, service).ingest("logs", flood(1, "after "))
 	eq(t, "recovered", at(c.must(), "record", "body"), "after 0")
 }

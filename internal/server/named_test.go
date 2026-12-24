@@ -35,7 +35,7 @@ func TestBucketMustBeNamed(t *testing.T) {
 func TestSourcesNameTheirWorkspace(t *testing.T) {
 	env := testkit.Start(t)
 	c := as(t, env.URL, env.Idp.Mint(t, "operator", "qits:admin"))
-	c.ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
+	svc(t, env, env.URL, "svc").ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
 	inContract(t, env, env.URL, "shop", "ws-1").ingest("traces", pb(okTraceRequest("svc", "shop", "ws-1", traceIDA, spanIDA)))
 	program := okTraceRequest("svc", "shop", "ws-1", traceIDB, spanIDB)
 	program.ResourceSpans[0].Resource.Attributes = append(program.ResourceSpans[0].Resource.Attributes, attr(telemetry.ProgramAttribute, "true"))

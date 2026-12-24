@@ -7,11 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 
+	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
@@ -42,6 +45,7 @@ func TestDatabaseGone(t *testing.T) {
 		IssueAgg:      issues.NewAggregator(fp, issueStore, 10, now, log),
 		Rules:         rules.NewService(rules.NewStore(pool), query, nil, nil, nil, "", 0, now, log),
 		Memory:        memory.NewTracker(pool, now, log),
+		Environment:   "dev",
 		Now:           now,
 		Log:           log,
 	})
@@ -74,7 +78,7 @@ func TestDatabaseGone(t *testing.T) {
 	eq(t, "dismiss", r.status, http.StatusInternalServerError)
 	eq(t, "dismiss message", r.message(), "failed dismissing error issue")
 
-	exporter := anon(t, base)
+	exporter := as(t, base, idp.Mint(t, "dev-gone", "qits:system"))
 	// Two plain records over a shedder allowing one a second, and one the
 	// shedder never drops: whatever the order, something is shed and something
 	// is left to store.
@@ -100,20 +104,33 @@ func TestDatabaseGone(t *testing.T) {
 // Register falls back to its defaults and every door still answers.
 func TestMinimalWiring(t *testing.T) {
 	env := testkit.Start(t)
-	h := server.New(server.Deps{Ring: env.Ring, Query: env.Query, IssueStore: env.IssueStore})
+	checked := &auth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: "dev-" + canaryService}, Groups: []string{"qits:system"}}
+	doors := server.New(server.Deps{Ring: env.Ring, Query: env.Query, IssueStore: env.IssueStore, Environment: "dev"})
+	// Nothing here can check a token, so ingest takes only a sender checked in front.
+	eq(t, "ingest without a sender", func() int {
+		rec := httptest.NewRecorder()
+		doors.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, ingestBase+"logs", nil))
+		return rec.Code
+	}(), http.StatusUnauthorized)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, ingestBase) {
+			r = r.WithContext(auth.WithClaims(r.Context(), checked))
+		}
+		doors.ServeHTTP(w, r)
+	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	c := anon(t, srv.URL)
 
 	c.ingest("logs", pb(canaryLogsRequest("in", "out")))
-	c.ingest("traces", pb(okTraceRequest("minimal", "", "", traceIDA, spanIDA)))
-	c.ingest("metrics", pb(metricsRequest("minimal", "", "", 1, 1)))
+	c.ingest("traces", pb(okTraceRequest(canaryService, "", "", traceIDA, spanIDA)))
+	c.ingest("metrics", pb(metricsRequest(canaryService, "", "", 1, 1)))
 	v := c.ok(queryBase + "/logs?source=_service/" + canaryService)
 	eq(t, "logs", size(v, "logs"), 2)
 	if at(v, "logs", 1, "attributes", telemetry.FingerprintAttribute) == nil {
 		t.Fatal("the default fingerprinter stamps the platform ERROR")
 	}
-	eq(t, "spans", size(c.ok(queryBase+"/traces/"+traceIDA+"?source=_service/minimal"), "trace", "spans"), 1)
+	eq(t, "spans", size(c.ok(queryBase+"/traces/"+traceIDA+"?source=_service/"+canaryService), "trace", "spans"), 1)
 	c.status("/observability/q/openapi", http.StatusOK)
 	r := c.status("/observability/q/health/started", http.StatusOK)
 	mustContain(t, "started", string(r.raw), "UP")
@@ -170,7 +187,7 @@ func TestRegisterOnAPlainMux(t *testing.T) {
 	server.Register(mux, depsOf(env))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	anon(t, srv.URL).ingest("logs", pb(logsRequest("plain", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "on a plain mux", "")))
+	svc(t, env, srv.URL, "plain").ingest("logs", pb(logsRequest("plain", "", "", logspb.SeverityNumber_SEVERITY_NUMBER_INFO, "on a plain mux", "")))
 	v := as(t, srv.URL, env.Idp.Mint(t, "operator", "qits:admin")).ok(queryBase + "/logs?source=_service/plain")
 	eq(t, "body", at(v, "logs", 0, "body"), "on a plain mux")
 }

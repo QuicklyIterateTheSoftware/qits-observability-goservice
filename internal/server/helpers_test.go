@@ -75,6 +75,11 @@ func as(t *testing.T, base, token string) client {
 
 func anon(t *testing.T, base string) client { return client{t: t, base: base} }
 
+// svc is the service name, sending with its own client's token.
+func svc(t *testing.T, env *testkit.Env, base, name string) client {
+	return as(t, base, env.Idp.Mint(t, "dev-"+name, "qits:system"))
+}
+
 // inWorkspace is a program in w, a workspace whose token names it.
 func inWorkspace(t *testing.T, env *testkit.Env, base string, w workspace) client {
 	return as(t, base, env.Idp.MintWith(t, "dyn-workspace", map[string]any{

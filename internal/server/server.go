@@ -161,9 +161,9 @@ func Register(mux Mux, d Deps) {
 		return h
 	}
 
-	// The OTLP ingest subtree is open to callers without a credential; one that is sent counts (ingest.go).
+	// The OTLP ingest subtree judges its senders itself (ingest.go).
 	otelMux := http.NewServeMux()
-	(&ingest{d: d, now: nowFn, maxBody: maxBody, mapper: sm, stamper: fp, senders: newSenderReport()}).register(otelMux)
+	(&ingest{d: d, now: nowFn, maxBody: maxBody, mapper: sm, stamper: fp, senders: newSenderRefusals()}).register(otelMux)
 	mux.Handle("/observability/api/otel/v1/", http.StripPrefix("/observability/api/otel/v1", otelMux))
 
 	// Live stream WebSocket (subtree/non-method pattern so CheckOpenAPI treats it as a stream endpoint).
