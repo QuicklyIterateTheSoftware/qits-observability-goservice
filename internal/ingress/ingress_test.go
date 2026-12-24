@@ -124,8 +124,12 @@ func TestDirectIngress(t *testing.T) {
 			Token string `json:"token"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if r.URL.Path != "/idp/api/tokens/introspect" || req.Token != "qits_tok_from-qits-observe" {
-			w.WriteHeader(http.StatusUnauthorized)
+		if r.URL.Path != "/idp/api/tokens/introspect" {
+			http.NotFound(w, r)
+			return
+		}
+		if req.Token != "qits_tok_from-qits-observe" {
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"accessToken": jwt, "expiresIn": 300})
