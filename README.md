@@ -43,8 +43,9 @@ project's id. `telemetry.WorkspaceSource` makes both, from
 | `qits.workspace.id`    | `ws-<id>`                                      |
 
 A slug or name is 1 to 128 of `A-Z a-z 0-9 . _ : @ + -`. When one of the four is missing or has
-another form, the record goes to the source `_workspace`, which belongs to no project; so does a
-workspace whose records name two projects. `qits.repository.id` means nothing here.
+another form, the record goes to the source `_workspace`, which belongs to no project. A workspace
+whose records name two projects keeps its source, but belongs to no project from then on.
+`qits.repository.id` means nothing here.
 
 The receiver takes no credential yet, so these attributes are what the sender claims.
 
