@@ -150,9 +150,9 @@ func trimDetail(b []byte) string {
 	return s
 }
 
-// Project is one project, with the names people use for it.
+// Project is one project, by the names people use for it.
 type Project struct {
-	ID, Slug, Name string
+	Slug, Name string
 }
 
 // Projects lists all projects.
@@ -182,7 +182,6 @@ func (p *ProjectsIssueDoors) Projects(ctx context.Context) ([]Project, error) {
 	var doc struct {
 		Entries []struct {
 			Project struct {
-				ID   string `json:"id"`
 				Slug string `json:"slug"`
 				Name string `json:"name"`
 			} `json:"project"`
@@ -193,9 +192,48 @@ func (p *ProjectsIssueDoors) Projects(ctx context.Context) ([]Project, error) {
 	}
 	out := make([]Project, 0, len(doc.Entries))
 	for _, e := range doc.Entries {
-		if e.Project.ID != "" && e.Project.Slug != "" {
+		if e.Project.Slug != "" {
 			out = append(out, Project(e.Project))
 		}
 	}
 	return out, nil
+}
+
+// ProjectSlug is the slug of the project with the id, "" when there is none.
+func (p *ProjectsIssueDoors) ProjectSlug(ctx context.Context, id string) (string, error) {
+	base := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+	if base == "" {
+		return "", fmt.Errorf("no address is configured for qits-projects")
+	}
+	path := "/projects/" + url.PathEscape(id)
+	target := base + path
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := p.httpClient().Do(req)
+	if err != nil {
+		return "", fmt.Errorf("could not GET %s: %w", target, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", fmt.Errorf("could not read %s: %w", target, err)
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return "", nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("qits-projects answered %d to GET %s: %s", resp.StatusCode, path, trimDetail(body))
+	}
+	var doc struct {
+		Project struct {
+			Slug string `json:"slug"`
+		} `json:"project"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.Project.Slug == "" {
+		return "", fmt.Errorf("qits-projects answered GET %s without a slug", path)
+	}
+	return doc.Project.Slug, nil
 }

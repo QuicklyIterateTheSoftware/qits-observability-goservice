@@ -420,6 +420,31 @@ func (q *Queries) ListMetricRulePoints(ctx context.Context, arg ListMetricRulePo
 	return items, nil
 }
 
+const listMetricRuleProjects = `-- name: ListMetricRuleProjects :many
+SELECT DISTINCT project_id FROM metric_rule
+ORDER BY project_id
+`
+
+func (q *Queries) ListMetricRuleProjects(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listMetricRuleProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var project_id string
+		if err := rows.Scan(&project_id); err != nil {
+			return nil, err
+		}
+		items = append(items, project_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMetricRuleRepositoriesNamed = `-- name: ListMetricRuleRepositoriesNamed :many
 SELECT DISTINCT repository_id, project_id FROM metric_rule
 WHERE repo_name = $1

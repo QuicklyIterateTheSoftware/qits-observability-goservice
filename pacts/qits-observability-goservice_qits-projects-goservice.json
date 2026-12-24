@@ -8,7 +8,7 @@
         "references": {
           "qits-call": {
             "app": "qits-projects-goservice",
-            "operationId": "listProjects"
+            "operationId": "getProject"
           },
           "qits-trigger": {
             "app": "qits-observability-goservice",
@@ -17,40 +17,42 @@
           }
         }
       },
-      "description": "a delivery desk's read of telemetry: listProjects",
+      "description": "a delivery desk's read of telemetry: getProject",
       "pending": false,
       "providerStates": [
         {
-          "name": "two projects exist",
+          "name": "a project exists",
           "params": {
-            "projectId": "00000000-0000-4000-8000-000000000001",
-            "secondProjectId": "00000000-0000-4000-8000-000000000002"
+            "projectId": "00000000-0000-4000-8000-000000000001"
           }
         }
       ],
       "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
         "method": "GET",
-        "path": "/projects/api/projects"
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
       },
       "response": {
         "body": {
           "content": {
-            "entries": [
-              {
-                "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
-                  "name": "qits",
-                  "slug": "qits-00000001"
-                }
-              },
-              {
-                "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
-                  "name": "qits",
-                  "slug": "qits-00000001"
-                }
-              }
-            ]
+            "project": {
+              "slug": "contract-00000001"
+            }
           },
           "contentType": "application/json",
           "encoded": false
@@ -62,45 +64,9 @@
         },
         "matchingRules": {
           "body": {
-            "$.entries": {
+            "$.project.slug": {
               "combine": "AND",
               "matchers": [
-                {
-                  "match": "type",
-                  "min": 2
-                }
-              ]
-            },
-            "$.entries[*].project.id": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
-            "$.entries[*].project.name": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                },
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].project.slug": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                },
                 {
                   "match": "type"
                 }
@@ -120,6 +86,195 @@
           }
         },
         "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-projects-goservice",
+            "operationId": "getProject"
+          },
+          "qits-trigger": {
+            "app": "qits-observability-goservice",
+            "call": "a delivery desk's read of telemetry",
+            "kind": "call"
+          }
+        }
+      },
+      "description": "a delivery desk's read of telemetry: getProject",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no project with the given id",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoName": "contract-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-projects-goservice",
+            "operationId": "getProject"
+          },
+          "qits-trigger": {
+            "app": "qits-observability-goservice",
+            "kind": "operation",
+            "operationId": "getMetricRule"
+          }
+        }
+      },
+      "description": "getMetricRule: getProject",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a project exists",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "project": {
+              "slug": "contract-00000001"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.project.slug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-projects-goservice",
+            "operationId": "getProject"
+          },
+          "qits-trigger": {
+            "app": "qits-observability-goservice",
+            "kind": "operation",
+            "operationId": "getMetricRule"
+          }
+        }
+      },
+      "description": "getMetricRule: getProject",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no project with the given id",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoName": "contract-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
+      },
+      "response": {
+        "status": 404
       },
       "transport": "http",
       "type": "Synchronous/HTTP"
@@ -159,14 +314,12 @@
             "entries": [
               {
                 "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
                   "name": "qits",
                   "slug": "qits-00000001"
                 }
               },
               {
                 "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
                   "name": "qits",
                   "slug": "qits-00000001"
                 }
@@ -189,19 +342,6 @@
                 {
                   "match": "type",
                   "min": 2
-                }
-              ]
-            },
-            "$.entries[*].project.id": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                 }
               ]
             },
@@ -250,6 +390,144 @@
         "references": {
           "qits-call": {
             "app": "qits-projects-goservice",
+            "operationId": "getProject"
+          },
+          "qits-trigger": {
+            "app": "qits-observability-goservice",
+            "kind": "operation",
+            "operationId": "listMetricRules"
+          }
+        }
+      },
+      "description": "listMetricRules: getProject",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a project exists",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "project": {
+              "slug": "contract-00000001"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.project.slug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-projects-goservice",
+            "operationId": "getProject"
+          },
+          "qits-trigger": {
+            "app": "qits-observability-goservice",
+            "kind": "operation",
+            "operationId": "listMetricRules"
+          }
+        }
+      },
+      "description": "listMetricRules: getProject",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no project with the given id",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoName": "contract-service"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/projects/api/projects/${projectId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/projects/api/projects/00000000-0000-4000-8000-000000000001"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-projects-goservice",
             "operationId": "listProjects"
           },
           "qits-trigger": {
@@ -280,14 +558,12 @@
             "entries": [
               {
                 "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
                   "name": "qits",
                   "slug": "qits-00000001"
                 }
               },
               {
                 "project": {
-                  "id": "00000000-0000-4000-8000-000000000001",
                   "name": "qits",
                   "slug": "qits-00000001"
                 }
@@ -310,19 +586,6 @@
                 {
                   "match": "type",
                   "min": 2
-                }
-              ]
-            },
-            "$.entries[*].project.id": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                 }
               ]
             },

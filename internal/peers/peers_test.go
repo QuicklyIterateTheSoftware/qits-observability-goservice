@@ -260,9 +260,9 @@ func TestProjectsResolve(t *testing.T) {
 }
 
 func TestProjectsList(t *testing.T) {
-	p, rec := projectsServer(t, 200, `{"entries":[{"project":{"id":"1","slug":"qits","name":"Qits"}},{"project":{"id":"2"}},{}]}`)
+	p, rec := projectsServer(t, 200, `{"entries":[{"project":{"slug":"qits","name":"Qits"}},{"project":{"name":"2"}},{}]}`)
 	list, err := p.Projects(context.Background())
-	if err != nil || len(list) != 1 || list[0] != (Project{"1", "qits", "Qits"}) {
+	if err != nil || len(list) != 1 || list[0] != (Project{"qits", "Qits"}) {
 		t.Fatal(list, err)
 	}
 	if rec.method != "GET" || rec.path != "/projects/api/projects" || rec.auth != "Bearer a-service-token" {
@@ -272,6 +272,35 @@ func TestProjectsList(t *testing.T) {
 	broken, _ := projectsServer(t, 200, "[")
 	for _, p := range []*ProjectsIssueDoors{{}, {BaseURL: closedURL(t)}, {BaseURL: "http://bad host"}, refused, broken} {
 		if _, err := p.Projects(context.Background()); err == nil {
+			t.Errorf("%+v: no error", p)
+		}
+	}
+}
+
+func TestProjectSlug(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	p, rec := projectsServer(t, 200, `{"project":{"slug":"qits","name":"Qits"}}`)
+	if slug, err := p.ProjectSlug(context.Background(), id); err != nil || slug != "qits" {
+		t.Fatal(slug, err)
+	}
+	if rec.method != "GET" || rec.path != "/projects/api/projects/"+id || rec.auth != "Bearer a-service-token" {
+		t.Errorf("%+v", rec)
+	}
+	unknown, _ := projectsServer(t, 404, `{"message":"Project not found"}`)
+	if slug, err := unknown.ProjectSlug(context.Background(), id); err != nil || slug != "" {
+		t.Error(slug, err)
+	}
+	for _, answer := range []struct {
+		status int
+		body   string
+	}{{403, ""}, {409, ""}, {503, "busy"}, {200, ""}, {200, "["}, {200, "{}"}, {200, "[]"}, {200, `{"slug":"qits"}`}, {200, `{"project":{"name":"qits"}}`}, {200, `{"project":{"slug":7}}`}} {
+		p, _ := projectsServer(t, answer.status, answer.body)
+		if slug, err := p.ProjectSlug(context.Background(), id); err == nil || slug != "" {
+			t.Errorf("%+v: %q, no error", answer, slug)
+		}
+	}
+	for _, p := range []*ProjectsIssueDoors{{}, {BaseURL: closedURL(t)}, {BaseURL: "http://bad host"}} {
+		if _, err := p.ProjectSlug(context.Background(), id); err == nil {
 			t.Errorf("%+v: no error", p)
 		}
 	}

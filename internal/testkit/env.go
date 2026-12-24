@@ -158,9 +158,13 @@ const (
 
 func projects(context.Context) ([]peers.Project, error) {
 	return []peers.Project{
-		{ID: ProjectID, Slug: ProjectSlug, Name: "Contract"},
-		{ID: PlatformID, Slug: "qits", Name: "The platform"},
+		{Slug: ProjectSlug, Name: "Contract"},
+		{Slug: "qits", Name: "The platform"},
 	}, nil
+}
+
+func projectSlug(_ context.Context, id string) (string, error) {
+	return map[string]string{ProjectID: ProjectSlug, PlatformID: "qits"}[id], nil
 }
 
 // Start boots a migrated DB, fake IDP, and the full HTTP server.
@@ -208,6 +212,7 @@ func Start(t *testing.T) *Env {
 		Memory:          memoryTracker,
 		Probes:          &health.Registry{},
 		Projects:        projects,
+		ProjectSlug:     projectSlug,
 		WorkspaceIngest: true,
 		Environment:     "dev",
 		Now:             clk.Now,

@@ -212,6 +212,9 @@ type Repository struct {
 	ID, ProjectID string
 }
 
+// Projects are what rules hold as their project, a slug or an id, each once.
+func (s *Service) Projects(ctx context.Context) ([]string, error) { return s.Store.Projects(ctx) }
+
 // RepositoriesNamed are the repositories with metric rules that have the name.
 func (s *Service) RepositoriesNamed(ctx context.Context, name string) ([]Repository, error) {
 	return s.Store.RepositoriesNamed(ctx, name)

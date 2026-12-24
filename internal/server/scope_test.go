@@ -2,11 +2,14 @@ package server_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +21,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"qits.wohlben.eu/qits-observability-goservice/docs"
-	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
@@ -365,33 +367,103 @@ func TestThePlatformsDeskIsTheOneOfTheProjectQits(t *testing.T) {
 	seedWorkspace(t, env, w)
 	// Records that say another project were qits do not make it so.
 	seedWorkspace(t, env, workspace{otherProject, "qits", "shop", "ws-2", false})
-	desk := func(project string) string {
-		return env.Idp.MintWith(t, "desk", map[string]any{"context_kind": "desk-delivery", "project": project}, "qits:agent", "qits:desk", "qits:desk-admin")
+	desk := []string{"qits:agent", "qits:desk", "qits:desk-admin"}
+	// As qits-projects does, it takes an id, a slug or a name.
+	slugs := map[string]string{testkit.PlatformID: "qits", "qits": "qits", "The platform": "qits", otherProject: "impostor", "impostor": "impostor"}
+	with := func(id, slug string) map[string]string {
+		m := maps.Clone(slugs)
+		m[id] = slug
+		return m
 	}
-	list := func(p []peers.Project, err error) func(context.Context) ([]peers.Project, error) {
-		return func(context.Context) ([]peers.Project, error) { return p, err }
-	}
+	down := errors.New("down")
 	for name, tc := range map[string]struct {
-		projects func(context.Context) ([]peers.Project, error)
-		project  string
-		sees     bool
+		slugs   map[string]string
+		project any
+		roles   []string
+		fail    []error // of each read; the last goes on
+		sees    []bool
 	}{
-		"the platform's":                 {list([]peers.Project{{ID: testkit.PlatformID, Slug: "qits"}}, nil), testkit.PlatformID, true},
-		"of a project only named qits":   {list([]peers.Project{{ID: otherProject, Slug: "impostor", Name: "qits"}, {ID: testkit.PlatformID, Slug: "qits"}}, nil), otherProject, false},
-		"of a slug in other case":        {list([]peers.Project{{ID: otherProject, Slug: "QITS"}}, nil), otherProject, false},
-		"while the list cannot be read":  {list(nil, context.DeadlineExceeded), testkit.PlatformID, false},
-		"without a project qits":         {list(nil, nil), testkit.PlatformID, false},
-		"without qits-projects":          {nil, testkit.PlatformID, false},
-		"of a project with an empty id":  {list([]peers.Project{{Slug: "qits"}}, nil), "", false},
-		"that its own records call qits": {list([]peers.Project{{ID: testkit.PlatformID, Slug: "qits"}}, nil), otherProject, false},
+		"the platform's":                    {slugs, testkit.PlatformID, desk, nil, []bool{true, true}},
+		"of two projects, one the platform": {slugs, []string{otherProject, testkit.PlatformID}, desk, nil, []bool{true}},
+		"an agent of the platform":          {slugs, testkit.PlatformID, []string{"qits:agent"}, nil, []bool{false}},
+		"desk-admin alone":                  {slugs, testkit.PlatformID, []string{"qits:agent", "qits:desk-admin"}, nil, []bool{false}},
+		"of a project only named qits":      {slugs, otherProject, desk, nil, []bool{false, false}},
+		"of a slug in other case":           {with(otherProject, "QITS"), otherProject, desk, nil, []bool{false}},
+		"of a slug with a space":            {with(otherProject, "qits "), otherProject, desk, nil, []bool{false}},
+		"of an unknown project":             {nil, testkit.PlatformID, desk, nil, []bool{false, false}},
+		"whose claim is the slug":           {slugs, "qits", desk, nil, []bool{false}},
+		"whose claim is the name":           {slugs, "The platform", desk, nil, []bool{false}},
+		"whose claim is in upper case":      {with(strings.ToUpper(testkit.PlatformID), "qits"), strings.ToUpper(testkit.PlatformID), desk, nil, []bool{false}},
+		"whose claim is empty":              {with("", "qits"), "", desk, nil, []bool{false}},
+		"whose claim is every project":      {with("*", "qits"), "*", desk, nil, []bool{false}},
+		"qits-projects down":                {slugs, testkit.PlatformID, desk, []error{down}, []bool{false, false}},
+		"qits-projects down after a read":   {slugs, testkit.PlatformID, desk, []error{nil, down}, []bool{true, true}},
+		"another desk, down after a read":   {slugs, otherProject, desk, []error{nil, down}, []bool{false, false}},
+		"qits-projects back after a pause":  {slugs, testkit.PlatformID, desk, []error{down, nil}, []bool{false, true}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			now, reads := time.Now(), 0
 			d := depsOf(env)
-			d.Projects = tc.projects
-			c := as(t, serve(t, d), desk(tc.project))
-			for range 2 {
-				eq(t, "sees", find(c.ok(queryBase+"/sources"), "key", w.source(), "sources") != nil, tc.sees)
+			d.Now = func() time.Time { return now }
+			d.ProjectSlug = func(_ context.Context, id string) (string, error) {
+				reads++
+				if n := len(tc.fail); n > 0 {
+					if err := tc.fail[min(reads, n)-1]; err != nil {
+						return "", err
+					}
+				}
+				return tc.slugs[id], nil
+			}
+			c := as(t, serve(t, d), env.Idp.MintWith(t, "desk", map[string]any{"context_kind": "desk-delivery", "project": tc.project}, tc.roles...))
+			for i, sees := range tc.sees {
+				for range 2 {
+					eq(t, fmt.Sprint("sees, round ", i), find(c.ok(queryBase+"/sources"), "key", w.source(), "sources") != nil, sees)
+				}
+				now = now.Add(2 * time.Minute)
 			}
 		})
 	}
+	t.Run("without qits-projects", func(t *testing.T) {
+		c := as(t, serve(t, depsOf(env)), env.Idp.MintWith(t, "desk", map[string]any{"project": testkit.PlatformID}, desk...))
+		eq(t, "sees", find(c.ok(queryBase+"/sources"), "key", w.source(), "sources") != nil, false)
+	})
+}
+
+// While qits-projects is slow, many desks wait for one call, and later ones for
+// none; its late answer still counts.
+func TestDesksShareOneCallToASlowQitsProjects(t *testing.T) {
+	env := testkit.Start(t)
+	w := workspace{testkit.ProjectID, testkit.ProjectSlug, "shop", "ws-1", false}
+	seedWorkspace(t, env, w)
+	var calls atomic.Int32
+	answer := make(chan struct{})
+	d := depsOf(env)
+	d.ProjectSlug = func(context.Context, string) (string, error) {
+		calls.Add(1)
+		<-answer
+		return "qits", nil
+	}
+	c := as(t, serve(t, d), env.Idp.MintWith(t, "desk", map[string]any{"project": testkit.PlatformID}, "qits:agent", "qits:desk"))
+	sees := func() bool { return find(c.ok(queryBase+"/sources"), "key", w.source(), "sources") != nil }
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			if sees() {
+				t.Error("a desk nobody confirmed sees every project")
+			}
+		})
+	}
+	all.Wait()
+	before := time.Now()
+	eq(t, "after the first gave up", sees(), false)
+	if waited := time.Since(before); waited > time.Second {
+		t.Errorf("it waited %s", waited)
+	}
+	close(answer)
+	for end := time.Now().Add(10 * time.Second); !sees(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the late answer was lost")
+		}
+	}
+	eq(t, "calls", calls.Load(), int32(1))
 }

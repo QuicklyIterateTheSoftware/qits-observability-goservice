@@ -84,11 +84,14 @@ func TestRulesByName(t *testing.T) {
 		}
 	}
 	var fail error
-	calls := 0
+	calls, asked := 0, 0
 	now := time.Now()
 	deps := server.Deps{Auth: env.Idp.Validator(), Rules: env.Rules, Now: func() time.Time { return now }, Projects: func(context.Context) ([]peers.Project, error) {
 		calls++
-		return []peers.Project{{ID: testkit.ProjectID, Slug: "contract", Name: "My Shop"}, {ID: other, Slug: "other", Name: "Twin"}, {ID: twin, Slug: "third", Name: "twin"}}, fail
+		return []peers.Project{{Slug: "contract", Name: "My Shop"}, {Slug: "other", Name: "Twin"}, {Slug: "third", Name: "twin"}}, fail
+	}, ProjectSlug: func(_ context.Context, id string) (string, error) {
+		asked++
+		return map[string]string{testkit.ProjectID: "contract", other: "other", twin: "third"}[id], fail
 	}}
 	open := func(d server.Deps, roles ...string) client {
 		return as(t, serve(t, d), env.Idp.Mint(t, "operator", roles...))
@@ -99,6 +102,9 @@ func TestRulesByName(t *testing.T) {
 		eq(t, path, size(c.ok(rulesBase+path), "rules"), want)
 	}
 	eq(t, "calls for the project list", calls, 1)
+	eq(t, "calls for the slugs of three ids", asked, 3)
+	eq(t, "an id in upper case", size(c.ok(rulesBase+"?project="+strings.ToUpper(other)), "rules"), 1)
+	eq(t, "it asks nobody", asked, 3)
 	eq(t, "slug", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), "contract")
 	for path, want := range map[string]string{"/alone/r": two, "/" + two + "/r": two, "/shop/r?project=other": three, "/shop/r?project=contract": one} {
 		eq(t, path, at(c.ok(rulesBase+path), "rule", "repositoryId"), want)
@@ -133,24 +139,24 @@ func TestRulesByName(t *testing.T) {
 
 	// Without qits-projects, repository names go on, and so does a project's id
 	// once it was seen; only a project held by an unresolved id has no slug.
-	fail, calls = errors.New("gone"), 0
+	fail = errors.New("gone")
 	c = open(deps, "qits:agent")
 	refused(c, "?project=contract", 503, "try again shortly")
 	refused(c, "?project="+other, 503, "try again shortly")
-	calls = 0
+	calls, asked = 0, 0
 	eq(t, "the slug at hand", at(c.ok(rulesBase+"?repositoryId="+one), "rules", 0, "projectSlug"), "contract")
 	refused(c, "/shop/r", 409, "name the project too: contract, other")
-	eq(t, "slugs at hand ask nobody", calls, 0)
+	eq(t, "slugs at hand ask nobody", calls+asked, 0)
 	eq(t, "an id without its slug", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), nil)
-	eq(t, "after a failure it waits", calls, 0)
+	eq(t, "after a failure it waits", asked, 0)
 	now = now.Add(time.Minute)
 	c.ok(rulesBase)
-	eq(t, "then it asks again", calls, 1)
+	eq(t, "then it asks again", asked, 1)
 	fail, now = nil, now.Add(time.Minute)
 	eq(t, "it answers again", at(c.ok(rulesBase+"?repositoryId=alone"), "rules", 0, "projectSlug"), "contract")
 	fail, now = errors.New("gone"), now.Add(time.Hour)
 	eq(t, "an id seen before", size(c.ok(rulesBase+"?project="+testkit.ProjectID), "rules"), 2)
-	deps.Projects = nil
+	deps.Projects, deps.ProjectSlug = nil, nil
 	c = open(deps, "qits:agent")
 	refused(c, "?project=contract", 503, "cannot look up")
 	refused(c, "?project="+other, 503, "cannot look up")
@@ -193,4 +199,31 @@ func TestRulesOfAProjectAsTheEventNamesIt(t *testing.T) {
 			eq(t, "slug of the rule", at(c.ok(rulesBase+"/qits-system-goservice/r"), "rule", "projectSlug"), tc.slug)
 		})
 	}
+}
+
+// A rule that holds its project's id is found by the slug, or the answer says
+// that it cannot tell.
+func TestRulesHeldByAnIDWhileItsSlugCannotBeRead(t *testing.T) {
+	env := testkit.Start(t)
+	file := declarations{"1|.config/qits/observability.yml": {CommitSHA: "sha", Text: "rules:\n  - id: r\n    metric: m\n    aggregation: max\n    window: 5m\n    crit: 1\n"}}
+	release := func(repository, project string) {
+		t.Helper()
+		if _, err := env.Rules.HandleRelease(context.Background(), rules.Release{RepositoryID: repository, ProjectID: project, RepoName: "svc", Version: "1", PackageType: "go", PackageName: "x"}, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fail, asked := errors.New("gone"), 0
+	d := depsOf(env)
+	d.Projects = func(context.Context) ([]peers.Project, error) {
+		return []peers.Project{{Slug: testkit.ProjectSlug}}, nil
+	}
+	d.ProjectSlug = func(context.Context, string) (string, error) { asked++; return testkit.ProjectSlug, fail }
+	c := as(t, serve(t, d), env.Idp.Mint(t, "operator", "qits:agent"))
+	release("00000000-0000-4000-8000-0000000000a1", testkit.ProjectSlug)
+	eq(t, "only slugs", size(c.ok(rulesBase+"?project="+testkit.ProjectSlug), "rules"), 1)
+	eq(t, "they ask nobody", asked, 0)
+	release("00000000-0000-4000-8000-0000000000a2", testkit.ProjectID)
+	eq(t, "an unread slug", c.get(rulesBase+"?project="+testkit.ProjectSlug).status, http.StatusServiceUnavailable)
+	fail = nil
+	eq(t, "both", size(c.ok(rulesBase+"?project="+testkit.ProjectSlug), "rules"), 2)
 }

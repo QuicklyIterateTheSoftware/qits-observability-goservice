@@ -204,24 +204,61 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			State:       "two projects exist",
 			OperationID: "listProjects",
 			Client:      "internal/peers.ProjectsIssueDoors.Projects",
-			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
+			Consumes:    []string{"entries[*].project.slug", "entries[*].project.name"},
 			Call:        listProjects,
+		},
+		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("listMetricRules"),
+			State:       "a project exists",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Consumes:    []string{"project.slug"},
+			Call:        projectSlug(true),
+		},
+		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("listMetricRules"),
+			State:       "no project with the given id",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Call:        projectSlug(false),
 		},
 		contracts.GoldenRow{
 			Trigger:     contracts.OnOperation("getMetricRule"),
 			State:       "two projects exist",
 			OperationID: "listProjects",
 			Client:      "internal/peers.ProjectsIssueDoors.Projects",
-			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
+			Consumes:    []string{"entries[*].project.slug", "entries[*].project.name"},
 			Call:        listProjects,
 		},
 		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("getMetricRule"),
+			State:       "a project exists",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Consumes:    []string{"project.slug"},
+			Call:        projectSlug(true),
+		},
+		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("getMetricRule"),
+			State:       "no project with the given id",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Call:        projectSlug(false),
+		},
+		contracts.GoldenRow{
 			Trigger:     contracts.OnCall("a delivery desk's read of telemetry"),
-			State:       "two projects exist",
-			OperationID: "listProjects",
-			Client:      "internal/peers.ProjectsIssueDoors.Projects",
-			Consumes:    []string{"entries[*].project.id", "entries[*].project.slug", "entries[*].project.name"},
-			Call:        listProjects,
+			State:       "a project exists",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Consumes:    []string{"project.slug"},
+			Call:        projectSlug(true),
+		},
+		contracts.GoldenRow{
+			Trigger:     contracts.OnCall("a delivery desk's read of telemetry"),
+			State:       "no project with the given id",
+			OperationID: "getProject",
+			Client:      "internal/peers.ProjectsIssueDoors.ProjectSlug",
+			Call:        projectSlug(false),
 		},
 		contracts.GoldenRow{
 			Trigger:     contracts.OnSchedule("the metric rule issue pass"),
@@ -307,6 +344,17 @@ func listProjects(ctx context.Context, base string, _ contracts.Operation) error
 		return fmt.Errorf("expected two projects, got %d", len(list))
 	}
 	return err
+}
+
+func projectSlug(exists bool) func(context.Context, string, contracts.Operation) error {
+	return func(ctx context.Context, base string, op contracts.Operation) error {
+		doors := &peers.ProjectsIssueDoors{BaseURL: base + "/projects/api", Client: http.DefaultClient}
+		slug, err := doors.ProjectSlug(ctx, op.Params["projectId"])
+		if err == nil && (slug != "") != exists {
+			return fmt.Errorf("exists %v, got the slug %q", exists, slug)
+		}
+		return err
+	}
 }
 
 func TestOwnPacts(t *testing.T) {
