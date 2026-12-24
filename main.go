@@ -121,9 +121,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	ringStore := obs.NewRingStore(pool, obs.RingConfig{
 		SegmentCount:        cfg.RingSegmentCount,
 		KindQuotaBytes:      cfg.RingKindQuotaBytes,
-		MaxTotalBytes:       cfg.MaxTotalBytes,
-		MaxSpansPerSource:   cfg.MaxSpansPerSource,
-		MaxLogsPerSource:    cfg.MaxLogsPerSource,
 		MaxMetricSeries:     cfg.MaxMetricSeries,
 		MaxPointsPerSeries:  cfg.MaxPointsPerSeries,
 		WorkspaceTTL:        cfg.WorkspaceTTL,

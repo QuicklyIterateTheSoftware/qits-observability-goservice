@@ -154,15 +154,14 @@ func (q *QueryService) StoreState(ctx context.Context, scope Scope) (TelemetrySt
 	return TelemetryStoreStateDto{
 		StartedAt:         q.Ring.StartedAt().UTC(),
 		TotalBytes:        totalBytes,
-		MaxTotalBytes:     cfg.MaxTotalBytes,
+		TotalBytesBound:   int64(cfg.MaxSourcePartitions) * cfg.KindQuotaBytes * 3,
 		MaxBytesPerSource: cfg.KindQuotaBytes * 3,
 		Caps: TelemetryStoreCapsDto{
-			SpansPerSource:        int32(cfg.MaxSpansPerSource),
-			LogsPerSource:         int32(cfg.MaxLogsPerSource),
 			MetricSeriesPerSource: int32(cfg.MaxMetricSeries),
 			PointsPerSeries:       int32(cfg.MaxPointsPerSeries),
 		},
 		SourceCount:         int32(len(sources)),
+		MaxSources:          int32(cfg.MaxSourcePartitions),
 		EvictedSpans:        evictedSpans,
 		EvictedLogs:         evictedLogs,
 		DroppedMetricSeries: droppedSeries,

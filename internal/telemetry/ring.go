@@ -24,9 +24,6 @@ import (
 type RingConfig struct {
 	SegmentCount        int           // default 10
 	KindQuotaBytes      int64         // default 5 MiB per (source, kind) => 15 MiB per source
-	MaxTotalBytes       int64         // default 256 MiB (reported in getTelemetryStore)
-	MaxSpansPerSource   int           // default 2000 (reported in caps)
-	MaxLogsPerSource    int           // default 10000 (reported in caps)
 	MaxMetricSeries     int           // default 500 (enforced per source)
 	MaxPointsPerSeries  int           // default 120
 	WorkspaceTTL        time.Duration // default 24h
@@ -42,15 +39,6 @@ func (c *RingConfig) withDefaults() RingConfig {
 	}
 	if out.KindQuotaBytes <= 0 {
 		out.KindQuotaBytes = 5 * 1024 * 1024
-	}
-	if out.MaxTotalBytes <= 0 {
-		out.MaxTotalBytes = 256 * 1024 * 1024
-	}
-	if out.MaxSpansPerSource <= 0 {
-		out.MaxSpansPerSource = 2000
-	}
-	if out.MaxLogsPerSource <= 0 {
-		out.MaxLogsPerSource = 10000
 	}
 	if out.MaxMetricSeries <= 0 {
 		out.MaxMetricSeries = 500

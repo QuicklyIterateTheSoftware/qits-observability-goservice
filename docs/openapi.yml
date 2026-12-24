@@ -845,40 +845,57 @@ components:
             type: string
     TelemetryStoreCaps:
       type: object
-      required: [spansPerSource, logsPerSource, metricSeriesPerSource, pointsPerSeries]
+      required: [metricSeriesPerSource, pointsPerSeries]
       properties:
-        spansPerSource:
-          type: integer
-          format: int32
-        logsPerSource:
-          type: integer
-          format: int32
         metricSeriesPerSource:
+          description: >-
+            The most metric series the store keeps for one source. Metrics that
+            declare their own series limit are not counted.
           type: integer
           format: int32
         pointsPerSeries:
+          description: >-
+            The most points of a series that one answer gives. It does not limit
+            what the store keeps.
           type: integer
           format: int32
     TelemetryStoreState:
-      description: The in-memory buffer's own state.
+      description: The telemetry store's own state. The store is held in Postgres.
       type: object
-      required: [startedAt, totalBytes, maxTotalBytes, maxBytesPerSource, caps, sourceCount,
-        evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints, declaredMetrics]
+      required: [startedAt, totalBytes, totalBytesBound, maxBytesPerSource, caps, sourceCount,
+        maxSources, evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints,
+        declaredMetrics]
       properties:
         startedAt:
           $ref: "#/components/schemas/Instant"
         totalBytes:
+          description: >-
+            The estimated size of the stored records, not their disk use. It
+            counts only the sources the caller may see.
           type: integer
           format: int64
-        maxTotalBytes:
+        totalBytesBound:
+          description: >-
+            maxSources times maxBytesPerSource: the bound on the estimated record
+            sizes of the whole store, not on disk use.
           type: integer
           format: int64
         maxBytesPerSource:
+          description: >-
+            The most estimated record bytes the store keeps for one source, not
+            disk use.
           type: integer
           format: int64
         caps:
           $ref: "#/components/schemas/TelemetryStoreCaps"
         sourceCount:
+          description: >-
+            The sources the caller may see. maxSources limits the sources of the
+            whole store.
+          type: integer
+          format: int32
+        maxSources:
+          description: The most sources the whole store keeps.
           type: integer
           format: int32
         evictedSpans:
@@ -1888,8 +1905,8 @@ paths:
         - qits observe store
         - qits observe store -o json
         output:
-          columns: [startedAt, totalBytes, maxTotalBytes, maxBytesPerSource, sourceCount,
-            evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints]
+          columns: [startedAt, totalBytes, totalBytesBound, maxBytesPerSource, sourceCount,
+            maxSources, evictedSpans, evictedLogs, droppedMetricSeries, evictedMetricPoints]
       responses:
         "200":
           description: OK

@@ -210,12 +210,13 @@ func TestWorkspaceTelemetryQueries(t *testing.T) {
 		if at(v, "startedAt") == nil {
 			t.Fatal("startedAt is null")
 		}
-		for k, want := range map[string]int{"spansPerSource": 2000, "logsPerSource": 10000, "metricSeriesPerSource": 500, "pointsPerSeries": 120} {
+		for k, want := range map[string]int{"metricSeriesPerSource": 500, "pointsPerSeries": 120} {
 			eq(t, k, at(v, "caps", k), want)
 		}
 		eq(t, "evictedMetricPoints", at(v, "evictedMetricPoints"), 0)
 		eq(t, "evictedSpans", at(v, "evictedSpans"), 0)
-		eq(t, "maxTotalBytes", at(v, "maxTotalBytes"), 268435456)
+		eq(t, "totalBytesBound", at(v, "totalBytesBound"), 3145728000)
+		eq(t, "maxSources", at(v, "maxSources"), 200)
 		eq(t, "sourceCount", at(v, "sourceCount"), 1)
 		if num(at(v, "totalBytes")) <= 0 {
 			t.Fatalf("totalBytes: %v", at(v, "totalBytes"))

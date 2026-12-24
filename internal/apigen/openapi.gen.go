@@ -463,24 +463,33 @@ type TelemetrySpanDto struct {
 
 // TelemetryStoreCaps is the document's schema.
 type TelemetryStoreCaps struct {
-	SpansPerSource        int32 `json:"spansPerSource"`
-	LogsPerSource         int32 `json:"logsPerSource"`
+	// The most metric series the store keeps for one source. Metrics that declare their own
+	// series limit are not counted.
 	MetricSeriesPerSource int32 `json:"metricSeriesPerSource"`
-	PointsPerSeries       int32 `json:"pointsPerSeries"`
+	// The most points of a series that one answer gives. It does not limit what the store keeps.
+	PointsPerSeries int32 `json:"pointsPerSeries"`
 }
 
-// TelemetryStoreState: The in-memory buffer's own state.
+// TelemetryStoreState: The telemetry store's own state. The store is held in Postgres.
 type TelemetryStoreState struct {
-	StartedAt           Instant            `json:"startedAt"`
-	TotalBytes          int64              `json:"totalBytes"`
-	MaxTotalBytes       int64              `json:"maxTotalBytes"`
-	MaxBytesPerSource   int64              `json:"maxBytesPerSource"`
-	Caps                TelemetryStoreCaps `json:"caps"`
-	SourceCount         int32              `json:"sourceCount"`
-	EvictedSpans        int64              `json:"evictedSpans"`
-	EvictedLogs         int64              `json:"evictedLogs"`
-	DroppedMetricSeries int64              `json:"droppedMetricSeries"`
-	EvictedMetricPoints int64              `json:"evictedMetricPoints"`
+	StartedAt Instant `json:"startedAt"`
+	// The estimated size of the stored records, not their disk use. It counts only the sources
+	// the caller may see.
+	TotalBytes int64 `json:"totalBytes"`
+	// maxSources times maxBytesPerSource: the bound on the estimated record sizes of the whole
+	// store, not on disk use.
+	TotalBytesBound int64 `json:"totalBytesBound"`
+	// The most estimated record bytes the store keeps for one source, not disk use.
+	MaxBytesPerSource int64              `json:"maxBytesPerSource"`
+	Caps              TelemetryStoreCaps `json:"caps"`
+	// The sources the caller may see. maxSources limits the sources of the whole store.
+	SourceCount int32 `json:"sourceCount"`
+	// The most sources the whole store keeps.
+	MaxSources          int32 `json:"maxSources"`
+	EvictedSpans        int64 `json:"evictedSpans"`
+	EvictedLogs         int64 `json:"evictedLogs"`
+	DroppedMetricSeries int64 `json:"droppedMetricSeries"`
+	EvictedMetricPoints int64 `json:"evictedMetricPoints"`
 	// Each metric, per source, whose sender declared a usable qits.series-limit or
 	// qits.series-ttl, with its current series count.
 	DeclaredMetrics []TelemetryDeclaredMetric `json:"declaredMetrics"`

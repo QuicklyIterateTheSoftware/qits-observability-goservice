@@ -667,15 +667,61 @@ func TestSourcesReportEveryBucketWithItsCountsAndAgeSpan(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := f.ring.Config()
-	if st.SourceCount != 3 || st.TotalBytes <= 0 || st.MaxTotalBytes != cfg.MaxTotalBytes || st.MaxBytesPerSource != 3*cfg.KindQuotaBytes {
+	if st.SourceCount != 3 || st.TotalBytes <= 0 || st.MaxSources != int32(cfg.MaxSourcePartitions) ||
+		st.TotalBytesBound != int64(cfg.MaxSourcePartitions)*3*cfg.KindQuotaBytes || st.MaxBytesPerSource != 3*cfg.KindQuotaBytes {
 		t.Errorf("store state = %+v", st)
 	}
-	if st.Caps.SpansPerSource != int32(cfg.MaxSpansPerSource) || st.Caps.LogsPerSource != int32(cfg.MaxLogsPerSource) ||
-		st.Caps.MetricSeriesPerSource != int32(cfg.MaxMetricSeries) || st.Caps.PointsPerSeries != int32(cfg.MaxPointsPerSeries) {
+	if st.Caps.MetricSeriesPerSource != int32(cfg.MaxMetricSeries) || st.Caps.PointsPerSeries != int32(cfg.MaxPointsPerSeries) {
 		t.Errorf("caps = %+v", st.Caps)
 	}
 	if st.DeclaredMetrics == nil || st.EvictedSpans != 0 || st.EvictedLogs != 0 {
 		t.Errorf("store state = %+v", st)
+	}
+}
+
+// Writing past the source limit and past each kind's byte quota leaves the store within the
+// bound it reports.
+func TestStoreStateStaysWithinTheReportedBound(t *testing.T) {
+	const maxSources, sources = 3, 5
+	f := newQueryFixture(t, telemetry.RingConfig{SegmentCount: 4, KindQuotaBytes: 8 * 1024, MaxSourcePartitions: maxSources})
+	cfg := f.ring.Config()
+	segment := cfg.KindQuotaBytes / int64(cfg.SegmentCount)
+
+	payload := strings.Repeat("x", 100)
+	for s := range sources {
+		f.clk.advance(time.Second)
+		service := fmt.Sprintf("svc-%d", s)
+		for i := range 60 {
+			recv := f.clk.Now().UnixMilli()
+			span := makeSpan(service, fmt.Sprintf("%016x", i), "op", "OK", recv, payload)
+			log := makeServiceLog(service, payload, 9, "INFO", recv)
+			metric := makeGaugeMetric(service, "gauge", payload, float64(i), recv)
+			for _, size := range []int32{telemetry.SpanBytes(span), telemetry.LogBytes(log), telemetry.MetricPointBytes(metric)} {
+				if int64(size) >= segment {
+					t.Fatalf("a record of %d bytes does not fit a segment of %d", size, segment)
+				}
+			}
+			f.spans(t, span)
+			f.logs(t, log)
+			f.metrics(t, metric)
+		}
+	}
+
+	st, err := f.query.StoreState(context.Background(), telemetry.AllWorkspaces())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.EvictedSpans <= 0 || st.EvictedLogs <= 0 || st.EvictedMetricPoints <= 0 {
+		t.Errorf("every kind must have rotated: %+v", st)
+	}
+	if st.MaxSources != maxSources || st.TotalBytesBound != int64(st.MaxSources)*st.MaxBytesPerSource {
+		t.Errorf("reported limits: %+v", st)
+	}
+	if st.TotalBytes <= 0 || st.TotalBytes > st.TotalBytesBound {
+		t.Errorf("totalBytes %d, bound %d", st.TotalBytes, st.TotalBytesBound)
+	}
+	if st.SourceCount != st.MaxSources {
+		t.Errorf("sourceCount %d, maxSources %d", st.SourceCount, st.MaxSources)
 	}
 }
 

@@ -174,9 +174,6 @@ func Start(t *testing.T) *Env {
 	ring := telemetry.NewRingStore(pool, telemetry.RingConfig{
 		SegmentCount:        10,
 		KindQuotaBytes:      5 * 1024 * 1024,
-		MaxTotalBytes:       256 * 1024 * 1024,
-		MaxSpansPerSource:   2000,
-		MaxLogsPerSource:    10000,
 		MaxMetricSeries:     500,
 		MaxPointsPerSeries:  120,
 		WorkspaceTTL:        24 * time.Hour,

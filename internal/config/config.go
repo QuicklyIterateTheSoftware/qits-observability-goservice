@@ -30,9 +30,6 @@ type Config struct {
 	// Quota-driven Postgres partition ring buffer.
 	RingSegmentCount     int
 	RingKindQuotaBytes   int64 // default 5 MiB per (source, kind) => 15 MiB per source
-	MaxTotalBytes        int64 // default 256 MiB (reported in getTelemetryStore)
-	MaxSpansPerSource    int   // reported in caps
-	MaxLogsPerSource     int   // reported in caps
 	MaxMetricSeries      int   // enforced per source, default 500
 	MaxPointsPerSeries   int   // default 120
 	WorkspaceTTL         time.Duration
@@ -141,9 +138,6 @@ func Load() (Config, error) {
 
 		RingSegmentCount:     envInt("QITS_OBSERVABILITY_RING_SEGMENTS", 10),
 		RingKindQuotaBytes:   kindQuota,
-		MaxTotalBytes:        envInt64("QITS_TELEMETRY_MAX_TOTAL_BYTES", 256*1024*1024),
-		MaxSpansPerSource:    envInt("QITS_TELEMETRY_MAX_SPANS_PER_WORKSPACE", 2000),
-		MaxLogsPerSource:     envInt("QITS_TELEMETRY_MAX_LOGS_PER_WORKSPACE", 10000),
 		MaxMetricSeries:      envInt("QITS_TELEMETRY_MAX_METRIC_SERIES_PER_WORKSPACE", 500),
 		MaxPointsPerSeries:   envInt("QITS_TELEMETRY_MAX_POINTS_PER_SERIES", 120),
 		WorkspaceTTL:         envDuration("QITS_OBSERVABILITY_WORKSPACE_TTL", 24*time.Hour),
