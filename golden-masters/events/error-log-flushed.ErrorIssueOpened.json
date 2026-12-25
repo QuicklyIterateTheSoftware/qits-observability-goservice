@@ -1,0 +1,11 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000001",
+  "exceptionType": "java.lang.IllegalStateException",
+  "fingerprint": "bf0208feec2ddaa51292f5a810ed1009",
+  "location": "eu.example.InvoiceResource.list",
+  "message": "invoice store unreachable",
+  "occurredAt": "2026-01-01T00:00:00Z",
+  "serviceName": "qits-example",
+  "serviceVersion": "2026.1231.120000",
+  "traceId": "6a1f0c2b9d8e47f3a5b4c3d2e1f00a01"
+}

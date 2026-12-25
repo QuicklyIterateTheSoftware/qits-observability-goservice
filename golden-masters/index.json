@@ -2,6 +2,7 @@
   "formatVersion": 1,
   "provider": "qits-observability",
   "publishesRecorded": true,
+  "payloadsRecorded": true,
   "states": [
     {
       "name": "a metric rule with an open issue",
@@ -932,6 +933,26 @@
             ],
             "strings": [],
             "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "error-log-flushed",
+      "events": [
+        {
+          "name": "ErrorIssueOpened",
+          "file": "events/error-log-flushed.ErrorIssueOpened.json",
+          "frozen": {
+            "ids": [
+              "$.eventId"
+            ],
+            "instants": [
+              "$.occurredAt"
+            ],
+            "strings": []
           }
         }
       ]

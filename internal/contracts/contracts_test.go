@@ -74,20 +74,33 @@ func TestOpenAPI(t *testing.T) {
 	})
 }
 
-// TestGoldenMasters replays every provider state and recorded operation of
-// golden-masters/index.json against the PostgreSQL-backed Go service.
-func TestGoldenMasters(t *testing.T) {
-	env, s, prepare := start(t)
-	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
+// golden is how the recorded states, operations and scenarios are replayed, for
+// the recording and for the verification of a consumer's pact of an event.
+//
+// No operation publishes: ErrorIssueOpened, ErrorIssueRegressed and
+// RuleStateChanged come from main's loops and the listeners. An event a consumer
+// reads is therefore recorded by a scenario.
+func golden(t *testing.T, env *testkit.Env, s *providerStates, prepare func(*http.Request)) contracts.GoldenOptions {
+	return contracts.GoldenOptions{
 		BaseURL: signed(t, env),
 		Prepare: prepare,
-		Published: func() []string {
-			// All events (ErrorIssueOpened, ErrorIssueRegressed, RuleStateChanged)
-			// are published asynchronously off the request thread.
-			return nil
+		PublishedEvents: func() []contracts.PublishedEvent {
+			var out []contracts.PublishedEvent
+			for _, e := range env.Publisher.Take() {
+				out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: e.Payload})
+			}
+			return out
 		},
-		Setup: s.setUp,
-	})
+		Scenarios: scenarios(t, env),
+		Setup:     s.setUp,
+	}
+}
+
+// TestGoldenMasters replays every provider state, recorded operation and
+// scenario of golden-masters/index.json against the PostgreSQL-backed Go service.
+func TestGoldenMasters(t *testing.T) {
+	env, s, prepare := start(t)
+	contracts.CheckGoldenMasters(t, golden(t, env, s, prepare))
 }
 
 // setUp empties the service and brings it into one state of the golden masters.
@@ -124,6 +137,7 @@ func TestConsumerPacts(t *testing.T) {
 		dir = contracts.FetchDeployedPacts(t, name)
 	}
 	env, s, prepare := start(t)
+	replay := golden(t, env, s, prepare)
 	handlers := models.StateHandlers{}
 	for stateName, setup := range s.handlers() {
 		setup := setup
@@ -140,8 +154,9 @@ func TestConsumerPacts(t *testing.T) {
 		Provider:         name,
 		DeployedPactsDir: dir,
 		Required:         true,
+		Golden:           replay,
 		Request: provider.VerifyRequest{
-			ProviderBaseURL: signed(t, env),
+			ProviderBaseURL: replay.BaseURL,
 			StateHandlers:   handlers,
 			RequestFilter: func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

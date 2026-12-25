@@ -130,6 +130,46 @@ func (c *Clock) Release() {
 	c.fixed = nil
 }
 
+// PublishedEvent is one event the service handed to its publisher.
+type PublishedEvent struct {
+	Name    string
+	Payload any
+}
+
+// Publisher keeps every event the service publishes, in place of the bus.
+type Publisher struct {
+	mu     sync.Mutex
+	events []PublishedEvent
+}
+
+// Publish keeps the event.
+func (p *Publisher) Publish(_ context.Context, name string, payload any) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, PublishedEvent{Name: name, Payload: payload})
+	return nil
+}
+
+// Names are the names of the events kept, in order.
+func (p *Publisher) Names() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	names := make([]string, len(p.events))
+	for i, e := range p.events {
+		names[i] = e.Name
+	}
+	return names
+}
+
+// Take returns the events kept and forgets them, in one step.
+func (p *Publisher) Take() []PublishedEvent {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	events := p.events
+	p.events = nil
+	return events
+}
+
 // Env is a fully wired qits-observability-goservice test environment.
 type Env struct {
 	Pool          *db.Pool
@@ -145,6 +185,7 @@ type Env struct {
 	RuleStore     *rules.Store
 	Rules         *rules.Service
 	Memory        *memory.Tracker
+	Publisher     *Publisher
 	Server        *httptest.Server
 	URL           string
 }
@@ -190,12 +231,13 @@ func Start(t *testing.T) *Env {
 	liveFeed := telemetry.NewLiveFeed(256, 1024, log)
 	t.Cleanup(liveFeed.Close)
 
+	pub := &Publisher{}
 	fp := issues.NewFingerprinter(nil)
-	issueStore := issues.NewStore(pool, nil, log)
+	issueStore := issues.NewStore(pool, pub, log)
 	issueAgg := issues.NewAggregator(fp, issueStore, 1000, clk.Now, log)
 
 	ruleStore := rules.NewStore(pool)
-	rulesSvc := rules.NewService(ruleStore, query, nil, nil, nil, "https://qits.example", 10000, clk.Now, log)
+	rulesSvc := rules.NewService(ruleStore, query, nil, nil, pub, "https://qits.example", 10000, clk.Now, log)
 	memoryTracker := memory.NewTracker(pool, clk.Now, log)
 
 	h := server.New(server.Deps{
@@ -235,6 +277,7 @@ func Start(t *testing.T) *Env {
 		RuleStore:     ruleStore,
 		Rules:         rulesSvc,
 		Memory:        memoryTracker,
+		Publisher:     pub,
 		Server:        srv,
 		URL:           srv.URL,
 	}
