@@ -349,7 +349,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		},
 	)
 
-	return contracts.Merge(t,
+	own := []contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
 			Discover:          auth.PactDiscover,
 			JWKS:              auth.PactJWKS,
@@ -375,7 +375,9 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		}),
 		githostPact,
 		projectsPact,
-	)
+	}
+	// The events the three durable listeners read (qits-5245).
+	return contracts.Merge(t, append(own, listenerPacts(t)...)...)
 }
 
 func listProjects(ctx context.Context, base string, _ contracts.Operation) error {

@@ -19,3 +19,5 @@ contracts:
     qits-githost-goservice: { packages: [maven] }
     qits-idp-service: { packages: [maven] }
     qits-projects-goservice: { packages: [maven] }
+    # The SoftwareRelease the rule listener reads (qits-5245).
+    qits-release-service: { packages: [maven] }

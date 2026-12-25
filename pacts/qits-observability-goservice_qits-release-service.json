@@ -1,0 +1,103 @@
+{
+  "consumer": {
+    "name": "qits-observability-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "SoftwareRelease",
+            "listener": "obs-rules-software-release-v2",
+            "scenario": "release"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "packageName": "qits/contract-suite-app",
+          "packageType": "docker",
+          "projectId": "contract",
+          "repoId": "00000000-0000-4000-8000-000000000002",
+          "repoName": "contract-suite-app",
+          "version": "2026.1208.170000"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "SoftwareRelease published by release to obs-rules-software-release-v2",
+      "matchingRules": {
+        "body": {
+          "$.packageName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.packageType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.repoId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.repoName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.version": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario release"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-release-service"
+  }
+}
