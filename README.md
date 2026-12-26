@@ -103,6 +103,9 @@ Who reads a workspace's records (`internal/desk`, the rule of agent sessions):
   `qits`: the slug of the project in the token's claim is asked of qits-projects once and then kept; until
   it has answered, that desk reads its own project only. A desk whose token has no `project` claim and the
   `context_kind` `desk-delivery` is the platform's too, and qits-projects is not asked (qits-5426).
+- an agent whose token has no `project` claim: those of every project (qits-5427). It has `qits:agent`, no
+  desk role, and the `context_kind` `workspace`, `workspace-admin`, `project-agent`, `named-agent`,
+  `refinement` or `desk-session`; its `agent` and `agent_id` do not differ.
 - everyone else: those of the project in the `project` claim of the token; without it, none.
 
 To everyone else a workspace does not exist: its name gets the answer of an unknown one, and no list,

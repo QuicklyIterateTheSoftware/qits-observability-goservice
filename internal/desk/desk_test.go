@@ -12,6 +12,7 @@ import (
 
 func TestTheRule(t *testing.T) {
 	const platform, other = "00000000-0000-4000-8000-0000000000c3", "00000000-0000-4000-8000-0000000000d4"
+	const agentID = "00000000-0000-4000-8000-0000000000e5"
 	idp := testkit.NewIdp(t)
 	roles := func(r ...string) []string { return r }
 	full := roles("qits:agent", "qits:desk", "qits:desk-admin")
@@ -50,6 +51,22 @@ func TestTheRule(t *testing.T) {
 		"no claim, desk-admin alone": {map[string]any{"context_kind": "desk-delivery"}, roles("qits:agent", "qits:desk-admin"), false, true, false, false, false},
 		"no claim, an agent":         {map[string]any{"context_kind": "desk-delivery"}, roles("qits:agent"), false, false, false, false, false},
 		"no claim, an admin":         {map[string]any{"context_kind": "desk-delivery"}, roles("qits:admin", "qits:desk"), true, false, false, false, false},
+		// An agent without a project claim reads every project (qits-5427).
+		"no claim, a work agent":       {map[string]any{"context_kind": "workspace", "agent": agentID, "agent_id": agentID}, roles("qits:agent"), false, false, false, true, true},
+		"no claim, a standing agent":   {map[string]any{"context_kind": "project-agent", "agent_id": agentID}, roles("qits:agent"), false, false, false, true, true},
+		"no claim, a named agent":      {map[string]any{"context_kind": "named-agent"}, roles("qits:agent"), false, false, false, true, true},
+		"no claim, a refinement":       {map[string]any{"context_kind": "refinement"}, roles("qits:agent"), false, false, false, true, true},
+		"no claim, a desk session":     {map[string]any{"context_kind": "desk-session"}, roles("qits:agent"), false, false, false, true, true},
+		"no claim, a workspace-admin":  {map[string]any{"context_kind": "workspace-admin"}, roles("qits:agent"), false, false, false, true, true},
+		"a null claim, a work agent":   {map[string]any{"context_kind": "workspace", "project": nil}, roles("qits:agent"), false, false, false, true, true},
+		"a blank claim, a work agent":  {map[string]any{"context_kind": "workspace", "project": " "}, roles("qits:agent"), false, false, false, true, true},
+		"every project, a work agent":  {map[string]any{"context_kind": "workspace", "project": "*"}, roles("qits:agent"), false, false, false, false, false},
+		"an empty list, a work agent":  {map[string]any{"context_kind": "workspace", "project": []string{}}, roles("qits:agent"), false, false, false, false, false},
+		"no claim, a node mirror":      {map[string]any{"context_kind": "node-mirror"}, roles("qits:agent"), false, false, false, false, false},
+		"no claim, an agent container": {map[string]any{"context_kind": "agent-container"}, roles("qits:agent"), false, false, false, false, false},
+		"no claim, no kind":            {nil, roles("qits:agent"), false, false, false, false, false},
+		"no claim, no agent":           {map[string]any{"context_kind": "workspace"}, roles("qits:new"), false, false, false, false, false},
+		"no claim, two agents":         {map[string]any{"context_kind": "workspace", "agent": agentID, "agent_id": other}, roles("qits:agent"), false, false, false, false, false},
 	} {
 		h := idp.Validator().Middleware(c.roles...)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			ctx := desk.WithPlatform(r.Context(), platform)
