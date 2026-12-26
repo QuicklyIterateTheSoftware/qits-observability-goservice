@@ -99,9 +99,10 @@ A refusal is logged at most once a minute, without saying which workspace's it w
 Who reads a workspace's records (`internal/desk`, the rule of agent sessions):
 
 - `qits:admin`, `qits:admin-agent` and `qits:system`: every workspace, also those of no known project.
-- the delivery desk of the project with the slug `qits`: those of every project. The slug of the project
-  in the token's claim is asked of qits-projects once and then kept; until it has answered, that desk
-  reads its own project only.
+- the platform's delivery desk: those of every project. It is the desk of the project with the slug
+  `qits`: the slug of the project in the token's claim is asked of qits-projects once and then kept; until
+  it has answered, that desk reads its own project only. A desk whose token has no `project` claim and the
+  `context_kind` `desk-delivery` is the platform's too, and qits-projects is not asked (qits-5426).
 - everyone else: those of the project in the `project` claim of the token; without it, none.
 
 To everyone else a workspace does not exist: its name gets the answer of an unknown one, and no list,

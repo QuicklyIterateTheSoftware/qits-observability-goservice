@@ -14,6 +14,10 @@ func TestTheRule(t *testing.T) {
 	const platform, other = "00000000-0000-4000-8000-0000000000c3", "00000000-0000-4000-8000-0000000000d4"
 	idp := testkit.NewIdp(t)
 	roles := func(r ...string) []string { return r }
+	full := roles("qits:agent", "qits:desk", "qits:desk-admin")
+	delivery := func(project any) map[string]any {
+		return map[string]any{"context_kind": "desk-delivery", "project": project}
+	}
 	of := func(project any) map[string]any { return map[string]any{"context_kind": "x", "project": project} }
 	for name, c := range map[string]struct {
 		claims                                map[string]any
@@ -32,6 +36,20 @@ func TestTheRule(t *testing.T) {
 		"desk without a project":   {nil, roles("qits:agent", "qits:desk"), false, true, false, false, false},
 		"admin at a desk":          {of(platform), roles("qits:admin", "qits:desk"), true, false, false, false, false},
 		"project as a number":      {of(7), roles("qits:agent"), false, false, false, false, false},
+		// A delivery token without a project claim is the platform's desk's (qits-5426).
+		"no claim":                   {map[string]any{"context_kind": "desk-delivery"}, full, false, true, true, true, true},
+		"a null claim":               {delivery(nil), full, false, true, true, true, true},
+		"an empty claim":             {delivery(""), full, false, true, true, true, true},
+		"a blank claim":              {delivery(" "), full, false, true, true, true, true},
+		"an empty list":              {delivery([]string{}), full, false, true, false, false, false},
+		"a list of a blank":          {delivery([]string{""}), full, false, true, false, false, false},
+		"a number":                   {delivery(0), full, false, true, false, false, false},
+		"another project's delivery": {delivery(other), full, false, true, false, true, false},
+		"every project":              {delivery("*"), full, false, true, false, false, false},
+		"no claim, another kind":     {map[string]any{"context_kind": "desk-session"}, full, false, true, false, false, false},
+		"no claim, desk-admin alone": {map[string]any{"context_kind": "desk-delivery"}, roles("qits:agent", "qits:desk-admin"), false, true, false, false, false},
+		"no claim, an agent":         {map[string]any{"context_kind": "desk-delivery"}, roles("qits:agent"), false, false, false, false, false},
+		"no claim, an admin":         {map[string]any{"context_kind": "desk-delivery"}, roles("qits:admin", "qits:desk"), true, false, false, false, false},
 	} {
 		h := idp.Validator().Middleware(c.roles...)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			ctx := desk.WithPlatform(r.Context(), platform)
@@ -43,8 +61,10 @@ func TestTheRule(t *testing.T) {
 				t.Errorf("%s is in a project without a name", name)
 			}
 			for _, unknown := range []context.Context{r.Context(), desk.WithPlatform(r.Context(), "")} {
-				if desk.IsPlatform(unknown) {
-					t.Errorf("%s is the platform's desk while its project is unknown", name)
+				project, named := c.claims["project"]
+				unnamed := c.platform && (!named || project == nil || project == "" || project == " ")
+				if desk.IsPlatform(unknown) != unnamed {
+					t.Errorf("%s is the platform's desk while its project is unknown: %v", name, !unnamed)
 				}
 			}
 		}))

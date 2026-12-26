@@ -309,6 +309,7 @@ func (n *names) slugs(ctx context.Context, held []string) map[string]string {
 
 // platformProject is the project id in the caller's token, when that project's
 // slug is desk.PlatformProject, exactly; "" when it is not or cannot be read now.
+// A token without a project asks nothing: package desk knows its desk by the token.
 func (n *names) platformProject(ctx context.Context) string {
 	c := auth.ClaimsFrom(ctx)
 	if c == nil {

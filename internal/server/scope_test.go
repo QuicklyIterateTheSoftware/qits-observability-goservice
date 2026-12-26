@@ -56,7 +56,11 @@ func callers() []caller {
 		{name: "agent whose project is a slug", claims: in("workspace", testkit.ProjectSlug), roles: agent},
 		{name: "agent of qits", claims: in("workspace", testkit.PlatformID), roles: agent, platform: true},
 		{name: "desk of another project", claims: in("desk-delivery", otherProject), roles: desk, other: true},
-		{name: "desk without a project", claims: map[string]any{"context_kind": "desk-delivery"}, roles: desk},
+		{name: "desk without a project", claims: map[string]any{"context_kind": "desk-delivery"}, roles: desk, own: true, other: true, platform: true},
+		{name: "desk of every project", claims: in("desk-delivery", "*"), roles: desk},
+		{name: "desk without a project, of another kind", claims: map[string]any{"context_kind": "desk-session"}, roles: desk},
+		{name: "desk without a project or a kind", roles: desk},
+		{name: "desk-admin alone, without a project", claims: map[string]any{"context_kind": "desk-delivery"}, roles: []string{"qits:desk-admin"}},
 		{name: "desk of qits", claims: in("desk-delivery", testkit.PlatformID), roles: desk, own: true, other: true, platform: true},
 		{name: "desk whose project is the slug qits", claims: in("desk-delivery", "qits"), roles: desk},
 		{name: "desk-admin alone, of qits", claims: in("desk-delivery", testkit.PlatformID), roles: []string{"qits:desk-admin"}, platform: true},
@@ -393,7 +397,10 @@ func TestThePlatformsDeskIsTheOneOfTheProjectQits(t *testing.T) {
 		"whose claim is the slug":           {slugs, "qits", desk, nil, []bool{false}},
 		"whose claim is the name":           {slugs, "The platform", desk, nil, []bool{false}},
 		"whose claim is in upper case":      {with(strings.ToUpper(testkit.PlatformID), "qits"), strings.ToUpper(testkit.PlatformID), desk, nil, []bool{false}},
-		"whose claim is empty":              {with("", "qits"), "", desk, nil, []bool{false}},
+		"without a claim":                   {nil, nil, desk, []error{down}, []bool{true, true}},
+		"whose claim is empty":              {nil, "", desk, []error{down}, []bool{true}},
+		"whose claim is an empty list":      {slugs, []string{}, desk, nil, []bool{false}},
+		"desk-admin alone, without a claim": {slugs, nil, []string{"qits:agent", "qits:desk-admin"}, nil, []bool{false}},
 		"whose claim is every project":      {with("*", "qits"), "*", desk, nil, []bool{false}},
 		"qits-projects down":                {slugs, testkit.PlatformID, desk, []error{down}, []bool{false, false}},
 		"qits-projects down after a read":   {slugs, testkit.PlatformID, desk, []error{nil, down}, []bool{true, true}},
@@ -419,6 +426,9 @@ func TestThePlatformsDeskIsTheOneOfTheProjectQits(t *testing.T) {
 					eq(t, fmt.Sprint("sees, round ", i), find(c.ok(queryBase+"/sources"), "key", w.source(), "sources") != nil, sees)
 				}
 				now = now.Add(2 * time.Minute)
+			}
+			if tc.project == nil || tc.project == "" {
+				eq(t, "reads", reads, 0)
 			}
 		})
 	}

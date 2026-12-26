@@ -4,8 +4,9 @@
 //
 // qits:admin, qits:admin-agent and qits:system read every project, whatever
 // context_kind their token has. Every other caller is bound to the project its
-// token's project claim names. One desk is not: the platform's delivery desk,
-// that of the project PlatformProject (IsPlatform).
+// token's project claim names. One desk is not: the platform's delivery desk
+// (IsPlatform). Its token names the project PlatformProject, or no project at
+// all (qits-5426).
 package desk
 
 import (
@@ -29,6 +30,9 @@ var unbound = []string{auth.RoleAdmin, "qits:admin-agent", auth.RoleSystem}
 // PlatformProject is the slug of the platform's own project.
 const PlatformProject = "qits"
 
+// KindDelivery is the context_kind of a delivery desk's token.
+const KindDelivery = "desk-delivery"
+
 type platformKey struct{}
 
 // WithPlatform is ctx with the id of the platform's own project, "" when it
@@ -39,11 +43,33 @@ func WithPlatform(ctx context.Context, projectID string) context.Context {
 
 // IsPlatform tells the platform's delivery desk: qits:desk (qits:desk-admin
 // alone is none), bound (Bound), and a token that names the platform's own
-// project. While that project is unknown no desk is the platform's.
+// project, or a delivery token that names none (deliversForAll). While the
+// platform's project is unknown, a desk that names a project is not the platform's.
 func IsPlatform(ctx context.Context) bool {
 	id, _ := ctx.Value(platformKey{}).(string)
 	c := auth.ClaimsFrom(ctx)
-	return id != "" && c != nil && c.HasRole(RoleDesk) && Bound(ctx) && claimMatches(c.Raw, "project", id)
+	return c != nil && c.HasRole(RoleDesk) && Bound(ctx) &&
+		(deliversForAll(c.Raw) || id != "" && claimMatches(c.Raw, "project", id))
+}
+
+// deliversForAll tells the token of the platform's desk that names no project: it
+// has no project claim (absent, null or blank) and its context_kind is
+// KindDelivery. A claim of another type, an empty list too, is a claim.
+func deliversForAll(raw string) bool {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(raw, claims); err != nil {
+		return false
+	}
+	switch project := claims["project"].(type) {
+	case nil:
+	case string:
+		if strings.TrimSpace(project) != "" {
+			return false
+		}
+	default:
+		return false
+	}
+	return claims["context_kind"] == KindDelivery
 }
 
 // Bound tells whether the caller is a desk bound to its project.
