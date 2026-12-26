@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
+	"qits.wohlben.eu/qits-observability-goservice/internal/issues"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 )
@@ -116,6 +118,15 @@ func Listeners(d Deps) []eventstream.Listener {
 	return list
 }
 
+// eventKeep is how long qits-events keeps each event published here. The publisher decides: the
+// events consumers rebuild their state from are for good, and every other one is kept at least
+// 8 days, as waits read 7 days back (qits-5391).
+var eventKeep = map[string]eventstream.Keep{
+	issues.EventErrorIssueOpened:    eventstream.KeepDays(30),
+	issues.EventErrorIssueRegressed: eventstream.KeepDays(30),
+	rules.EventRuleStateChanged:     eventstream.KeepDays(30),
+}
+
 // Publisher adapts *eventstream.Bus to the issues/rules EventPublisher interfaces.
 // A nil Bus is a safe no-op; SetBus allows wiring after services are constructed.
 type Publisher struct {
@@ -138,12 +149,17 @@ func (p *Publisher) Publish(ctx context.Context, name string, payload any) error
 	if b == nil {
 		return nil
 	}
+	keep, ok := eventKeep[name]
+	if !ok {
+		return fmt.Errorf("publish %s: no Keep declared for this event", name)
+	}
 	id, at := stamp(payload)
 	_, err := b.Publish(ctx, eventstream.Event{
 		ID:         id,
 		Name:       name,
 		OccurredAt: at,
 		Payload:    payload,
+		Keep:       keep,
 	})
 	return err
 }

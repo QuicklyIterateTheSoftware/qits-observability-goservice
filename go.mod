@@ -16,7 +16,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051
 	qits.wohlben.eu/qits-events-golden-masters v0.20261223.61331
-	qits.wohlben.eu/qits-eventstream-golib v0.20261220.202150
+	qits.wohlben.eu/qits-eventstream-golib v0.20261226.133940
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261226.120105
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261225.182454
 	qits.wohlben.eu/qits-integrations-golib v0.20261225.180934

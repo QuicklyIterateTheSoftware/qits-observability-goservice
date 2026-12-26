@@ -103,10 +103,22 @@ func TestPublisherWithoutBusIsNoOp(t *testing.T) {
 	}
 }
 
+// An event nobody declared a Keep for is refused, not published.
+func TestPublisherRefusesAnEventWithoutKeep(t *testing.T) {
+	f := newFakeEvents(t)
+	p := newPublisher(t, f)
+	if err := p.Publish(context.Background(), "Undeclared", map[string]string{}); err == nil {
+		t.Fatal("an event without a Keep must fail")
+	}
+	if puts := f.take(); len(puts) != 0 {
+		t.Fatalf("puts = %d", len(puts))
+	}
+}
+
 // A payload the bus cannot encode is the publisher's error, not a silent drop.
 func TestPublisherReportsUnencodablePayload(t *testing.T) {
 	p := newPublisher(t, newFakeEvents(t))
-	if err := p.Publish(context.Background(), "X", map[string]any{"c": make(chan int)}); err == nil {
+	if err := p.Publish(context.Background(), "RuleStateChanged", map[string]any{"c": make(chan int)}); err == nil {
 		t.Fatal("an unencodable payload must fail")
 	}
 }
@@ -122,7 +134,7 @@ func TestPublisherWithoutStampsLetsBusChoose(t *testing.T) {
 		map[string]string{"eventId": "not-a-uuid", "occurredAt": "yesterday"},
 		map[string]string{"eventId": "not-a-uuid"},
 	} {
-		if err := p.Publish(context.Background(), "Plain", payload); err != nil {
+		if err := p.Publish(context.Background(), "RuleStateChanged", payload); err != nil {
 			t.Fatal(err)
 		}
 	}

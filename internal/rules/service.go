@@ -39,6 +39,9 @@ type IssueDesk interface {
 	Resolve(ctx context.Context, qualifiedID, reason string) (bool, error)
 }
 
+// EventRuleStateChanged is the event of a rule's change of state.
+const EventRuleStateChanged = "RuleStateChanged"
+
 // EventPublisher publishes RuleStateChanged events.
 type EventPublisher interface {
 	Publish(ctx context.Context, name string, payload any) error
@@ -674,7 +677,7 @@ func (s *Service) onTransitions(ctx context.Context, transitions []Transition) {
 			Cause:        tr.Cause,
 			Version:      tr.Version,
 		}
-		if err := s.Publisher.Publish(ctx, "RuleStateChanged", ev); err != nil {
+		if err := s.Publisher.Publish(ctx, EventRuleStateChanged, ev); err != nil {
 			s.Log.Debug("failed to publish RuleStateChanged", "ruleId", tr.RuleID, "error", err)
 		}
 	}

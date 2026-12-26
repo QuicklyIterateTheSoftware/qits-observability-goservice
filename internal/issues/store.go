@@ -23,6 +23,12 @@ import (
 // ErrNotFound indicates no error issue exists for the fingerprint.
 var ErrNotFound = errors.New("error issue not found")
 
+// The events of an error issue.
+const (
+	EventErrorIssueOpened    = "ErrorIssueOpened"
+	EventErrorIssueRegressed = "ErrorIssueRegressed"
+)
+
 // EventPublisher publishes domain events (ErrorIssueOpened, ErrorIssueRegressed)
 // after the issue flush transaction commits.
 type EventPublisher interface {
@@ -287,7 +293,7 @@ func (s *Store) announce(ctx context.Context, outcome FlushOutcome) {
 			Message:        iss.Message,
 			TraceID:        iss.SampleTraceID,
 		}
-		if err := s.pub.Publish(ctx, "ErrorIssueOpened", ev); err != nil {
+		if err := s.pub.Publish(ctx, EventErrorIssueOpened, ev); err != nil {
 			s.log.Debug("failed to publish ErrorIssueOpened", "fingerprint", iss.Fingerprint, "error", err)
 		}
 	}
@@ -307,7 +313,7 @@ func (s *Store) announce(ctx context.Context, outcome FlushOutcome) {
 			Regressions:    iss.Regressions,
 			Occurrences:    iss.Occurrences,
 		}
-		if err := s.pub.Publish(ctx, "ErrorIssueRegressed", ev); err != nil {
+		if err := s.pub.Publish(ctx, EventErrorIssueRegressed, ev); err != nil {
 			s.log.Debug("failed to publish ErrorIssueRegressed", "fingerprint", iss.Fingerprint, "error", err)
 		}
 	}
