@@ -260,9 +260,9 @@ func TestProjectsResolve(t *testing.T) {
 }
 
 func TestProjectsList(t *testing.T) {
-	p, rec := projectsServer(t, 200, `{"entries":[{"project":{"slug":"qits","name":"Qits"}},{"project":{"name":"2"}},{}]}`)
+	p, rec := projectsServer(t, 200, `{"entries":[{"project":{"id":"7","slug":"qits","name":"Qits"}},{"project":{"name":"2"}},{}]}`)
 	list, err := p.Projects(context.Background())
-	if err != nil || len(list) != 1 || list[0] != (Project{"qits", "Qits"}) {
+	if err != nil || len(list) != 1 || list[0] != (Project{"qits", "Qits", "7"}) {
 		t.Fatal(list, err)
 	}
 	if rec.method != "GET" || rec.path != "/projects/api/projects" || rec.auth != "Bearer a-service-token" {

@@ -26,7 +26,7 @@ const (
 	// projectsPause is how long an answer goes without slugs after
 	// qits-projects did not answer.
 	projectsPause = 30 * time.Second
-	// slugWait is how long an answer waits for slugs.
+	// slugWait is how long an answer waits for slugs, and an ingest for an id.
 	slugWait = 2 * time.Second
 	// slugLimit ends a call for a slug that nobody waits for any more.
 	slugLimit = 10 * time.Second
@@ -58,6 +58,11 @@ type names struct {
 	known   map[string]string    // id to slug, which never changes
 	unknown map[string]time.Time // an id that names no project, and when that was said
 	failed  time.Time            // when a slug could not be read, zero after one was
+
+	// For idSoon, apart from the above, so that senders do not change who may read.
+	listing  singleflight.Group
+	nobodys  map[string]time.Time // a slug that no project has, and when that was said
+	unlisted time.Time            // when the list could not be read, zero after it was
 }
 
 // refusal is why an id leads nowhere.
@@ -150,6 +155,78 @@ func (n *names) keep(id, slug string, err error) {
 		return
 	}
 	n.known = putBounded(n.known, id, slug)
+}
+
+// idSoon is the id of the project with the slug, "" when there is none. It is
+// read from the project list; one that is too old still counts while
+// qits-projects does not answer. An error says that the id is not known now.
+func (n *names) idSoon(ctx context.Context, slug string) (string, error) {
+	if id, sure := n.idHeld(slug); sure {
+		return id, nil
+	}
+	err := n.listSoon(ctx)
+	id, _ := n.idHeld(slug)
+	if id != "" {
+		return id, nil
+	}
+	if err == nil {
+		n.mu.Lock()
+		n.nobodys = putBounded(n.nobodys, slug, n.now())
+		n.mu.Unlock()
+	}
+	return "", err
+}
+
+// idHeld is what is known of slug without a call; sure is false when it is to
+// be asked again.
+func (n *names) idHeld(slug string) (id string, sure bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, p := range n.held {
+		if p.Slug == slug && p.ID != "" {
+			return p.ID, n.now().Sub(n.readAt) < projectsKept
+		}
+	}
+	at, ok := n.nobodys[slug]
+	return "", ok && n.now().Sub(at) < projectsKept
+}
+
+// listSoon reads the project list again: one call at a time, whoever waits for
+// it, and none for a while after a failure.
+func (n *names) listSoon(ctx context.Context) error {
+	n.mu.Lock()
+	pause := !n.unlisted.IsZero() && n.now().Sub(n.unlisted) < projectsPause
+	n.mu.Unlock()
+	if n.projects == nil || pause {
+		return errors.New("qits-projects is not asked now")
+	}
+	ctx, cancel := context.WithTimeout(ctx, slugWait)
+	defer cancel()
+	answer := n.listing.DoChan("", func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slugLimit)
+		defer cancel()
+		_, err := n.list(ctx, true)
+		n.listed(err)
+		return nil, err
+	})
+	select {
+	case a := <-answer:
+		return a.Err
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			n.listed(ctx.Err())
+		}
+		return ctx.Err()
+	}
+}
+
+func (n *names) listed(err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.unlisted = time.Time{}
+	if err != nil {
+		n.unlisted = n.now()
+	}
 }
 
 // putBounded puts v into m, for any other entry when m is full.

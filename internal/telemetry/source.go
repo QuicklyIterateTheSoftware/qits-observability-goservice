@@ -87,6 +87,13 @@ func WorkspaceSource(ref, projectID string) Source {
 	return Source{Key: WorkspaceKeyPrefix + ref, ProjectID: id.String()}
 }
 
+// ProjectSlugIn is the project's slug in ref, as WorkspaceSource takes it; ""
+// when ref has another form.
+func ProjectSlugIn(ref string) string {
+	project, _, _, _ := workspaceNames(WorkspaceKeyPrefix + ref)
+	return project
+}
+
 // workspaceNames are the names in a workspace's key; the key of its programs is none.
 func workspaceNames(key string) (project, repository, workspace string, ok bool) {
 	ref, ok := strings.CutPrefix(key, WorkspaceKeyPrefix)

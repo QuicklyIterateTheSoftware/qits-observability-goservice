@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -29,6 +30,7 @@ const (
 	refusedMetrics   = "metrics of a workspace are not taken"
 	refusedNoToken   = "a bearer token is required"
 	refusedToken     = "invalid bearer token"
+	refusedUnread    = "qits-projects could not be asked for the project of the workspace; try again shortly"
 	refusedRole      = "only a service with a client of its own (idp:client), a target runner or a workspace sends telemetry"
 )
 
@@ -41,6 +43,7 @@ type ingest struct {
 	stamper  *issues.Fingerprinter
 	refusals refusalLog
 	senders  *senderRefusals
+	named    *names
 }
 
 // sender is who sends a request.
@@ -96,7 +99,13 @@ func (in *ingest) sender(w http.ResponseWriter, r *http.Request, signal string) 
 		}
 		return sender{maxBody: in.maxBody, permit: may, claims: claims}, true
 	}
-	workspace := workspaceOf(claims.Raw)
+	workspace, err := in.workspaceOf(r.Context(), claims.Raw)
+	if err != nil {
+		// Not a 403, on which a sender drops everything for minutes: it tries again.
+		in.refused(refusedUnread)
+		writeError(w, http.StatusServiceUnavailable, refusedUnread)
+		return sender{}, false
+	}
 	refusal := ""
 	switch {
 	case workspace.ProjectID == "":
@@ -127,12 +136,22 @@ func claimsIn(raw string) jwt.MapClaims {
 }
 
 // workspaceOf is the workspace a checked token names; without one its
-// ProjectID is empty.
-func workspaceOf(raw string) telemetry.Source {
+// ProjectID is empty. A token without a claim project (qits-5404) has the
+// project whose slug its workspace begins with: qits-idp gives that claim to
+// workspaces only. An error says that this project's id is not known now.
+func (in *ingest) workspaceOf(ctx context.Context, raw string) (telemetry.Source, error) {
 	claims := claimsIn(raw)
 	ref, _ := claims["workspace"].(string)
-	project, _ := claims["project"].(string)
-	return telemetry.WorkspaceSource(ref, project)
+	project, text := claims["project"].(string)
+	if claims["project"] == nil || text && strings.TrimSpace(project) == "" {
+		if slug := telemetry.ProjectSlugIn(ref); slug != "" && in.d.WorkspaceIngest {
+			var err error
+			if project, err = in.named.idSoon(ctx, slug); err != nil {
+				return telemetry.Source{}, err
+			}
+		}
+	}
+	return telemetry.WorkspaceSource(ref, project), nil
 }
 
 func (in *ingest) traces(w http.ResponseWriter, r *http.Request) {

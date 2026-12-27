@@ -302,6 +302,14 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Call:        projectSlug(false),
 		},
 		contracts.GoldenRow{
+			Trigger:     contracts.OnCall("telemetry of a workspace whose token names no project"),
+			State:       "two projects exist",
+			OperationID: "listProjects",
+			Client:      "internal/peers.ProjectsIssueDoors.Projects",
+			Consumes:    []string{"entries[*].project.slug", "entries[*].project.id"},
+			Call:        listProjects,
+		},
+		contracts.GoldenRow{
 			Trigger:     contracts.OnSchedule("the metric rule issue pass"),
 			State:       "a ticket with a comment",
 			OperationID: "addWorkComment",

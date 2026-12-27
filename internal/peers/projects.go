@@ -150,9 +150,9 @@ func trimDetail(b []byte) string {
 	return s
 }
 
-// Project is one project, by the names people use for it.
+// Project is one project, by the names people use for it, and its id.
 type Project struct {
-	Slug, Name string
+	Slug, Name, ID string
 }
 
 // Projects lists all projects.
@@ -184,6 +184,7 @@ func (p *ProjectsIssueDoors) Projects(ctx context.Context) ([]Project, error) {
 			Project struct {
 				Slug string `json:"slug"`
 				Name string `json:"name"`
+				ID   string `json:"id"`
 			} `json:"project"`
 		} `json:"entries"`
 	}

@@ -199,8 +199,8 @@ const (
 
 func projects(context.Context) ([]peers.Project, error) {
 	return []peers.Project{
-		{Slug: ProjectSlug, Name: "Contract"},
-		{Slug: "qits", Name: "The platform"},
+		{Slug: ProjectSlug, Name: "Contract", ID: ProjectID},
+		{Slug: "qits", Name: "The platform", ID: PlatformID},
 	}, nil
 }
 

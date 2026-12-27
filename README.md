@@ -64,10 +64,17 @@ and `permit.go`; the environment is `QITS_ENVIRONMENT`):
 | that of `qits-system-go` | its own name, and any other in metrics that all start with `container.memory.` |
 | `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
 | `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | that workspace; the token's four attributes replace the sender's |
-| `qits:agent` without them, such as an agent's own | nothing: 403 |
+| `qits:agent` whose claim `workspace` is usable and that has no claim `project` (absent, null or blank) | the same; the project's UUID is asked of qits-projects by the slug |
+| `qits:agent` with anything else, such as an agent's own | nothing: 403 |
 | any other, such as a person's or a release step's | nothing: 403 |
 
 While qits-idp cannot be asked about a token, the answer is 503.
+
+The UUID by the slug comes from the project list, which is kept for a minute, and longer while
+qits-projects does not answer. A slug that is not in it is asked for again, at most once a minute; when
+qits-projects does not know it, the answer is 403. While it cannot be asked, a slug never seen gets 503:
+a sender tries that again, and pauses for ten minutes on a 403. A project keeps its slug when it is
+renamed.
 
 A resource that the token may not write is refused and the rest is taken; the answer is an OTLP partial
 success that says what the token may write. So is one with `qits.workspace.id` or

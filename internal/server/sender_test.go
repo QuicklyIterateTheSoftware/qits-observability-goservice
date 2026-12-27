@@ -21,6 +21,7 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
@@ -94,6 +95,9 @@ func TestWhoSends(t *testing.T) {
 		for _, on := range []bool{true, false} {
 			d := depsOf(env)
 			d.WorkspaceIngest = on
+			d.Projects = func(context.Context) ([]peers.Project, error) {
+				return []peers.Project{{Slug: "contract", ID: testkit.ProjectID}}, nil
+			}
 			d.Forwarder = telemetry.NewOtelForwarder(up.url, nil)
 			h := server.New(d)
 			if gated {
@@ -117,7 +121,17 @@ func TestWhoSends(t *testing.T) {
 				"an admin's workspace": {mint(names(testkit.ProjectID, own), "qits:agent", "qits:admin-agent"), workspace},
 				"an agent":             {mint(map[string]any{"context_kind": "named-agent", "project": testkit.ProjectID}, "qits:agent"), refused(http.StatusForbidden)},
 				"a desk":               {mint(map[string]any{"project": testkit.ProjectID}, "qits:agent", "qits:desk", "qits:desk-admin"), refused(http.StatusForbidden)},
-				"no project":           {mint(names(nil, own), "qits:agent"), refused(http.StatusForbidden)},
+				"no project":           {mint(map[string]any{"context_kind": "workspace", "workspace": own}, "qits:agent"), workspace},
+				"project null":         {mint(names(nil, own), "qits:agent"), workspace},
+				"a blank project":      {mint(names(" ", own), "qits:agent"), workspace},
+				"a list of projects":   {mint(names([]string{testkit.ProjectID}, own), "qits:agent"), refused(http.StatusForbidden)},
+				"an empty list":        {mint(names([]string{}, own), "qits:agent"), refused(http.StatusForbidden)},
+				"a number":             {mint(names(7, own), "qits:agent"), refused(http.StatusForbidden)},
+				"every project":        {mint(names("*", own), "qits:agent"), refused(http.StatusForbidden)},
+				"an unknown slug":      {mint(names(nil, "nobody/shop/ws-7"), "qits:agent"), refused(http.StatusForbidden)},
+				"a slug in upper case": {mint(names(nil, "CONTRACT/shop/ws-7"), "qits:agent"), refused(http.StatusForbidden)},
+				"a slug alone":         {mint(names(nil, "contract"), "qits:agent"), refused(http.StatusForbidden)},
+				"neither":              {mint(map[string]any{"context_kind": "workspace"}, "qits:agent"), refused(http.StatusForbidden)},
 				"a project's slug":     {mint(names("contract", own), "qits:agent"), refused(http.StatusForbidden)},
 				"a list of workspaces": {mint(names(testkit.ProjectID, []string{own}), "qits:agent"), refused(http.StatusForbidden)},
 				"another form":         {mint(names(testkit.ProjectID, "ws-7"), "qits:agent"), refused(http.StatusForbidden)},
