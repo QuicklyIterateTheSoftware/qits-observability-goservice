@@ -19,7 +19,7 @@
           "packageName": "qits/contract-suite-app",
           "packageType": "docker",
           "projectId": "contract",
-          "repoId": "00000000-0000-4000-8000-000000000002",
+          "repoId": "00000000-0000-4000-8000-000000000001",
           "repoName": "contract-suite-app",
           "version": "2026.1208.170000"
         },
