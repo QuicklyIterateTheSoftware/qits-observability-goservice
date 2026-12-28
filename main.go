@@ -38,12 +38,14 @@ import (
 
 const Publisher = "qits-observability-goservice"
 
-func main() { os.Exit(start()) }
+func main() { os.Exit(start(nil)) }
 
-func start() int {
+// start runs the service until SIGINT or SIGTERM and returns its exit code.
+// listening, when set, is told the bound addresses.
+func start(listening func(plain, secure net.Addr)) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	stopHangups := ignoreHangups(slog.Default())
-	err := run(ctx, nil)
+	err := run(ctx, listening)
 	stopHangups()
 	stop()
 	if err != nil {

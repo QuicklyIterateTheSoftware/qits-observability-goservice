@@ -311,7 +311,7 @@ func preCreate(t *testing.T, dsn, sql string) {
 func TestStartReportsFailure(t *testing.T) {
 	serviceEnv(t)
 	t.Setenv("QITS_RESOURCE_IDP_CLIENT_ID", "")
-	if code := start(); code != 1 {
+	if code := start(nil); code != 1 {
 		t.Fatalf("start = %d, want 1", code)
 	}
 }
@@ -319,26 +319,27 @@ func TestStartReportsFailure(t *testing.T) {
 // start stops on SIGTERM and answers 0.
 func TestStartStopsOnSIGTERM(t *testing.T) {
 	serviceEnv(t)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	listening := make(chan string, 1)
+	done := make(chan int, 1)
+	go func() { done <- start(func(plain, _ net.Addr) { listening <- plain.String() }) }()
+	// Listening comes after start's signal handler is installed, so the
+	// SIGTERM below reaches it rather than ending the test binary.
+	var addr string
+	select {
+	case addr = <-listening:
+	case code := <-done:
+		t.Fatalf("start returned %d before it listened", code)
+	case <-time.After(10 * time.Second):
+		t.Fatal("start never listened")
+	}
+	res, err := http.Get("http://" + addr + "/observability/q/health/started")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := l.Addr().String()
-	l.Close()
-	t.Setenv("QITS_ADDR", addr)
-
-	done := make(chan int, 1)
-	go func() { done <- start() }()
-	// Listening comes after start's signal handler is installed, so the
-	// SIGTERM below reaches it rather than ending the test binary.
-	waitFor(t, "start to listen", func() bool {
-		res, err := http.Get("http://" + addr + "/observability/q/health/started")
-		if err != nil {
-			return false
-		}
-		res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	})
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the health path answered %d, want 200", res.StatusCode)
+	}
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
