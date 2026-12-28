@@ -21,3 +21,6 @@ update_order: start-first
 memory: 256m
 
 resources: postgresql:db, postgresql:eventstream:qits_observability_goservice_eventstream, idp:client
+
+rollback_floor: 2026.1226.134833
+rollback_floor_reason: qits-events refuses events without declared retention (qits-5391) and drops them
