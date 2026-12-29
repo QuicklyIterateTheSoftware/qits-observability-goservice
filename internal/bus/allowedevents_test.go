@@ -13,7 +13,7 @@ import (
 func TestWhatMayGoOnQitsEvents(t *testing.T) {
 	eventrule.Check(t, eventKeep, map[string]eventrule.Event{
 		issues.EventErrorIssueOpened:    {Kind: eventrule.Request, ActedOnBy: "qits-projects, which tells the desk of a new error"},
-		issues.EventErrorIssueRegressed: {Kind: eventrule.Request, ActedOnBy: "nobody found: qits-projects leaves it out on purpose"},
+		issues.EventErrorIssueRegressed: {Kind: eventrule.Request, ActedOnBy: "no code, and it stays (qits-5603): only it tells whoever waits on whether a fix held that the error is back"},
 		rules.EventRuleStateChanged: {Kind: eventrule.Outcome, ActedOnBy: "the web app, which shows a person that a rule went off or is well again",
 			States: eventrule.ValuesOf(t, "../apigen", "MetricRuleState")},
 	})
