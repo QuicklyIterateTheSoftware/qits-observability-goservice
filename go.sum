@@ -131,8 +131,8 @@ qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051 h1:lG8V3lSWyi
 qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051/go.mod h1:V/Z7eXkfc4sVznSSRCocEla7gf+FGaWOh5FYpZ4brI8=
 qits.wohlben.eu/qits-events-golden-masters v0.20261228.192007 h1:srAicRDAlIymGLlK/8sej6//iCJ72jCgPB4ZCUPbBX8=
 qits.wohlben.eu/qits-events-golden-masters v0.20261228.192007/go.mod h1:63U4qV78NoZxodyN6ioFLoLXDfAo/CvxBmb8iYvWYT0=
-qits.wohlben.eu/qits-eventstream-golib v0.20261229.12019 h1:2DX8FYJL2M6Tpp8kQX4vTGLo3OgITf0da5hcGfE29e0=
-qits.wohlben.eu/qits-eventstream-golib v0.20261229.12019/go.mod h1:DYBnTHrDXa2VN7tRlmqGYL+RU06dQHd6BKApxw5jdOo=
+qits.wohlben.eu/qits-eventstream-golib v0.20261229.91918 h1:tMuupFX1lIAH5HErEEs7V0dx3dZ5ZdLvVT6gcMzDQK4=
+qits.wohlben.eu/qits-eventstream-golib v0.20261229.91918/go.mod h1:DYBnTHrDXa2VN7tRlmqGYL+RU06dQHd6BKApxw5jdOo=
 qits.wohlben.eu/qits-githost-golden-masters v0.20261228.201826 h1:O3sqkQT4U3j5WmqhHQlkH8hp6+cvpuj2FI7IrcuwH+g=
 qits.wohlben.eu/qits-githost-golden-masters v0.20261228.201826/go.mod h1:4J1X4u2pCFRMZ0G6jizptH9cMVMBrfjPFcZJrH7OtZM=
 qits.wohlben.eu/qits-idp-golden-masters v0.20261228.175516 h1:dYNmyJpEPIUcOKQ9xNFnkTRkj5LaOabCftYOntKVBwg=
@@ -141,5 +141,5 @@ qits.wohlben.eu/qits-integrations-golib v0.20261229.12051 h1:3/Kmb2TQ51gPsHVIqxN
 qits.wohlben.eu/qits-integrations-golib v0.20261229.12051/go.mod h1:CiStfu4z1L5qd0bX8GjnmAMLw02/eXVjGk9Mw6HN9X4=
 qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261228.194315 h1:2X60pSJWzBVjDOQyV5PnjDQjRdpCZlzSBrkYRtjNeR4=
 qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261228.194315/go.mod h1:TK3Kb+0pNOmi3qmuuzIhzm0aQ5oRnPSs8rkA1qwRlMc=
-qits.wohlben.eu/qits-release-golden-masters v0.20261228.213918 h1:uBaDJIZDdnLB4s8vdspD/D2I9fO0/Z9F70tzm9/3fVg=
-qits.wohlben.eu/qits-release-golden-masters v0.20261228.213918/go.mod h1:JMMGWRRDEzylo8OPoTt4WH3gcuG+eOiZZTXpGRVDBYw=
+qits.wohlben.eu/qits-release-golden-masters v0.20261229.34102 h1:C2RgxkiZrk1uiFVLyvIpoFDRYHlwbmdV9O7PUCW3Epo=
+qits.wohlben.eu/qits-release-golden-masters v0.20261229.34102/go.mod h1:JMMGWRRDEzylo8OPoTt4WH3gcuG+eOiZZTXpGRVDBYw=
