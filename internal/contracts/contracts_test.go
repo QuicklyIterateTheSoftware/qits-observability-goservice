@@ -22,6 +22,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	projectsgoldenmasters "qits.wohlben.eu/qits-projects-goservice-golden-masters"
+	systemgoldenmasters "qits.wohlben.eu/qits-system-golden-masters"
 
 	"qits.wohlben.eu/qits-observability-goservice/internal/bus"
 	"qits.wohlben.eu/qits-observability-goservice/internal/peers"
@@ -173,6 +174,7 @@ func TestConsumerPacts(t *testing.T) {
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	githostGM := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
 	projectsGM := contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-goservice")
+	systemGM := contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice")
 
 	githostPact := githostGM.Pact(t, "qits-observability-goservice", nil,
 		contracts.GoldenRow{
@@ -357,6 +359,25 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		},
 	)
 
+	systemPact := systemGM.Pact(t, "qits-observability-goservice", nil,
+		contracts.GoldenRow{
+			Trigger:     contracts.OnOperation("listTelemetrySources"),
+			State:       "a declared target",
+			OperationID: "listTargets",
+			Client:      "internal/peers.SystemTargets.Targets",
+			Consumes:    []string{"[].id", "[].name"},
+			AnyLength:   []string{"$"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				client := &peers.SystemTargets{BaseURL: base + "/system/api", Client: http.DefaultClient}
+				list, err := client.Targets(ctx)
+				if err == nil && len(list) == 0 {
+					return fmt.Errorf("expected at least one target, got 0")
+				}
+				return err
+			},
+		},
+	)
+
 	own := []contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
 			Discover:          auth.PactDiscover,
@@ -383,6 +404,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		}),
 		githostPact,
 		projectsPact,
+		systemPact,
 	}
 	// The events the three durable listeners read (qits-5245).
 	return contracts.Merge(t, append(own, listenerPacts(t)...)...)

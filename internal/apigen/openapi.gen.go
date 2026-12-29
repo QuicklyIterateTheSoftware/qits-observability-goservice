@@ -371,9 +371,14 @@ type TelemetryMetricSeriesPoint struct {
 // _workspace/<project>/<repository>/ws-<id>; what the programs in it sent has a bucket of its
 // own, with /programs at the end, which only the key finds.
 type TelemetrySource struct {
-	Key   string              `json:"key"`
-	Kind  TelemetrySourceKind `json:"kind"`
-	Label string              `json:"label"`
+	// The bucket identifier passed back to the source parameter. For a target runner's logs, this
+	// stays _service/qits-target-<UUID> because a target's name can be changed or reused.
+	Key  string              `json:"key"`
+	Kind TelemetrySourceKind `json:"kind"`
+	// Human-readable label for the bucket. For a live target runner's logs, this is
+	// qits-target-<name>; it falls back to qits-target-<UUID> when the target no longer exists or
+	// qits-system cannot be reached.
+	Label string `json:"label"`
 	// The name alone of a workspace's repository, which the parameter repositoryId takes; the
 	// parameters never find the bucket of its programs; null when the bucket is no workspace's
 	RepoName *string `json:"repoName"`

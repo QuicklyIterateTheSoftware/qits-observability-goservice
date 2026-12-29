@@ -740,10 +740,15 @@ components:
       properties:
         key:
           type: string
+          description: "The bucket identifier passed back to the source parameter. For a target runner's logs,
+            this stays _service/qits-target-<UUID> because a target's name can be changed or reused."
         kind:
           $ref: "#/components/schemas/TelemetrySourceKind"
         label:
           type: string
+          description: "Human-readable label for the bucket. For a live target runner's logs, this is
+            qits-target-<name>; it falls back to qits-target-<UUID> when the target no longer exists or
+            qits-system cannot be reached."
         repoName:
           type: [string, "null"]
           description: "The name alone of a workspace's repository, which the parameter repositoryId takes; the parameters

@@ -32,6 +32,11 @@ const (
 	slugLimit = 10 * time.Second
 	// slugsHeld is how many ids are kept with their slug, and as many without.
 	slugsHeld = 1000
+	// targetsKept is how long the target id-to-name map is kept.
+	targetsKept = time.Minute
+	// targetsPause is how long source labels go without target names after
+	// qits-system did not answer.
+	targetsPause = 30 * time.Second
 )
 
 var (
@@ -48,6 +53,7 @@ var (
 type names struct {
 	projects func(context.Context) ([]peers.Project, error) // nil: this process does not know qits-projects
 	slug     func(ctx context.Context, id string) (string, error)
+	targets  func(context.Context) ([]peers.Target, error) // nil: this process does not know qits-system
 	rules    *rules.Service
 	now      func() time.Time
 	asking   singleflight.Group // the calls for a slug, by id
@@ -63,6 +69,13 @@ type names struct {
 	listing  singleflight.Group
 	nobodys  map[string]time.Time // a slug that no project has, and when that was said
 	unlisted time.Time            // when the list could not be read, zero after it was
+
+	// Target id-to-name lookup for /observability/api/telemetry/sources labels.
+	targetsFlight singleflight.Group
+	targetsMu     sync.Mutex
+	targetNames   map[string]string // lower-case target id to name
+	targetsReadAt time.Time
+	targetsFailed time.Time
 }
 
 // refusal is why an id leads nowhere.
@@ -433,4 +446,90 @@ func (n *names) shown(ctx context.Context, list ...rules.MetricRule) []apigen.Me
 		out[i] = rules.DtoOf(r, slug)
 	}
 	return out
+}
+
+const targetServiceKeyPrefix = "_service/" + targetPrefix
+
+// labelTargets rewrites the label of any _service/qits-target-<UUID> bucket to
+// qits-target-<name> when the target is known in qits-system. Its key is left
+// unchanged. Deleted targets and qits-system outages keep qits-target-<UUID>.
+func (n *names) labelTargets(ctx context.Context, sources []apigen.TelemetrySource) {
+	if n == nil || n.targets == nil || len(sources) == 0 {
+		return
+	}
+	hasTarget := false
+	for _, s := range sources {
+		if id, ok := strings.CutPrefix(s.Key, targetServiceKeyPrefix); ok && uuidForm.MatchString(id) {
+			hasTarget = true
+			break
+		}
+	}
+	if !hasTarget {
+		return
+	}
+	byID := n.targetsSoon(ctx)
+	if len(byID) == 0 {
+		return
+	}
+	for i := range sources {
+		id, ok := strings.CutPrefix(sources[i].Key, targetServiceKeyPrefix)
+		if !ok || !uuidForm.MatchString(id) {
+			continue
+		}
+		if name := byID[strings.ToLower(id)]; name != "" {
+			sources[i].Label = targetPrefix + name
+		}
+	}
+}
+
+// targetsSoon returns the cached target id-to-name map, refreshing it from
+// qits-system when stale unless a recent failure paused retries.
+func (n *names) targetsSoon(ctx context.Context) map[string]string {
+	n.targetsMu.Lock()
+	held, readAt, failed := n.targetNames, n.targetsReadAt, n.targetsFailed
+	now := n.now()
+	fresh := !readAt.IsZero() && now.Sub(readAt) < targetsKept
+	paused := !failed.IsZero() && now.Sub(failed) < targetsPause
+	n.targetsMu.Unlock()
+	if fresh || paused {
+		return held
+	}
+
+	waitCtx, cancel := context.WithTimeout(ctx, slugWait)
+	defer cancel()
+	answer := n.targetsFlight.DoChan("", func() (any, error) {
+		callCtx, callCancel := context.WithTimeout(context.WithoutCancel(ctx), slugLimit)
+		defer callCancel()
+		list, err := n.targets(callCtx)
+		n.targetsMu.Lock()
+		defer n.targetsMu.Unlock()
+		if err != nil {
+			n.targetsFailed = n.now()
+			return n.targetNames, err
+		}
+		next := make(map[string]string, len(list))
+		for _, t := range list {
+			if id := strings.ToLower(strings.TrimSpace(t.ID)); id != "" && strings.TrimSpace(t.Name) != "" {
+				next[id] = strings.TrimSpace(t.Name)
+			}
+		}
+		n.targetNames = next
+		n.targetsReadAt = n.now()
+		n.targetsFailed = time.Time{}
+		return next, nil
+	})
+	select {
+	case a := <-answer:
+		if m, ok := a.Val.(map[string]string); ok {
+			return m
+		}
+		return held
+	case <-waitCtx.Done():
+		if errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+			n.targetsMu.Lock()
+			n.targetsFailed = n.now()
+			n.targetsMu.Unlock()
+		}
+		return held
+	}
 }

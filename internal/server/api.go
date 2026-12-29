@@ -141,6 +141,7 @@ func (a *api) ListTelemetrySources(ctx context.Context, _ apigen.ListTelemetrySo
 	if err != nil {
 		return none, &failure{"listTelemetrySources", "failed listing sources", err}
 	}
+	a.named.labelTargets(ctx, sources)
 	return apigen.ListTelemetrySources200(apigen.ListTelemetrySourcesResponse{Sources: sources}), nil
 }
 
