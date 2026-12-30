@@ -699,7 +699,7 @@ func (s *Service) ReconcileIssues(ctx context.Context) (opened, resolved, failed
 	for _, r := range all {
 		if r.State == apigen.MetricRuleStateCrit && r.OpenIssue == nil {
 			title := fmt.Sprintf("%s: %s is CRIT", r.RepoName, r.RuleID)
-			desc := formatIssueDescription(r, s.BoardURL)
+			desc := formatIssueDescription(r)
 			qid, err := s.Desk.Open(ctx, r.ProjectID, title, desc)
 			if err != nil {
 				s.Log.Warn("failed filing CRIT metric rule issue", "ruleId", r.RuleID, "error", err)
@@ -785,11 +785,11 @@ func (s *Service) closeIssue(ctx context.Context, issueID, comment, reason strin
 	return true
 }
 
-// formatIssueDescription ends with the link to the rule's page in the web app, the
-// repository by its name (qits-4895). A rename does not reach an issue that is open
-// already: its link keeps the old name, which no rule has any more.
-func formatIssueDescription(r MetricRule, boardURL string) string {
-	link := fmt.Sprintf("%s/projects/%s/observability/rules/%s/%s", boardURL, r.ProjectID, url.PathEscape(r.RepoName), r.RuleID)
+// formatIssueDescription ends with the relative Markdown link to the rule's page in the web app,
+// the repository by its name (qits-4895). A rename does not reach an issue that is open already:
+// its link keeps the old name, which no rule has any more.
+func formatIssueDescription(r MetricRule) string {
+	link := fmt.Sprintf("[Open rule](/projects/%s/observability/rules/%s/%s)", url.PathEscape(r.ProjectID), url.PathEscape(r.RepoName), url.PathEscape(r.RuleID))
 	side := "above"
 	if r.Definition.EffectiveDirection() == DirectionBelow {
 		side = "below"
@@ -813,11 +813,12 @@ func formatIssueDescription(r MetricRule, boardURL string) string {
 	if r.Definition.Description != nil && strings.TrimSpace(*r.Definition.Description) != "" {
 		what = strings.Join(strings.Fields(*r.Definition.Description), " ") + ": "
 	}
+	plain := fmt.Sprintf("%s over %s is %s (%s).", agg, win, val, thresholds)
 	candidates := []string{
 		fmt.Sprintf("%s%s of %s over %s is %s, %s %s.%s %s", what, agg, metric, win, val, side, thresholds, ver, link),
 		fmt.Sprintf("%s%s over %s is %s (%s).%s %s", what, agg, win, val, thresholds, ver, link),
-		fmt.Sprintf("%s over %s is %s (%s).%s %s", agg, win, val, thresholds, ver, link),
-		fmt.Sprintf("%s over %s is %s (%s). %s", agg, win, val, thresholds, link),
+		fmt.Sprintf("%s%s %s", plain, ver, link),
+		fmt.Sprintf("%s %s", plain, link),
 	}
 	for _, c := range candidates {
 		if len([]rune(c)) <= issueDescriptionLimit {
@@ -827,18 +828,19 @@ func formatIssueDescription(r MetricRule, boardURL string) string {
 	if len([]rune(link)) <= issueDescriptionLimit {
 		room := issueDescriptionLimit - len([]rune(link)) - 2
 		if room > 0 {
-			head := []rune(candidates[len(candidates)-1])
+			head := []rune(plain)
 			if len(head) > room {
 				head = head[:room]
 			}
 			return strings.TrimSpace(string(head)) + "… " + link
 		}
+		return link
 	}
-	runes := []rune(link)
+	runes := []rune(plain)
 	if len(runes) > issueDescriptionLimit {
-		return string(runes[:issueDescriptionLimit])
+		return string(runes[:issueDescriptionLimit-1]) + "…"
 	}
-	return link
+	return plain
 }
 
 func formatValText(v *float64) string {

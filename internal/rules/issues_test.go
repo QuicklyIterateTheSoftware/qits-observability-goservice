@@ -133,7 +133,7 @@ func TestIssuesCritRuleGetsOneIssueAndNeverASecond(t *testing.T) {
 	if o.projectID != issProject || o.title != "qits-ruled-service: api-latency-p95 is CRIT" {
 		t.Fatalf("opened: %+v", o)
 	}
-	link := issBoard + "/projects/" + issProject + "/observability/rules/qits-ruled-service/api-latency-p95"
+	link := "[Open rule](/projects/" + issProject + "/observability/rules/qits-ruled-service/api-latency-p95)"
 	for _, want := range []string{"is 1.25", "crit 1", issVersion} {
 		if !strings.Contains(o.description, want) {
 			t.Errorf("description lacks %q: %s", want, o.description)
@@ -305,19 +305,18 @@ func TestIssuesWithoutADeskDoNothing(t *testing.T) {
 func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 	f := newIssueFixture(t)
 	n := 0
-	describe := func(board, version string, def rules.Definition, value *float64) (string, string) {
+	describe := func(version string, def rules.Definition, value *float64) (string, string) {
 		t.Helper()
 		n++
 		repo := "00000000-0000-4000-8000-0000000001" + string(rune('0'+n/10)) + string(rune('0'+n%10))
 		b := newBook(t, f.st, repo, version)
-		f.svc.BoardURL = board
 		b.putDef(def, apigen.MetricRuleStateCrit, value, nil, issT0)
 		before := len(f.desk.opened)
 		f.reconcile()
 		if len(f.desk.opened) != before+1 {
 			t.Fatalf("no issue opened for %s", repo)
 		}
-		link := board + "/projects/" + issProject + "/observability/rules/qits-ruled-service/" + def.ID
+		link := "[Open rule](/projects/" + issProject + "/observability/rules/qits-ruled-service/" + def.ID + ")"
 		return f.desk.opened[len(f.desk.opened)-1].description, link
 	}
 	within := func(name, desc, link string) {
@@ -330,7 +329,7 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 		}
 	}
 
-	plain, link := describe(issBoard, issVersion, issDef("api-latency-p95"), f64Ptr(1.25))
+	plain, link := describe(issVersion, issDef("api-latency-p95"), f64Ptr(1.25))
 	within("plain", plain, link)
 	if !strings.HasPrefix(plain, "invoice API p95 latency: p95 of http.server.request.duration over 5m is 1.25, above crit 1, warn 0.5") {
 		t.Errorf("plain: %s", plain)
@@ -338,7 +337,7 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 
 	long := issDef("r")
 	long.Description = strPtr(strings.Repeat("x", 400))
-	desc, link := describe(issBoard, issVersion, long, f64Ptr(1))
+	desc, link := describe(issVersion, long, f64Ptr(1))
 	within("long description", desc, link)
 	if !strings.HasPrefix(desc, "p95 over 5m is 1 (crit 1, warn 0.5). Released "+issVersion+".") {
 		t.Errorf("long description: %s", desc)
@@ -346,41 +345,41 @@ func TestIssuesDescriptionStaysWithinTheLimitAndKeepsTheLink(t *testing.T) {
 
 	longMetric := issDef("r")
 	longMetric.Metric = strPtr(strings.Repeat("m", 200))
-	desc, link = describe(issBoard, issVersion, longMetric, nil)
+	desc, link = describe(issVersion, longMetric, nil)
 	within("long metric", desc, link)
 	if !strings.HasPrefix(desc, "invoice API p95 latency: p95 over 5m is no value (crit 1, warn 0.5).") {
 		t.Errorf("long metric: %s", desc)
 	}
 
 	longVersion := "2026.1210." + strings.Repeat("1", 200)
-	desc, link = describe(issBoard, longVersion, long, f64Ptr(1))
+	desc, link = describe(longVersion, long, f64Ptr(1))
 	within("long version", desc, link)
 	if strings.Contains(desc, "Released") || !strings.HasPrefix(desc, "p95 over 5m is 1 (crit 1, warn 0.5). ") {
 		t.Errorf("long version: %s", desc)
 	}
 
-	// A board URL so long that only a cut head fits before the link.
-	below := issDef("r")
+	// A rule ID so long that only a cut head fits before the link.
+	below := issDef(strings.Repeat("b", 190))
 	below.Direction = strPtr("below")
 	below.Warn, below.Crit = f64Ptr(2), f64Ptr(1)
-	longBoard := "https://" + strings.Repeat("b", 182)
-	desc, link = describe(longBoard, issVersion, below, f64Ptr(0.5))
-	within("long board", desc, link)
+	desc, link = describe(issVersion, below, f64Ptr(0.5))
+	within("long rule id", desc, link)
 	if !strings.Contains(desc, "… ") {
-		t.Errorf("long board: %s", desc)
+		t.Errorf("long rule id: %s", desc)
 	}
 
 	// A link that leaves no room for a head is the description on its own.
-	noRoom := "https://" + strings.Repeat("c", 280-len(link)+len(longBoard)-8-1)
-	desc, link = describe(noRoom, issVersion, long, f64Ptr(1))
+	prefixLen := len("[Open rule](/projects/" + issProject + "/observability/rules/qits-ruled-service/)")
+	noRoom := issDef(strings.Repeat("c", 280-prefixLen-1))
+	desc, link = describe(issVersion, noRoom, f64Ptr(1))
 	if desc != link || utf8.RuneCountInString(desc) > 280 {
 		t.Errorf("no room (%d): %s", utf8.RuneCountInString(link), desc)
 	}
 
-	// A link longer than the limit is cut to it.
-	huge := "https://" + strings.Repeat("h", 400)
-	desc, link = describe(huge, issVersion, long, f64Ptr(1))
-	if utf8.RuneCountInString(desc) != 280 || !strings.HasPrefix(link, desc) {
+	// A link longer than the limit is omitted rather than chopped mid-link.
+	huge := issDef(strings.Repeat("h", 300))
+	desc, _ = describe(issVersion, huge, f64Ptr(1))
+	if utf8.RuneCountInString(desc) > 280 || strings.Contains(desc, "[Open rule](") {
 		t.Errorf("huge: %s", desc)
 	}
 }
