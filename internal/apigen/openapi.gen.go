@@ -144,8 +144,14 @@ type MemoryDayDto struct {
 // ContainerUsageResponse: What containers use now (nodes-146), and those that ended within 24
 // hours. A null amount is not known, never 0.
 type ContainerUsageResponse struct {
-	At     time.Time       `json:"at"`
-	Owners []UsageOwnerDto `json:"owners"`
+	At time.Time `json:"at"`
+	// When a node last reported, whatever was asked for. Null when none did for 24 hours: then an
+	// owner without containers says nothing.
+	MeasuredAt *time.Time `json:"measuredAt"`
+	// The caller is bound to a project and is told of deployments only: a workspace that is
+	// missing here may well use something.
+	DeploymentsOnly bool            `json:"deploymentsOnly"`
+	Owners          []UsageOwnerDto `json:"owners"`
 	// The nodes that the containers of this answer run on.
 	Nodes []UsageNodeDto `json:"nodes"`
 	Total UsageDto       `json:"total"`
@@ -156,6 +162,9 @@ type UsageDto struct {
 	// How many of the containers run and were read within 5 minutes. The amounts of now are of
 	// these.
 	Running int32 `json:"running"`
+	// How many more ran when they were last read, on a node that was not heard of for 5 minutes.
+	// No amount of now has them.
+	Silent int32 `json:"silent"`
 	// memory.current, with the page cache.
 	UsageBytes *int64 `json:"usageBytes"`
 	// container.memory.anon: what a limit is judged by.
@@ -188,19 +197,73 @@ type UsageOwnerDto struct {
 	Kind string `json:"kind"`
 	// The application; ws-<number>; the release request; a name for people. An agent has no
 	// container of its own: ask for its workspace.
-	ID         string              `json:"id"`
-	Use        UsageDto            `json:"use"`
+	ID  string   `json:"id"`
+	Use UsageDto `json:"use"`
+	// The sums of each version of a deployment, the newest first. Empty for other kinds.
+	Versions   []UsageVersionDto   `json:"versions"`
 	Containers []UsageContainerDto `json:"containers"`
+}
+
+// UsageVersionDto is the document's schema.
+type UsageVersionDto struct {
+	Version *string  `json:"version"`
+	Use     UsageDto `json:"use"`
+}
+
+// UsageContainerState: silent: it ran when it was last read, at seenAt, and its node was not
+// heard of since. It may still run.
+type UsageContainerState struct{ isUsageContainerState string }
+
+// The values of UsageContainerState. There are no others: the zero UsageContainerState is no value, and is not written.
+var (
+	UsageContainerStateRunning = UsageContainerState{"running"}
+	UsageContainerStateSilent  = UsageContainerState{"silent"}
+	UsageContainerStateEnded   = UsageContainerState{"ended"}
+)
+
+// ParseUsageContainerState is the UsageContainerState that s names, or an *apicall.EnumError.
+func ParseUsageContainerState(s string) (UsageContainerState, error) {
+	switch s {
+	case "running":
+		return UsageContainerStateRunning, nil
+	case "silent":
+		return UsageContainerStateSilent, nil
+	case "ended":
+		return UsageContainerStateEnded, nil
+	}
+	return UsageContainerState{}, &apicall.EnumError{Enum: "UsageContainerState", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero UsageContainerState.
+func (e UsageContainerState) String() string { return e.isUsageContainerState }
+
+// IsZero reports whether e is no value.
+func (e UsageContainerState) IsZero() bool { return e == UsageContainerState{} }
+
+// MarshalText refuses the zero UsageContainerState.
+func (e UsageContainerState) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "UsageContainerState"}
+	}
+	return []byte(e.isUsageContainerState), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *UsageContainerState) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseUsageContainerState(string(text))
+	return err
 }
 
 // UsageContainerDto is the document's schema.
 type UsageContainerDto struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Node        string    `json:"node"`
-	Version     *string   `json:"version"`
-	Running     bool      `json:"running"`
-	FirstSeenAt time.Time `json:"firstSeenAt"`
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Node    string  `json:"node"`
+	Version *string `json:"version"`
+	// state is running.
+	Running     bool                `json:"running"`
+	State       UsageContainerState `json:"state"`
+	FirstSeenAt time.Time           `json:"firstSeenAt"`
 	// When it was last read.
 	SeenAt time.Time `json:"seenAt"`
 	Use    UsageDto  `json:"use"`

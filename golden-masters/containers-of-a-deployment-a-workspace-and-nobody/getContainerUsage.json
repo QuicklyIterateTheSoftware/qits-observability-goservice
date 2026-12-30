@@ -1,11 +1,14 @@
 {
   "at": "2026-01-01T00:00:00Z",
+  "measuredAt": "2026-01-01T00:00:00Z",
+  "deploymentsOnly": false,
   "owners": [
     {
       "kind": "deployment",
       "id": "qits-example",
       "use": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 180000000,
         "workingSetBytes": 120000000,
         "inUseBytes": 140000000,
@@ -21,6 +24,29 @@
         "diskReadBytes": 1048576,
         "diskWriteBytes": 2097152
       },
+      "versions": [
+        {
+          "version": "2026.1231.120000",
+          "use": {
+            "running": 1,
+            "silent": 0,
+            "usageBytes": 180000000,
+            "workingSetBytes": 120000000,
+            "inUseBytes": 140000000,
+            "limitBytes": 268435456,
+            "peakBytes": 210000000,
+            "workingSetPeakBytes": 130000000,
+            "inUsePeakBytes": 150000000,
+            "oomKills": 0,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": 1048576,
+            "diskWriteBytes": 2097152
+          }
+        }
+      ],
       "containers": [
         {
           "id": "c1",
@@ -28,10 +54,12 @@
           "node": "alpha",
           "version": "2026.1231.120000",
           "running": true,
+          "state": "running",
           "firstSeenAt": "2026-01-01T00:00:00Z",
           "seenAt": "2026-01-01T00:00:00Z",
           "use": {
             "running": 1,
+            "silent": 0,
             "usageBytes": 180000000,
             "workingSetBytes": 120000000,
             "inUseBytes": 140000000,
@@ -55,6 +83,7 @@
       "id": "qits-1",
       "use": {
         "running": 0,
+        "silent": 0,
         "usageBytes": null,
         "workingSetBytes": null,
         "inUseBytes": null,
@@ -70,6 +99,7 @@
         "diskReadBytes": null,
         "diskWriteBytes": null
       },
+      "versions": [],
       "containers": [
         {
           "id": "c3",
@@ -77,10 +107,12 @@
           "node": "beta",
           "version": null,
           "running": false,
+          "state": "ended",
           "firstSeenAt": "2026-01-01T00:00:00Z",
           "seenAt": "2026-01-01T00:00:00Z",
           "use": {
             "running": 0,
+            "silent": 0,
             "usageBytes": 360000000,
             "workingSetBytes": 300000000,
             "inUseBytes": 320000000,
@@ -104,6 +136,7 @@
       "id": "somebodys",
       "use": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 65000000,
         "workingSetBytes": 5000000,
         "inUseBytes": 25000000,
@@ -119,6 +152,7 @@
         "diskReadBytes": null,
         "diskWriteBytes": null
       },
+      "versions": [],
       "containers": [
         {
           "id": "c4",
@@ -126,10 +160,12 @@
           "node": "beta",
           "version": null,
           "running": true,
+          "state": "running",
           "firstSeenAt": "2026-01-01T00:00:00Z",
           "seenAt": "2026-01-01T00:00:00Z",
           "use": {
             "running": 1,
+            "silent": 0,
             "usageBytes": 65000000,
             "workingSetBytes": 5000000,
             "inUseBytes": 25000000,
@@ -153,6 +189,7 @@
       "id": "ws-7",
       "use": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 960000000,
         "workingSetBytes": 900000000,
         "inUseBytes": 920000000,
@@ -168,6 +205,7 @@
         "diskReadBytes": null,
         "diskWriteBytes": null
       },
+      "versions": [],
       "containers": [
         {
           "id": "c2",
@@ -175,10 +213,12 @@
           "node": "beta",
           "version": null,
           "running": true,
+          "state": "running",
           "firstSeenAt": "2026-01-01T00:00:00Z",
           "seenAt": "2026-01-01T00:00:00Z",
           "use": {
             "running": 1,
+            "silent": 0,
             "usageBytes": 960000000,
             "workingSetBytes": 900000000,
             "inUseBytes": 920000000,
@@ -211,6 +251,7 @@
       "diskWriteBytes": 20971520,
       "containers": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 180000000,
         "workingSetBytes": 120000000,
         "inUseBytes": 140000000,
@@ -239,6 +280,7 @@
       "diskWriteBytes": null,
       "containers": {
         "running": 2,
+        "silent": 0,
         "usageBytes": 1025000000,
         "workingSetBytes": 905000000,
         "inUseBytes": 945000000,
@@ -258,6 +300,7 @@
   ],
   "total": {
     "running": 3,
+    "silent": 0,
     "usageBytes": 1205000000,
     "workingSetBytes": 1025000000,
     "inUseBytes": 1085000000,

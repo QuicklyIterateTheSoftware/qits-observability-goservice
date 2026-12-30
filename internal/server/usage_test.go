@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -23,6 +24,7 @@ const usageBase = "/observability/api/memory/containers"
 // measured is a container as one of the samplers sends it.
 type measured struct {
 	id, service, kind, owner, node, state string
+	version                               string // 1 without one
 	at                                    time.Time
 	anon, peak, limit, kills, cpu         float64
 	disk                                  bool
@@ -30,7 +32,7 @@ type measured struct {
 
 func (m measured) metrics() *metricspb.ResourceMetrics {
 	res := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{attr("service.name", m.service), attr("container.id", m.id), attr("container.name", "box-"+m.id),
-		attr("container.state", m.state), attr("service.version", "1")}}
+		attr("container.state", m.state), attr("service.version", cmp.Or(m.version, "1"))}}
 	if m.kind != "" {
 		res.Attributes = append(res.Attributes, attr("host.name", m.node), attr("qits.owner.kind", m.kind), attr("qits.owner.id", m.owner))
 	}
@@ -108,7 +110,10 @@ func TestWhatContainersUse(t *testing.T) {
 	// A caller of one project does not learn of workspaces.
 	agent := as(t, env.URL, env.Idp.MintWith(t, "agent", map[string]any{"context_kind": "workspace", "project": testkit.ProjectID}, "qits:agent"))
 	eq(t, "owners for an agent", size(agent.ok(usageBase), "owners"), 1)
-	eq(t, "a workspace for an agent", size(agent.ok(usageBase+"?kind=workspace&id=ws-7"), "owners"), 0)
+	theirs := agent.ok(usageBase + "?kind=workspace&id=ws-7")
+	eq(t, "a workspace for an agent", size(theirs, "owners"), 0)
+	eq(t, "and it says so", at(theirs, "deploymentsOnly"), true)
+	eq(t, "a person is told of all", at(one, "deploymentsOnly"), false)
 }
 
 // The machine itself has what it uses beside the sum of its containers.
@@ -328,4 +333,66 @@ func compared(t *testing.T, from string, now time.Time, sent [2][]measured) stri
 		t.Fatal(err)
 	}
 	return log.String()
+}
+
+// A container that is not heard of has ended only when its node reported without it. While the node is away too, nobody knows, and the sum says that it is not in it.
+func TestSilentIsNotEnded(t *testing.T) {
+	env := testkit.Start(t)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	env.Clock.FixAt(now)
+	person := as(t, env.URL, env.Idp.Mint(t, "somebody", "qits:admin"))
+	eq(t, "measured, before any report", at(person.ok(usageBase), "measuredAt"), nil)
+	node := func(name string, when time.Time) {
+		m := gauge("node.memory.total", 8000)
+		m.GetGauge().DataPoints[0].TimeUnixNano = uint64(when.UnixNano())
+		svc(t, env, env.URL, "nodes-control").ingest("metrics", pb(metricsOf(&resourcepb.Resource{Attributes: []*commonpb.KeyValue{attr("host.name", name)}}, m)))
+	}
+	box := func(id, on string, anon float64) measured {
+		return measured{id: id, service: "shop", kind: "deployment", owner: "shop", node: on, state: "running", at: now, anon: anon, peak: anon, limit: 1000, cpu: 1}
+	}
+	sends(t, env, env.URL, "nodes-control", box("a", "alpha", 100), box("b", "beta", 200), box("c", "alpha", 400))
+	node("alpha", now)
+	node("beta", now)
+
+	later := now.Add(6 * time.Minute)
+	env.Clock.FixAt(later)
+	still := box("a", "alpha", 100)
+	still.at = later
+	sends(t, env, env.URL, "nodes-control", still)
+	node("alpha", later)
+
+	v := person.ok(usageBase + "?kind=deployment&id=shop")
+	shop := find(v, "id", "shop", "owners")
+	for id, want := range map[string]string{"a": "running", "b": "silent", "c": "ended"} {
+		c := find(shop, "id", id, "containers")
+		eq(t, id, at(c, "state"), want)
+		eq(t, id+" runs", at(c, "running"), want == "running")
+	}
+	eq(t, "running", at(shop, "use", "running"), 1)
+	eq(t, "silent", at(shop, "use", "silent"), 1)
+	eq(t, "the sum is without it", at(shop, "use", "workingSetBytes"), 100)
+	eq(t, "last heard of", at(find(shop, "id", "b", "containers"), "seenAt"), "2026-06-01T12:00:00Z")
+	eq(t, "measured", at(person.ok(usageBase+"?kind=workspace&id=ws-9"), "measuredAt"), "2026-06-01T12:06:00Z")
+}
+
+// Each version of a deployment has its own sum: a new one has no kill of the one before.
+func TestTheUseOfAVersion(t *testing.T) {
+	env := testkit.Start(t)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	env.Clock.FixAt(now)
+	box := func(id, version, state string, at time.Time, anon, kills float64) measured {
+		return measured{id: id, service: "shop", kind: "deployment", owner: "shop", version: version, node: "alpha", state: state, at: at, anon: anon, peak: anon, kills: kills}
+	}
+	sends(t, env, env.URL, "nodes-control", box("a", "9", "exited", now.Add(-time.Hour), 300, 2), box("b", "10", "running", now, 100, 0), box("c", "10", "running", now, 50, 0),
+		measured{id: "w", service: "nodes-containers", kind: "workspace", owner: "ws-7", node: "alpha", state: "running", at: now, anon: 1, peak: 1})
+	v := as(t, env.URL, env.Idp.Mint(t, "somebody", "qits:admin")).ok(usageBase)
+	shop := find(v, "id", "shop", "owners")
+	eq(t, "versions", size(shop, "versions"), 2)
+	eq(t, "the newest first", at(shop, "versions", 0, "version"), "10")
+	eq(t, "its use", at(shop, "versions", 0, "use", "workingSetBytes"), 150)
+	eq(t, "its kills", at(shop, "versions", 0, "use", "oomKills"), 0)
+	eq(t, "its highest", at(shop, "versions", 0, "use", "workingSetPeakBytes"), 105)
+	eq(t, "the kills of the one before", at(shop, "versions", 1, "use", "oomKills"), 2)
+	eq(t, "all kills", at(shop, "use", "oomKills"), 2)
+	eq(t, "a workspace has none", size(find(v, "id", "ws-7", "owners"), "versions"), 0)
 }

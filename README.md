@@ -80,7 +80,9 @@ renamed.
 **What containers use** (nodes-146, `internal/usage`). `nodes-control` reads memory, processor and disk of every container on
 every node, and sends them once a minute with whose each is (`qits.owner.kind` and `qits.owner.id`: a deployment, a
 workspace, a release, something else, or unknown). `GET /observability/api/memory/containers` (`qits observe containers`)
-has them by owner and summed by owner, node and all. There is one row per container, gone a day after its last reading;
+has them by owner and summed by owner, version of a deployment, node and all. A container without a reading for 5 minutes
+has `ended` only when its node reported without it since; while the node is away too it is `silent`, in no sum but counted
+beside it. `measuredAt` is null while no node reports at all. There is one row per container, gone a day after its last reading;
 none of it is a series of the metrics.
 
 `qits-system-go` measures the deployments' containers too, until it is retired. Only the readings of one of the two reach

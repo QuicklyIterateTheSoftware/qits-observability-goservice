@@ -1,11 +1,14 @@
 {
   "at": "2026-01-01T00:00:00Z",
+  "measuredAt": "2026-01-01T00:00:00Z",
+  "deploymentsOnly": false,
   "owners": [
     {
       "kind": "workspace",
       "id": "ws-7",
       "use": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 960000000,
         "workingSetBytes": 900000000,
         "inUseBytes": 920000000,
@@ -21,6 +24,7 @@
         "diskReadBytes": null,
         "diskWriteBytes": null
       },
+      "versions": [],
       "containers": [
         {
           "id": "c2",
@@ -28,10 +32,12 @@
           "node": "beta",
           "version": null,
           "running": true,
+          "state": "running",
           "firstSeenAt": "2026-01-01T00:00:00Z",
           "seenAt": "2026-01-01T00:00:00Z",
           "use": {
             "running": 1,
+            "silent": 0,
             "usageBytes": 960000000,
             "workingSetBytes": 900000000,
             "inUseBytes": 920000000,
@@ -64,6 +70,7 @@
       "diskWriteBytes": null,
       "containers": {
         "running": 1,
+        "silent": 0,
         "usageBytes": 960000000,
         "workingSetBytes": 900000000,
         "inUseBytes": 920000000,
@@ -83,6 +90,7 @@
   ],
   "total": {
     "running": 1,
+    "silent": 0,
     "usageBytes": 960000000,
     "workingSetBytes": 900000000,
     "inUseBytes": 920000000,
