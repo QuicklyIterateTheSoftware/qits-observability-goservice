@@ -61,6 +61,7 @@ and `permit.go`; the environment is `QITS_ENVIRONMENT`):
 | none, or an invalid or expired one | nothing: 401 |
 | a service client's with the subject `<environment>-<name>` | `<name>`; a resource without `service.name` gets it |
 | that of `qits-landing`, with the header `X-Qits-Telemetry-Source: browser` | `qits-landing-browser` only |
+| that of `nodes-control` | its own name, and any other in metrics that all start with `container.memory.` or are `container.cpu.time` or `container.disk.io` |
 | that of `qits-system-go` | its own name, and any other in metrics that all start with `container.memory.` |
 | `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
 | `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | that workspace; the token's four attributes replace the sender's |
@@ -75,6 +76,18 @@ qits-projects does not answer. A slug that is not in it is asked for again, at m
 qits-projects does not know it, the answer is 403. While it cannot be asked, a slug never seen gets 503:
 a sender tries that again, and pauses for ten minutes on a 403. A project keeps its slug when it is
 renamed.
+
+**What containers use** (nodes-146, `internal/usage`). `nodes-control` reads memory, processor and disk of every container on
+every node, and sends them once a minute with whose each is (`qits.owner.kind` and `qits.owner.id`: a deployment, a
+workspace, a release, something else, or unknown). `GET /observability/api/memory/containers` (`qits observe containers`)
+has them by owner and summed by owner, node and all. There is one row per container, gone a day after its last reading;
+none of it is a series of the metrics.
+
+`qits-system-go` measures the deployments' containers too, until it is retired. Only the readings of one of the two reach
+the daily memory table, the metrics and the rules, so that nobody adds both up: `QITS_OBSERVABILITY_MEMORY_FROM` is
+`qits-system-go` (the default) or `nodes-control`. The table is by container, so a change in the middle of a day counts
+nothing twice. While it is `qits-system-go`, a log line once an hour says how the two agree ("compared the memory of
+containers"). Before qits-system goes, it has to be `nodes-control`.
 
 A resource that the token may not write is refused and the rest is taken; the answer is an OTLP partial
 success that says what the token may write. So is one with `qits.workspace.id` or

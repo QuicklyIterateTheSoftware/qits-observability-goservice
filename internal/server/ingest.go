@@ -294,6 +294,14 @@ func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	decoded := telemetry.DecodeMetrics(req, in.now().UnixMilli())
+	if in.d.Usage != nil {
+		// The ring, the rules and the memory table get the containers of one sampler.
+		if decoded, err = in.d.Usage.Offer(r.Context(), from.permit.name, decoded); err != nil {
+			logWarn(in.d.Log, "failed storing what containers use", err)
+			writeError(w, http.StatusInternalServerError, "failed storing what containers use")
+			return
+		}
+	}
 	if in.d.Ring != nil && len(decoded) > 0 {
 		if err := in.d.Ring.AddMetrics(r.Context(), decoded); err != nil {
 			logWarn(in.d.Log, "failed storing metrics", err)

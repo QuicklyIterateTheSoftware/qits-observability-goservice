@@ -160,6 +160,7 @@ func doors(workspaces []workspace) map[string][]request {
 		// Who may read may not all dismiss; that has nothing to do with workspaces.
 		"dismissErrorIssue": {{method: http.MethodPost, path: issuesBase + "/" + nobodys + "/dismiss"}},
 		"getMemoryReport":   {get("/observability/api/memory")},
+		"getContainerUsage": {get(usageBase), get(usageBase + "?kind=workspace&id=ws-1")},
 		"listMetricRules":   {get(rulesBase)},
 		"getMetricRule":     {get(rulesBase + "/00000000-0000-4000-8000-0000000000a1/used")},
 		// Who may read may not all send; TestWhoSends has that.

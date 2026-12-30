@@ -251,6 +251,77 @@ components:
           type: integer
           format: int64
           description: Times the OOM killer was invoked (memory.events oom).
+    ContainerUsageResponse:
+      type: object
+      description: "What containers use now (nodes-146), and those that ended within 24 hours. A null amount is not known, never 0."
+      required: [at, owners, nodes, total]
+      properties:
+        at: { type: string, format: date-time }
+        owners:
+          type: array
+          items: { $ref: "#/components/schemas/UsageOwnerDto" }
+        nodes:
+          type: array
+          description: "The nodes that the containers of this answer run on."
+          items: { $ref: "#/components/schemas/UsageNodeDto" }
+        total: { $ref: "#/components/schemas/UsageDto" }
+    UsageDto:
+      type: object
+      description: "The figures of one container, or summed."
+      required: [running, usageBytes, workingSetBytes, inUseBytes, limitBytes, peakBytes, workingSetPeakBytes, inUsePeakBytes, oomKills, limitHits, oomEvents, cpuCores, cpuSeconds, diskReadBytes, diskWriteBytes]
+      properties:
+        running: { type: integer, format: int32, description: "How many of the containers run and were read within 5 minutes. The amounts of now are of these." }
+        usageBytes: { type: [integer, "null"], format: int64, description: "memory.current, with the page cache." }
+        workingSetBytes: { type: [integer, "null"], format: int64, description: "container.memory.anon: what a limit is judged by." }
+        inUseBytes: { type: [integer, "null"], format: int64, description: "usageBytes less the files that can be taken back, as releases count it." }
+        limitBytes: { type: [integer, "null"], format: int64, description: "Null without a limit; of a sum also when one of the containers has none." }
+        peakBytes: { type: [integer, "null"], format: int64, description: "memory.peak, with the page cache; of a sum the highest of one container." }
+        workingSetPeakBytes: { type: [integer, "null"], format: int64, description: "The highest of the readings every 5 s; of a sum the highest of one container." }
+        inUsePeakBytes: { type: [integer, "null"], format: int64 }
+        oomKills: { type: integer, format: int64, description: "Also of containers that ended." }
+        limitHits: { type: integer, format: int64 }
+        oomEvents: { type: integer, format: int64 }
+        cpuCores: { type: [number, "null"], format: double, description: "Processors used, on average between the last two readings. Null after the first one." }
+        cpuSeconds: { type: [number, "null"], format: double, description: "Processor time since the container started." }
+        diskReadBytes: { type: [integer, "null"], format: int64, description: "Since the container started. Null where it is not known, as on ZFS." }
+        diskWriteBytes: { type: [integer, "null"], format: int64 }
+    UsageOwnerDto:
+      type: object
+      required: [kind, id, use, containers]
+      properties:
+        kind: { type: string, description: "deployment, workspace, release, other, or unknown when nothing says whose the container is." }
+        id: { type: string, description: "The application; ws-<number>; the release request; a name for people. An agent has no container of its own: ask for its workspace." }
+        use: { $ref: "#/components/schemas/UsageDto" }
+        containers:
+          type: array
+          items: { $ref: "#/components/schemas/UsageContainerDto" }
+    UsageContainerDto:
+      type: object
+      required: [id, name, node, version, running, firstSeenAt, seenAt, use]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        node: { type: string }
+        version: { type: [string, "null"] }
+        running: { type: boolean }
+        firstSeenAt: { type: string, format: date-time }
+        seenAt: { type: string, format: date-time, description: "When it was last read." }
+        use: { $ref: "#/components/schemas/UsageDto" }
+    UsageNodeDto:
+      type: object
+      required: [name, seenAt, cores, cpuCores, cpuSeconds, memoryBytes, usedBytes, diskReadBytes, diskWriteBytes, containers]
+      description: "A node: what the whole machine uses, and the sum of its containers in this answer."
+      properties:
+        name: { type: string }
+        seenAt: { type: [string, "null"], format: date-time }
+        cores: { type: [integer, "null"], format: int64 }
+        cpuCores: { type: [number, "null"], format: double }
+        cpuSeconds: { type: [number, "null"], format: double }
+        memoryBytes: { type: [integer, "null"], format: int64 }
+        usedBytes: { type: [integer, "null"], format: int64 }
+        diskReadBytes: { type: [integer, "null"], format: int64, description: "Of the whole machine since it started. Null on ZFS." }
+        diskWriteBytes: { type: [integer, "null"], format: int64 }
+        containers: { $ref: "#/components/schemas/UsageDto" }
     MemoryReportResponse:
       type: object
       description: The daily memory table (qits-3830) over the last `days` UTC days.
@@ -1273,6 +1344,73 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
       summary: Memory report
+      tags:
+      - Memory Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:agent
+        - qits:system
+  /observability/api/memory/containers:
+    get:
+      operationId: getContainerUsage
+      x-qits-action:
+        version: 1
+        command: observe containers
+        summary: "What containers use now: memory, processor and disk of each, with what it belongs to (a deployment, a workspace, a release, or something else), and summed. nodes-control reads it on every node once a minute."
+        notes:
+        - "-o json also has each container, the sums per node and the sum of all. An amount that is not known is null, such as disk use on ZFS."
+        - "An agent works in the container of its workspace, maybe with others: ask for the workspace."
+        - "A container is told of for 24 hours after its end."
+        - "`qits observe memory` has the last days, of the deployments."
+        examples:
+        - "qits observe containers"
+        - "qits observe containers --kind deployment --id qits-ci"
+        - "qits observe containers --kind workspace --id ws-1000364 -o json"
+        args:
+          kind: {}
+          id: {}
+        output:
+          rows: owners
+          columns: [kind, id, use.running, use.workingSetBytes, use.usageBytes, use.limitBytes, use.workingSetPeakBytes, use.oomKills, use.cpuCores]
+      description: "The use of every container by its owner, one pair of kind and id. A caller bound to a project sees deployments only."
+      parameters:
+      - name: kind
+        in: query
+        description: "Only what is of this kind: deployment, workspace, release, other or unknown."
+        schema:
+          type: string
+      - name: id
+        in: query
+        description: "Only this one of its kind, such as an application or ws-<number>. It needs a kind."
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContainerUsageResponse"
+        "400":
+          description: an unknown kind, or an id without one
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "503":
+          description: This process keeps no use of containers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+      summary: What containers use now
       tags:
       - Memory Controller
       security:

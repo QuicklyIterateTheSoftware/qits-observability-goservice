@@ -8,6 +8,33 @@ import (
 	"time"
 )
 
+type ContainerUsage struct {
+	ContainerID    string
+	OwnerKind      string
+	OwnerID        string
+	Node           string
+	Name           string
+	Version        string
+	Running        bool
+	FirstSeen      time.Time
+	SeenAt         time.Time
+	UsageBytes     *int64
+	AnonBytes      *int64
+	FileBytes      *int64
+	InUseBytes     *int64
+	LimitBytes     *int64
+	PeakBytes      *int64
+	AnonPeakBytes  *int64
+	InUsePeakBytes *int64
+	OomKills       int64
+	LimitHits      int64
+	OomEvents      int64
+	CpuSeconds     *float64
+	CpuCores       *float64
+	DiskReadBytes  *int64
+	DiskWriteBytes *int64
+}
+
 type ErrorIssue struct {
 	Fingerprint      string
 	State            string
@@ -113,6 +140,18 @@ type MetricRuleTransition struct {
 	FromState    *string
 	ToState      string
 	Value        *float64
+}
+
+type NodeUsage struct {
+	Node             string
+	SeenAt           time.Time
+	Cores            *int64
+	CpuSeconds       *float64
+	CpuCores         *float64
+	MemoryTotalBytes *int64
+	MemoryUsedBytes  *int64
+	DiskReadBytes    *int64
+	DiskWriteBytes   *int64
 }
 
 type RepositoryName struct {

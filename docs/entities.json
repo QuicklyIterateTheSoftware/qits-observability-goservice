@@ -3,6 +3,25 @@
   "application": "qits-observability",
   "entities": [
     {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.ContainerUsage",
+      "table": "container_usage",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getContainerUsage",
+          "method": "GET",
+          "path": "/observability/api/memory/containers",
+          "dto": "ContainerUsageResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.ErrorIssue",
       "table": "error_issue",
       "marking": "domain",
@@ -146,6 +165,25 @@
           "method": "GET",
           "path": "/observability/api/rules/{repositoryId}/{ruleId}",
           "dto": "GetMetricRuleResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-observability-goservice/internal/store.NodeUsage",
+      "table": "node_usage",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getContainerUsage",
+          "method": "GET",
+          "path": "/observability/api/memory/containers",
+          "dto": "ContainerUsageResponse",
           "kind": "schema",
           "cardinality": "single"
         }

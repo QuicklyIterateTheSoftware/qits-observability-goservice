@@ -533,7 +533,7 @@ func TestRunSchedules(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			runSchedules(rctx, cfg, env.Ring, env.IssueStore, env.IssueAgg, svc, caughtUp, env.Memory, log)
+			runSchedules(rctx, cfg, env.Ring, env.IssueStore, env.IssueAgg, svc, caughtUp, env.Memory, env.Usage, log)
 		}()
 		waitFor(t, what, until)
 		cancel()
@@ -571,5 +571,5 @@ func TestRunSchedules(t *testing.T) {
 	// Zero intervals take the defaults; the loop still stops on cancel.
 	rctx, cancel := context.WithCancel(ctx)
 	cancel()
-	runSchedules(rctx, config.Config{}, env.Ring, env.IssueStore, env.IssueAgg, svc, caughtUp, env.Memory, log)
+	runSchedules(rctx, config.Config{}, env.Ring, env.IssueStore, env.IssueAgg, svc, caughtUp, env.Memory, env.Usage, log)
 }

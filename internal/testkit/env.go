@@ -27,6 +27,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 // Idp is a fake qits-idp signing RS256 tokens for contract and integration tests.
@@ -185,6 +186,7 @@ type Env struct {
 	RuleStore     *rules.Store
 	Rules         *rules.Service
 	Memory        *memory.Tracker
+	Usage         *usage.Store
 	Publisher     *Publisher
 	Server        *httptest.Server
 	URL           string
@@ -239,6 +241,10 @@ func Start(t *testing.T) *Env {
 	ruleStore := rules.NewStore(pool)
 	rulesSvc := rules.NewService(ruleStore, query, nil, nil, pub, "https://qits.example", 10000, clk.Now, log)
 	memoryTracker := memory.NewTracker(pool, clk.Now, log)
+	containerUsage, err := usage.New(pool, usage.FromSystem, clk.Now, log)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	h := server.New(server.Deps{
 		Auth:            idp.Validator(),
@@ -252,6 +258,7 @@ func Start(t *testing.T) *Env {
 		IssueAgg:        issueAgg,
 		Rules:           rulesSvc,
 		Memory:          memoryTracker,
+		Usage:           containerUsage,
 		Probes:          &health.Registry{},
 		Projects:        projects,
 		ProjectSlug:     projectSlug,
@@ -277,6 +284,7 @@ func Start(t *testing.T) *Env {
 		RuleStore:     ruleStore,
 		Rules:         rulesSvc,
 		Memory:        memoryTracker,
+		Usage:         containerUsage,
 		Publisher:     pub,
 		Server:        srv,
 		URL:           srv.URL,
@@ -296,6 +304,9 @@ func (e *Env) Reset(t testing.TB) {
 	}
 	if err := e.RuleStore.Clear(ctx); err != nil {
 		t.Fatalf("clear metric rules: %v", err)
+	}
+	if err := e.Usage.Clear(ctx); err != nil {
+		t.Fatalf("clear what containers use: %v", err)
 	}
 	if err := e.Memory.Clear(ctx); err != nil {
 		t.Fatalf("clear the memory table: %v", err)

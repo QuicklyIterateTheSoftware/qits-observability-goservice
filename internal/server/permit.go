@@ -13,6 +13,7 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 const (
@@ -26,10 +27,12 @@ const (
 	sourceHeader   = "X-Qits-Telemetry-Source"
 	sourceBrowser  = "browser"
 
-	// qits-system-go measures the memory of every container, and writes it under
-	// the name of the application in it.
-	memorySampler = "qits-system-go"
-	memoryMetrics = "container.memory."
+	// Two services measure containers, and write that under the name of the
+	// application in them (nodes-146): qits-system-go their memory, and
+	// nodes-control also what they use of processors and disks.
+	memorySampler    = usage.FromSystem
+	containerSampler = usage.FromNodes
+	memoryMetrics    = "container.memory."
 
 	// A target runner writes as itself, and as the target it runs on.
 	runnerService     = "qits-system-runner"
@@ -48,8 +51,9 @@ type permit struct {
 	name string
 	// runner is the id of a target runner, empty for everyone else.
 	runner string
-	// memory lets it write the container memory of every other service too.
-	memory bool
+	// memory lets it write the container memory of every other service too, and
+	// use the processor time and the disk use of their containers.
+	memory, use bool
 }
 
 // permitOf is what the sender with these checked claims may write; false when
@@ -67,7 +71,7 @@ func permitOf(environment string, claims *auth.Claims, source string) (permit, b
 	case name == landing && source == sourceBrowser:
 		return permit{name: landingBrowser}, true
 	}
-	return permit{name: name, memory: name == memorySampler}, true
+	return permit{name: name, memory: name == memorySampler || name == containerSampler, use: name == containerSampler}, true
 }
 
 // allows reports whether p may write res.
@@ -77,10 +81,15 @@ func (p permit) allows(signal string, res telemetry.Resource) bool {
 	case name == p.name,
 		name == "" && p.runner == "", // it gets the client's name
 		name == runnerService && p.runner != "" && res.Attributes[runnerIDAttribute] == p.runner,
-		p.memory && signal == "metrics" && !slices.ContainsFunc(res.Metrics, func(m string) bool { return !strings.HasPrefix(m, memoryMetrics) }):
+		p.memory && signal == "metrics" && !slices.ContainsFunc(res.Metrics, func(m string) bool { return !p.measures(m) }):
 		return true
 	}
 	return false
+}
+
+// measures reports whether p may write the metric m of any container.
+func (p permit) measures(m string) bool {
+	return p.memory && strings.HasPrefix(m, memoryMetrics) || p.use && (m == usage.CPUMetric || m == usage.DiskMetric)
 }
 
 // names tells a sender which service.name it may write.
@@ -89,6 +98,8 @@ func (p permit) names() string {
 	switch {
 	case p.runner != "":
 		text += fmt.Sprintf(", and %s with %s=%s", runnerService, runnerIDAttribute, p.runner)
+	case p.use:
+		text += fmt.Sprintf(", and any other in metrics that all start with %s or are %s or %s", memoryMetrics, usage.CPUMetric, usage.DiskMetric)
 	case p.memory:
 		text += ", and any other in metrics that all start with " + memoryMetrics
 	}

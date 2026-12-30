@@ -10,6 +10,12 @@ import (
 var entityDocs = entitydocs.Options{
 	Units: []entitydocs.Unit{{Name: "observability", Schema: "migrations"}},
 	Tables: map[string]entitydocs.Marking{
+		"container_usage": entitydocs.Domain(
+			"getContainerUsage",
+		),
+		"node_usage": entitydocs.Domain(
+			"getContainerUsage",
+		),
 		"error_issue": entitydocs.Domain(
 			"dismissErrorIssue", "getErrorIssue", "listErrorIssues",
 		),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/memory"
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 // api answers the operations of docs/openapi.yml.
@@ -437,6 +439,42 @@ func memoryOf(r memory.Report) apigen.MemoryReportResponse {
 		out.Services[i] = dto
 	}
 	return out
+}
+
+// GetContainerUsage is what containers use now (nodes-146), by what they
+// belong to, with the sums. A caller bound to a project sees deployments only,
+// as in the memory table: the others would tell of other projects' workspaces.
+func (a *api) GetContainerUsage(ctx context.Context, call apigen.GetContainerUsageCall) (none apigen.GetContainerUsageAnswer, _ error) {
+	if a.d.Usage == nil {
+		return apigen.GetContainerUsage503(why(noMemoryTable)), nil
+	}
+	kind, id := strings.TrimSpace(call.Kind()), strings.TrimSpace(call.ID())
+	if kind != "" && !slices.Contains(usage.Kinds, kind) || kind == "" && id != "" {
+		return apigen.GetContainerUsage400(why("kind must be one of " + strings.Join(usage.Kinds, ", ") + "; an id needs one")), nil
+	}
+	report, err := a.d.Usage.Read(ctx, usage.Query{Kind: kind, ID: id, All: a.scope(ctx).All()})
+	if err != nil {
+		return none, &failure{"getContainerUsage", "failed reading what containers use", err}
+	}
+	out := apigen.ContainerUsageResponse{At: report.At, Owners: make([]apigen.UsageOwnerDto, len(report.Owners)), Nodes: make([]apigen.UsageNodeDto, len(report.Nodes)), Total: figuresOf(report.Total)}
+	for i, o := range report.Owners {
+		out.Owners[i] = apigen.UsageOwnerDto{Kind: o.Kind, ID: o.ID, Use: figuresOf(o.Figures), Containers: make([]apigen.UsageContainerDto, len(o.Containers))}
+		for j, c := range o.Containers {
+			out.Owners[i].Containers[j] = apigen.UsageContainerDto{ID: c.ID, Name: c.Name, Node: c.Node, Version: filled(c.Version), Running: c.Running > 0,
+				FirstSeenAt: c.FirstSeen, SeenAt: c.SeenAt, Use: figuresOf(c.Figures)}
+		}
+	}
+	for i, n := range report.Nodes {
+		out.Nodes[i] = apigen.UsageNodeDto{Name: n.Name, SeenAt: n.SeenAt, Cores: n.Cores, CpuCores: n.CPUCores, CpuSeconds: n.CPUSeconds, MemoryBytes: n.MemoryTotal, UsedBytes: n.MemoryUsed,
+			DiskReadBytes: n.DiskReadBytes, DiskWriteBytes: n.DiskWriteBytes, Containers: figuresOf(n.Containers)}
+	}
+	return apigen.GetContainerUsage200(out), nil
+}
+
+func figuresOf(f usage.Figures) apigen.UsageDto {
+	return apigen.UsageDto{Running: int32(f.Running), UsageBytes: f.UsageBytes, WorkingSetBytes: f.AnonBytes, InUseBytes: f.InUseBytes, LimitBytes: f.LimitBytes, PeakBytes: f.PeakBytes,
+		WorkingSetPeakBytes: f.AnonPeakBytes, InUsePeakBytes: f.InUsePeakBytes, OomKills: f.OOMKills, LimitHits: f.LimitHits, OomEvents: f.OOMEvents,
+		CpuCores: f.CPUCores, CpuSeconds: f.CPUSeconds, DiskReadBytes: f.DiskReadBytes, DiskWriteBytes: f.DiskWriteBytes}
 }
 
 func (a *api) ListMetricRules(ctx context.Context, call apigen.ListMetricRulesCall) (none apigen.ListMetricRulesAnswer, _ error) {

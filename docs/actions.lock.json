@@ -1,6 +1,22 @@
 {
   "version": 1,
   "commands": {
+    "observe containers": {
+      "args": [
+        {
+          "names": [
+            "--id"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--kind"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "observe errors": {
       "args": [
         {

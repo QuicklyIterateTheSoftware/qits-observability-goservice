@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 const (
@@ -85,6 +86,8 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 			return map[string]any{"project": rulesProjectSlug}
 		},
 		"a metric rule with an open issue asked for by the names of project and repository": p.byNames(p.ruleWithOpenIssue),
+		"containers of a deployment, a workspace and nobody":                                p.containerUse,
+		"containers of a deployment, a workspace and nobody, one of them":                   func() map[string]any { p.containerUse(); return map[string]any{"kind": "workspace", "id": "ws-7"} },
 		"daily memory of two platform services":                                             p.dailyMemory,
 	}
 }
@@ -140,6 +143,64 @@ func (p *providerStates) dailyMemory() map[string]any {
 		}
 	}
 	return map[string]any{"days": "10"}
+}
+
+// containerUse is what nodes-control read twice, a minute apart (nodes-146): a
+// deployment on a node that knows the disk use, and a workspace, a container
+// that ended and one of nobody on a node that does not.
+func (p *providerStates) containerUse() map[string]any {
+	p.env.Clock.FixAt(fixedNow)
+	at := func(back time.Duration, cpu float64) []telemetry.MetricPoint {
+		var out []telemetry.MetricPoint
+		add := func(attrs map[string]string, name string, v float64, point map[string]string) {
+			out = append(out, telemetry.MetricPoint{Name: name, Value: v, EpochNanos: fixedNow.Add(-back).UnixNano(), Attributes: point, ResourceAttributes: attrs})
+		}
+		for _, c := range []struct {
+			id, name, node, kind, owner, state string
+			anon, limit, kills                 float64
+			disk                               bool
+		}{
+			{"c1", "dev-" + serviceName + ".1.x", "alpha", "deployment", serviceName, "running", 120000000, 268435456, 0, true},
+			{"c2", "nodes-0c1", "beta", "workspace", "ws-7", "running", 900000000, 4294967296, 1, false},
+			{"c3", "nodes-0c2", "beta", "release", "qits-1", "exited", 300000000, 0, 0, false},
+			{"c4", "somebodys", "beta", "unknown", "somebodys", "running", 5000000, 0, 0, false},
+		} {
+			attrs := map[string]string{"container.id": c.id, "container.name": c.name, "container.state": c.state, "host.name": c.node, "qits.owner.kind": c.kind, "qits.owner.id": c.owner}
+			if c.kind == "deployment" {
+				attrs["service.version"] = rulesVersion
+			}
+			for name, v := range map[string]float64{"usage": c.anon + 60000000, "anon": c.anon, "file": 60000000, "in_use": c.anon + 20000000, "peak": c.anon + 90000000,
+				"anon.highest": c.anon + 10000000, "in_use.highest": c.anon + 30000000} {
+				add(attrs, "container.memory."+name, v, nil)
+			}
+			if c.limit > 0 {
+				add(attrs, "container.memory.limit", c.limit, nil)
+			}
+			add(attrs, "container.memory.events", c.kills, map[string]string{"event": "oom_kill"})
+			add(attrs, "container.cpu.time", cpu, nil)
+			if c.disk {
+				add(attrs, "container.disk.io", 1048576, map[string]string{"disk.io.direction": "read"})
+				add(attrs, "container.disk.io", 2097152, map[string]string{"disk.io.direction": "write"})
+			}
+		}
+		for _, node := range []string{"alpha", "beta"} {
+			attrs := map[string]string{"host.name": node}
+			for name, v := range map[string]float64{"node.cpu.cores": 8, "node.cpu.time": 4 * cpu, "node.memory.total": 16694411264, "node.memory.used": 5443047424} {
+				add(attrs, name, v, nil)
+			}
+			if node == "alpha" {
+				add(attrs, "node.disk.io", 10485760, map[string]string{"disk.io.direction": "read"})
+				add(attrs, "node.disk.io", 20971520, map[string]string{"disk.io.direction": "write"})
+			}
+		}
+		return out
+	}
+	for _, points := range [][]telemetry.MetricPoint{at(time.Minute, 30), at(0, 60)} {
+		if _, err := p.env.Usage.Offer(context.Background(), usage.FromNodes, points); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	return map[string]any{}
 }
 
 func (p *providerStates) emptyBuffer() map[string]any {

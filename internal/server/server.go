@@ -28,6 +28,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/rules"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 const (
@@ -67,6 +68,7 @@ var (
 		apigen.OpGetErrorIssue:             ReadRoles,
 		apigen.OpDismissErrorIssue:         DismissRoles,
 		apigen.OpGetMemoryReport:           MemoryReadRoles,
+		apigen.OpGetContainerUsage:         MemoryReadRoles,
 		apigen.OpListMetricRules:           ReadRoles,
 		apigen.OpGetMetricRule:             ReadRoles,
 		apigen.OpGetTelemetryStore:         ReadRoles,
@@ -96,6 +98,8 @@ type Deps struct {
 	IssueAgg      *issues.Aggregator
 	Rules         *rules.Service
 	Memory        *memory.Tracker
+	// Usage is what containers use now; nil keeps nothing of it.
+	Usage *usage.Store
 	// Projects lists the projects by their slugs and names; nil without qits-projects.
 	Projects func(context.Context) ([]peers.Project, error)
 	// ProjectSlug is the slug of the project with an id, "" when there is none; nil when Projects is.

@@ -1,0 +1,101 @@
+{
+  "at": "2026-01-01T00:00:00Z",
+  "owners": [
+    {
+      "kind": "workspace",
+      "id": "ws-7",
+      "use": {
+        "running": 1,
+        "usageBytes": 960000000,
+        "workingSetBytes": 900000000,
+        "inUseBytes": 920000000,
+        "limitBytes": 4294967296,
+        "peakBytes": 990000000,
+        "workingSetPeakBytes": 910000000,
+        "inUsePeakBytes": 930000000,
+        "oomKills": 1,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      },
+      "containers": [
+        {
+          "id": "c2",
+          "name": "nodes-0c1",
+          "node": "beta",
+          "version": null,
+          "running": true,
+          "firstSeenAt": "2026-01-01T00:00:00Z",
+          "seenAt": "2026-01-01T00:00:00Z",
+          "use": {
+            "running": 1,
+            "usageBytes": 960000000,
+            "workingSetBytes": 900000000,
+            "inUseBytes": 920000000,
+            "limitBytes": 4294967296,
+            "peakBytes": 990000000,
+            "workingSetPeakBytes": 910000000,
+            "inUsePeakBytes": 930000000,
+            "oomKills": 1,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": null,
+            "diskWriteBytes": null
+          }
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "beta",
+      "seenAt": "2026-01-01T00:00:00Z",
+      "cores": 8,
+      "cpuCores": 2,
+      "cpuSeconds": 240,
+      "memoryBytes": 16694411264,
+      "usedBytes": 5443047424,
+      "diskReadBytes": null,
+      "diskWriteBytes": null,
+      "containers": {
+        "running": 1,
+        "usageBytes": 960000000,
+        "workingSetBytes": 900000000,
+        "inUseBytes": 920000000,
+        "limitBytes": 4294967296,
+        "peakBytes": 990000000,
+        "workingSetPeakBytes": 910000000,
+        "inUsePeakBytes": 930000000,
+        "oomKills": 1,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      }
+    }
+  ],
+  "total": {
+    "running": 1,
+    "usageBytes": 960000000,
+    "workingSetBytes": 900000000,
+    "inUseBytes": 920000000,
+    "limitBytes": 4294967296,
+    "peakBytes": 990000000,
+    "workingSetPeakBytes": 910000000,
+    "inUsePeakBytes": 930000000,
+    "oomKills": 1,
+    "limitHits": 0,
+    "oomEvents": 0,
+    "cpuCores": 0.5,
+    "cpuSeconds": 60,
+    "diskReadBytes": null,
+    "diskWriteBytes": null
+  }
+}

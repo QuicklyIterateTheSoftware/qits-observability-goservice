@@ -55,6 +55,9 @@ type Config struct {
 	MemoryFlushEvery time.Duration
 	MemoryPruneEvery time.Duration
 	MemoryRetain     time.Duration
+	// MemoryFrom is whose readings of containers the table and the metrics take:
+	// qits-system-go or nodes-control (nodes-146).
+	MemoryFrom string
 
 	// Metric rules (qits-3215).
 	RulesFlushEvery       time.Duration
@@ -163,6 +166,7 @@ func Load() (Config, error) {
 		MemoryFlushEvery: envDuration("QITS_OBSERVABILITY_MEMORY_FLUSH_INTERVAL", time.Minute),
 		MemoryPruneEvery: envDuration("QITS_OBSERVABILITY_MEMORY_PRUNE_INTERVAL", time.Hour),
 		MemoryRetain:     envDuration("QITS_OBSERVABILITY_MEMORY_RETENTION", 35*24*time.Hour),
+		MemoryFrom:       envOr("QITS_OBSERVABILITY_MEMORY_FROM", "qits-system-go"),
 
 		RulesFlushEvery:       envDuration("QITS_OBSERVABILITY_RULES_FLUSH_INTERVAL", 10*time.Second),
 		RulesEvaluateEvery:    envDuration("QITS_OBSERVABILITY_RULES_EVALUATE_INTERVAL", 30*time.Second),

@@ -844,6 +844,7 @@ func (f fakeDB) Query(context.Context, string, ...interface{}) (pgx.Rows, error)
 	return &fakeRows{scanFails: f.scanFails}, nil
 }
 func (fakeDB) QueryRow(context.Context, string, ...interface{}) pgx.Row { return fakeRow{} }
+func (fakeDB) SendBatch(context.Context, *pgx.Batch) pgx.BatchResults   { panic("no batch is sent here") }
 
 type fakeRow struct{}
 

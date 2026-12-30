@@ -210,6 +210,59 @@
       ]
     },
     {
+      "name": "containers of a deployment, a workspace and nobody",
+      "slug": "containers-of-a-deployment-a-workspace-and-nobody",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContainerUsage",
+          "method": "GET",
+          "path": "/observability/api/memory/containers",
+          "status": 200,
+          "file": "containers-of-a-deployment-a-workspace-and-nobody/getContainerUsage.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "containers of a deployment, a workspace and nobody, one of them",
+      "slug": "containers-of-a-deployment-a-workspace-and-nobody-one-of-them",
+      "params": {
+        "kind": "workspace",
+        "id": "ws-7"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContainerUsage",
+          "method": "GET",
+          "path": "/observability/api/memory/containers",
+          "query": {
+            "kind": "{kind}",
+            "id": "{id}"
+          },
+          "status": 200,
+          "file": "containers-of-a-deployment-a-workspace-and-nobody-one-of-them/getContainerUsage.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "daily memory of two platform services",
       "slug": "daily-memory-of-two-platform-services",
       "params": {

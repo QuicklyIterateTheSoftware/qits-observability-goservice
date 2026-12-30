@@ -141,6 +141,87 @@ type MemoryDayDto struct {
 	OomEvents int64 `json:"oomEvents"`
 }
 
+// ContainerUsageResponse: What containers use now (nodes-146), and those that ended within 24
+// hours. A null amount is not known, never 0.
+type ContainerUsageResponse struct {
+	At     time.Time       `json:"at"`
+	Owners []UsageOwnerDto `json:"owners"`
+	// The nodes that the containers of this answer run on.
+	Nodes []UsageNodeDto `json:"nodes"`
+	Total UsageDto       `json:"total"`
+}
+
+// UsageDto: The figures of one container, or summed.
+type UsageDto struct {
+	// How many of the containers run and were read within 5 minutes. The amounts of now are of
+	// these.
+	Running int32 `json:"running"`
+	// memory.current, with the page cache.
+	UsageBytes *int64 `json:"usageBytes"`
+	// container.memory.anon: what a limit is judged by.
+	WorkingSetBytes *int64 `json:"workingSetBytes"`
+	// usageBytes less the files that can be taken back, as releases count it.
+	InUseBytes *int64 `json:"inUseBytes"`
+	// Null without a limit; of a sum also when one of the containers has none.
+	LimitBytes *int64 `json:"limitBytes"`
+	// memory.peak, with the page cache; of a sum the highest of one container.
+	PeakBytes *int64 `json:"peakBytes"`
+	// The highest of the readings every 5 s; of a sum the highest of one container.
+	WorkingSetPeakBytes *int64 `json:"workingSetPeakBytes"`
+	InUsePeakBytes      *int64 `json:"inUsePeakBytes"`
+	// Also of containers that ended.
+	OomKills  int64 `json:"oomKills"`
+	LimitHits int64 `json:"limitHits"`
+	OomEvents int64 `json:"oomEvents"`
+	// Processors used, on average between the last two readings. Null after the first one.
+	CpuCores *float64 `json:"cpuCores"`
+	// Processor time since the container started.
+	CpuSeconds *float64 `json:"cpuSeconds"`
+	// Since the container started. Null where it is not known, as on ZFS.
+	DiskReadBytes  *int64 `json:"diskReadBytes"`
+	DiskWriteBytes *int64 `json:"diskWriteBytes"`
+}
+
+// UsageOwnerDto is the document's schema.
+type UsageOwnerDto struct {
+	// deployment, workspace, release, other, or unknown when nothing says whose the container is.
+	Kind string `json:"kind"`
+	// The application; ws-<number>; the release request; a name for people. An agent has no
+	// container of its own: ask for its workspace.
+	ID         string              `json:"id"`
+	Use        UsageDto            `json:"use"`
+	Containers []UsageContainerDto `json:"containers"`
+}
+
+// UsageContainerDto is the document's schema.
+type UsageContainerDto struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Node        string    `json:"node"`
+	Version     *string   `json:"version"`
+	Running     bool      `json:"running"`
+	FirstSeenAt time.Time `json:"firstSeenAt"`
+	// When it was last read.
+	SeenAt time.Time `json:"seenAt"`
+	Use    UsageDto  `json:"use"`
+}
+
+// UsageNodeDto: A node: what the whole machine uses, and the sum of its containers in this
+// answer.
+type UsageNodeDto struct {
+	Name        string     `json:"name"`
+	SeenAt      *time.Time `json:"seenAt"`
+	Cores       *int64     `json:"cores"`
+	CpuCores    *float64   `json:"cpuCores"`
+	CpuSeconds  *float64   `json:"cpuSeconds"`
+	MemoryBytes *int64     `json:"memoryBytes"`
+	UsedBytes   *int64     `json:"usedBytes"`
+	// Of the whole machine since it started. Null on ZFS.
+	DiskReadBytes  *int64   `json:"diskReadBytes"`
+	DiskWriteBytes *int64   `json:"diskWriteBytes"`
+	Containers     UsageDto `json:"containers"`
+}
+
 // MemoryReportResponse: The daily memory table (qits-3830) over the last `days` UTC days.
 type MemoryReportResponse struct {
 	Days     int32              `json:"days"`
@@ -884,6 +965,61 @@ func GetMemoryReport403() GetMemoryReportAnswer { return GetMemoryReportAnswer{a
 // GetMemoryReport503 answers 503. This process has no memory table
 func GetMemoryReport503(body ErrorMessage) GetMemoryReportAnswer {
 	return GetMemoryReportAnswer{apicall.JSON(503, body)}
+}
+
+// OpGetContainerUsage is the operation getContainerUsage.
+var OpGetContainerUsage = apicall.Operation{ID: "getContainerUsage", Pattern: "GET /observability/api/memory/containers"}
+
+// GetContainerUsageCall is a call of getContainerUsage.
+type GetContainerUsageCall struct{ isGetContainerUsageCall apicall.Call }
+
+// Kind is the query parameter kind. Only what is of this kind: deployment, workspace,
+// release, other or unknown.
+func (c GetContainerUsageCall) Kind() string { return c.isGetContainerUsageCall.Text("query", "kind") }
+
+// HasKind reports whether the call has the parameter kind, be it empty.
+func (c GetContainerUsageCall) HasKind() bool {
+	return c.isGetContainerUsageCall.Given("query", "kind")
+}
+
+// ID is the query parameter id. Only this one of its kind, such as an application or
+// ws-<number>. It needs a kind.
+func (c GetContainerUsageCall) ID() string { return c.isGetContainerUsageCall.Text("query", "id") }
+
+// HasID reports whether the call has the parameter id, be it empty.
+func (c GetContainerUsageCall) HasID() bool { return c.isGetContainerUsageCall.Given("query", "id") }
+
+// GetContainerUsageAnswer is an answer of getContainerUsage. Only the functions below make one.
+type GetContainerUsageAnswer struct{ isGetContainerUsageAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetContainerUsageAnswer) With(name, value string) GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{a.isGetContainerUsageAnswer.With(name, value)}
+}
+
+// GetContainerUsage200 answers 200. OK
+func GetContainerUsage200(body ContainerUsageResponse) GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{apicall.JSON(200, body)}
+}
+
+// GetContainerUsage400 answers 400. an unknown kind, or an id without one
+func GetContainerUsage400(body ErrorMessage) GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{apicall.JSON(400, body)}
+}
+
+// GetContainerUsage401 answers 401. Not Authorized
+func GetContainerUsage401() GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{apicall.Empty(401)}
+}
+
+// GetContainerUsage403 answers 403. Not Allowed
+func GetContainerUsage403() GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{apicall.Empty(403)}
+}
+
+// GetContainerUsage503 answers 503. This process keeps no use of containers
+func GetContainerUsage503(body ErrorMessage) GetContainerUsageAnswer {
+	return GetContainerUsageAnswer{apicall.JSON(503, body)}
 }
 
 // OpListMetricRules is the operation listMetricRules.
@@ -1812,6 +1948,9 @@ type MemoryControllerEndpoints interface {
 	// GetMemoryReport answers GET /observability/api/memory.
 	// Memory report
 	GetMemoryReport(ctx context.Context, call GetMemoryReportCall) (GetMemoryReportAnswer, error)
+	// GetContainerUsage answers GET /observability/api/memory/containers.
+	// What containers use now
+	GetContainerUsage(ctx context.Context, call GetContainerUsageCall) (GetContainerUsageAnswer, error)
 }
 
 // RegisterMemoryController registers them on mux, each behind gate. fail is the body of a 500.
@@ -1820,6 +1959,10 @@ func RegisterMemoryController(mux apicall.Mux, h MemoryControllerEndpoints, gate
 	mux.Handle(OpGetMemoryReport.Pattern, gate(OpGetMemoryReport, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetMemoryReport(ctx, GetMemoryReportCall{c})
 		return a.isGetMemoryReportAnswer, err
+	}, options...)))
+	mux.Handle(OpGetContainerUsage.Pattern, gate(OpGetContainerUsage, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetContainerUsage(ctx, GetContainerUsageCall{c})
+		return a.isGetContainerUsageAnswer, err
 	}, options...)))
 }
 

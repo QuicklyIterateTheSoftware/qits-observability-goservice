@@ -1,0 +1,276 @@
+{
+  "at": "2026-01-01T00:00:00Z",
+  "owners": [
+    {
+      "kind": "deployment",
+      "id": "qits-example",
+      "use": {
+        "running": 1,
+        "usageBytes": 180000000,
+        "workingSetBytes": 120000000,
+        "inUseBytes": 140000000,
+        "limitBytes": 268435456,
+        "peakBytes": 210000000,
+        "workingSetPeakBytes": 130000000,
+        "inUsePeakBytes": 150000000,
+        "oomKills": 0,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": 1048576,
+        "diskWriteBytes": 2097152
+      },
+      "containers": [
+        {
+          "id": "c1",
+          "name": "dev-qits-example.1.x",
+          "node": "alpha",
+          "version": "2026.1231.120000",
+          "running": true,
+          "firstSeenAt": "2026-01-01T00:00:00Z",
+          "seenAt": "2026-01-01T00:00:00Z",
+          "use": {
+            "running": 1,
+            "usageBytes": 180000000,
+            "workingSetBytes": 120000000,
+            "inUseBytes": 140000000,
+            "limitBytes": 268435456,
+            "peakBytes": 210000000,
+            "workingSetPeakBytes": 130000000,
+            "inUsePeakBytes": 150000000,
+            "oomKills": 0,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": 1048576,
+            "diskWriteBytes": 2097152
+          }
+        }
+      ]
+    },
+    {
+      "kind": "release",
+      "id": "qits-1",
+      "use": {
+        "running": 0,
+        "usageBytes": null,
+        "workingSetBytes": null,
+        "inUseBytes": null,
+        "limitBytes": null,
+        "peakBytes": 390000000,
+        "workingSetPeakBytes": 310000000,
+        "inUsePeakBytes": 330000000,
+        "oomKills": 0,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": null,
+        "cpuSeconds": null,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      },
+      "containers": [
+        {
+          "id": "c3",
+          "name": "nodes-0c2",
+          "node": "beta",
+          "version": null,
+          "running": false,
+          "firstSeenAt": "2026-01-01T00:00:00Z",
+          "seenAt": "2026-01-01T00:00:00Z",
+          "use": {
+            "running": 0,
+            "usageBytes": 360000000,
+            "workingSetBytes": 300000000,
+            "inUseBytes": 320000000,
+            "limitBytes": null,
+            "peakBytes": 390000000,
+            "workingSetPeakBytes": 310000000,
+            "inUsePeakBytes": 330000000,
+            "oomKills": 0,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": null,
+            "diskWriteBytes": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "unknown",
+      "id": "somebodys",
+      "use": {
+        "running": 1,
+        "usageBytes": 65000000,
+        "workingSetBytes": 5000000,
+        "inUseBytes": 25000000,
+        "limitBytes": null,
+        "peakBytes": 95000000,
+        "workingSetPeakBytes": 15000000,
+        "inUsePeakBytes": 35000000,
+        "oomKills": 0,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      },
+      "containers": [
+        {
+          "id": "c4",
+          "name": "somebodys",
+          "node": "beta",
+          "version": null,
+          "running": true,
+          "firstSeenAt": "2026-01-01T00:00:00Z",
+          "seenAt": "2026-01-01T00:00:00Z",
+          "use": {
+            "running": 1,
+            "usageBytes": 65000000,
+            "workingSetBytes": 5000000,
+            "inUseBytes": 25000000,
+            "limitBytes": null,
+            "peakBytes": 95000000,
+            "workingSetPeakBytes": 15000000,
+            "inUsePeakBytes": 35000000,
+            "oomKills": 0,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": null,
+            "diskWriteBytes": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "workspace",
+      "id": "ws-7",
+      "use": {
+        "running": 1,
+        "usageBytes": 960000000,
+        "workingSetBytes": 900000000,
+        "inUseBytes": 920000000,
+        "limitBytes": 4294967296,
+        "peakBytes": 990000000,
+        "workingSetPeakBytes": 910000000,
+        "inUsePeakBytes": 930000000,
+        "oomKills": 1,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      },
+      "containers": [
+        {
+          "id": "c2",
+          "name": "nodes-0c1",
+          "node": "beta",
+          "version": null,
+          "running": true,
+          "firstSeenAt": "2026-01-01T00:00:00Z",
+          "seenAt": "2026-01-01T00:00:00Z",
+          "use": {
+            "running": 1,
+            "usageBytes": 960000000,
+            "workingSetBytes": 900000000,
+            "inUseBytes": 920000000,
+            "limitBytes": 4294967296,
+            "peakBytes": 990000000,
+            "workingSetPeakBytes": 910000000,
+            "inUsePeakBytes": 930000000,
+            "oomKills": 1,
+            "limitHits": 0,
+            "oomEvents": 0,
+            "cpuCores": 0.5,
+            "cpuSeconds": 60,
+            "diskReadBytes": null,
+            "diskWriteBytes": null
+          }
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "alpha",
+      "seenAt": "2026-01-01T00:00:00Z",
+      "cores": 8,
+      "cpuCores": 2,
+      "cpuSeconds": 240,
+      "memoryBytes": 16694411264,
+      "usedBytes": 5443047424,
+      "diskReadBytes": 10485760,
+      "diskWriteBytes": 20971520,
+      "containers": {
+        "running": 1,
+        "usageBytes": 180000000,
+        "workingSetBytes": 120000000,
+        "inUseBytes": 140000000,
+        "limitBytes": 268435456,
+        "peakBytes": 210000000,
+        "workingSetPeakBytes": 130000000,
+        "inUsePeakBytes": 150000000,
+        "oomKills": 0,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 0.5,
+        "cpuSeconds": 60,
+        "diskReadBytes": 1048576,
+        "diskWriteBytes": 2097152
+      }
+    },
+    {
+      "name": "beta",
+      "seenAt": "2026-01-01T00:00:00Z",
+      "cores": 8,
+      "cpuCores": 2,
+      "cpuSeconds": 240,
+      "memoryBytes": 16694411264,
+      "usedBytes": 5443047424,
+      "diskReadBytes": null,
+      "diskWriteBytes": null,
+      "containers": {
+        "running": 2,
+        "usageBytes": 1025000000,
+        "workingSetBytes": 905000000,
+        "inUseBytes": 945000000,
+        "limitBytes": null,
+        "peakBytes": 990000000,
+        "workingSetPeakBytes": 910000000,
+        "inUsePeakBytes": 930000000,
+        "oomKills": 1,
+        "limitHits": 0,
+        "oomEvents": 0,
+        "cpuCores": 1,
+        "cpuSeconds": 120,
+        "diskReadBytes": null,
+        "diskWriteBytes": null
+      }
+    }
+  ],
+  "total": {
+    "running": 3,
+    "usageBytes": 1205000000,
+    "workingSetBytes": 1025000000,
+    "inUseBytes": 1085000000,
+    "limitBytes": null,
+    "peakBytes": 990000000,
+    "workingSetPeakBytes": 910000000,
+    "inUsePeakBytes": 930000000,
+    "oomKills": 1,
+    "limitHits": 0,
+    "oomEvents": 0,
+    "cpuCores": 1.5,
+    "cpuSeconds": 180,
+    "diskReadBytes": null,
+    "diskWriteBytes": null
+  }
+}

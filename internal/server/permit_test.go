@@ -172,6 +172,7 @@ func TestTheRule(t *testing.T) {
 	service := mint("dev-svc", nil, system)
 	landing := mint("dev-qits-landing", nil, system)
 	sampler := mint("dev-qits-system-go", nil, system)
+	nodes := mint("dev-nodes-control", nil, system)
 	runnerClaims := map[string]any{"context_kind": "target-runner", "context_id": target}
 	runner := mint("dyn-runner", runnerClaims, "qits:target-runner")
 	runnerID := func(id string) *commonpb.KeyValue { return attr("qits.system.runner.id", id) }
@@ -219,7 +220,13 @@ func TestTheRule(t *testing.T) {
 		"the sampler, others": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.memory.anon")},
 			refused: map[string][]string{"traces": {"_service/other"}, "logs": {"_service/other"}, "metrics": nil}},
 		"the sampler, one other metric": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.cpu.time")}, refused: other},
-		"a runner":                      {token: runner, resources: []sent{named("qits-target-" + target), named("qits-system-runner", runnerID(target))}},
+		"nodes-control, itself":         {token: nodes, resources: []sent{named("nodes-control")}},
+		"nodes-control, others": {token: nodes, resources: []sent{named("other").with("container.memory.peak", "container.cpu.time", "container.disk.io")},
+			refused: map[string][]string{"traces": {"_service/other"}, "logs": {"_service/other"}, "metrics": nil}},
+		"nodes-control, one other metric":     {token: nodes, resources: []sent{named("other").with("container.memory.peak", "container.cpu.limit")}, refused: other},
+		"nodes-control, a metric of a node":   {token: nodes, resources: []sent{named("other").with("node.cpu.time")}, refused: other},
+		"another environment's nodes-control": {token: mint("prod-nodes-control", nil, system), resources: []sent{named("other").with("container.memory.peak")}, status: 403},
+		"a runner":                            {token: runner, resources: []sent{named("qits-target-" + target), named("qits-system-runner", runnerID(target))}},
 		"a runner, others": {token: runner, resources: []sent{named("qits-target-other"), named("qits-system-runner", runnerID("other")), named("svc"), {}},
 			refused: map[string][]string{all: {"_service/qits-system-runner", "_service/qits-target-other", "_service/svc", "_unscoped"}}},
 		"a runner, no id beside it": {token: runner, resources: []sent{named("qits-system-runner")},

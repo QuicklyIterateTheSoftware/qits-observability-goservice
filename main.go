@@ -33,6 +33,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/sourcemap"
 	obs "qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 	"qits.wohlben.eu/qits-observability-goservice/migrations"
 )
 
@@ -177,6 +178,10 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	}
 
 	memoryTracker := memory.NewTracker(pool, nil, log)
+	containerUsage, err := usage.New(pool, cfg.MemoryFrom, nil, log)
+	if err != nil {
+		return err
+	}
 
 	var esBus *eventstream.Bus
 	caughtUp := func(ctx context.Context) error {
@@ -208,7 +213,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	pub.SetBus(esBus)
 	go esBus.Run(ctx)
 
-	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, caughtUp, memoryTracker, log)
+	go runSchedules(ctx, cfg, ringStore, issueStore, issueAgg, rulesSvc, caughtUp, memoryTracker, containerUsage, log)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
@@ -236,6 +241,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		IssueAgg:        issueAgg,
 		Rules:           rulesSvc,
 		Memory:          memoryTracker,
+		Usage:           containerUsage,
 		Projects:        projects,
 		ProjectSlug:     projectSlug,
 		Targets:         targets,
@@ -286,6 +292,7 @@ func runSchedules(
 	rulesSvc *rules.Service,
 	caughtUp func(context.Context) error,
 	memoryTracker *memory.Tracker,
+	containerUsage *usage.Store,
 	log *slog.Logger,
 ) {
 	issueFlush := time.NewTicker(positiveDuration(cfg.IssuesFlushEvery, 10*time.Second))
@@ -353,6 +360,12 @@ func runSchedules(
 		case <-memoryPrune.C:
 			if _, err := memoryTracker.Prune(ctx, cfg.MemoryRetain); err != nil {
 				log.Warn("memory table prune failed", "error", err)
+			}
+			if err := containerUsage.Compare(ctx); err != nil {
+				log.Warn("the samplers of container memory could not be compared", "error", err)
+			}
+			if err := containerUsage.Prune(ctx); err != nil {
+				log.Warn("container usage prune failed", "error", err)
 			}
 		case <-wsCleanup.C:
 			if dropped, err := ring.CleanupIdleWorkspaces(ctx); err != nil {

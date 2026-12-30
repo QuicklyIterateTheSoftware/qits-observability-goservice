@@ -172,6 +172,9 @@ func NoWorkspaces() Scope { return Scope{} }
 // WorkspacesIn is the scope of a caller who sees the projects inProject tells.
 func WorkspacesIn(inProject func(projectID string) bool) Scope { return Scope{inProject: inProject} }
 
+// All reports whether s sees every workspace.
+func (s Scope) All() bool { return s.all }
+
 // Sees reports whether s may read src.
 func (s Scope) Sees(src Source) bool {
 	return !IsWorkspaceSource(src.Key) || s.all || src.ProjectID != "" && s.inProject != nil && s.inProject(src.ProjectID)
