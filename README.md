@@ -87,8 +87,8 @@ none of it is a series of the metrics.
 
 `qits-system-go` measures the deployments' containers too, until it is retired. Only the readings of one of the two reach
 the daily memory table, the metrics and the rules, so that nobody adds both up: `QITS_OBSERVABILITY_MEMORY_FROM` is
-`qits-system-go` (the default) or `nodes-control`. The table is by container, so a change in the middle of a day counts
-nothing twice. Before qits-system goes, it has to be `nodes-control`.
+`nodes-control` (the default) or `qits-system-go`. The table is by container, so a change in the middle of a day counts
+nothing twice. Going back to `qits-system-go` works as long as qits-system runs.
 
 While it is `qits-system-go`, a log line once an hour says how the two agree (`internal/usage/compare.go`): "compared the
 memory of containers". All its counts but `containers` are of differences, over the time that both have measured a
