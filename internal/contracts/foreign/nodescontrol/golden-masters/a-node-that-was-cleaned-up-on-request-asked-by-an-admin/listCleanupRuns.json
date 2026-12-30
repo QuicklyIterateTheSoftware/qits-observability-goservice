@@ -1,0 +1,84 @@
+{
+  "runs": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "laptop"
+      },
+      "dryRun": false,
+      "unusedForSeconds": 3600,
+      "askedBy": "somebody",
+      "askedAt": "2026-01-01T00:00:00Z",
+      "lookedAt": "2026-01-01T00:00:00Z",
+      "endedAt": null,
+      "state": "running",
+      "dueCount": 2,
+      "dueBytes": 209719296,
+      "removed": 1,
+      "freedBytes": 4096,
+      "failed": 0,
+      "problem": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "laptop"
+      },
+      "dryRun": false,
+      "unusedForSeconds": 3600,
+      "askedBy": "somebody",
+      "askedAt": "2026-01-01T00:00:00Z",
+      "lookedAt": null,
+      "endedAt": "2026-01-01T00:00:00Z",
+      "state": "stopped",
+      "dueCount": 0,
+      "dueBytes": 0,
+      "removed": 0,
+      "freedBytes": 0,
+      "failed": 0,
+      "problem": "the agent of the node did not take it up within 2 minutes"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "laptop"
+      },
+      "dryRun": false,
+      "unusedForSeconds": 3600,
+      "askedBy": "somebody",
+      "askedAt": "2026-01-01T00:00:00Z",
+      "lookedAt": "2026-01-01T00:00:00Z",
+      "endedAt": "2026-01-01T00:00:00Z",
+      "state": "done",
+      "dueCount": 3,
+      "dueBytes": 419434496,
+      "removed": 2,
+      "freedBytes": 209719296,
+      "failed": 1,
+      "problem": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "laptop"
+      },
+      "dryRun": true,
+      "unusedForSeconds": 3600,
+      "askedBy": "somebody",
+      "askedAt": "2026-01-01T00:00:00Z",
+      "lookedAt": "2026-01-01T00:00:00Z",
+      "endedAt": "2026-01-01T00:00:00Z",
+      "state": "done",
+      "dueCount": 3,
+      "dueBytes": 419434496,
+      "removed": 0,
+      "freedBytes": 0,
+      "failed": 0,
+      "problem": null
+    }
+  ]
+}

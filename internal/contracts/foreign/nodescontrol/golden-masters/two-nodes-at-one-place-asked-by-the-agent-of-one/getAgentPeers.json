@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "revision": 6,
+  "network": {
+    "cidr": "100.97.0.0/24",
+    "mtu": 1280
+  },
+  "self": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "laptop",
+    "address": "100.97.0.2",
+    "publicKey": "bGFwdG9wICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+    "role": "node",
+    "endpoints": [],
+    "allowedPorts": [],
+    "memoryLimitMb": 128
+  },
+  "peers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "platform",
+      "address": "100.97.0.1",
+      "publicKey": "cGxhdGZvcm0gICAgICAgICAgICAgICAgICAgICAgICA=",
+      "role": "gateway",
+      "endpoints": [
+        {
+          "kind": "public",
+          "address": "203.0.113.7",
+          "port": 27812,
+          "host": "public.platform.nodes.example.org"
+        }
+      ],
+      "revision": 3
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "nas",
+      "address": "100.97.0.3",
+      "publicKey": "bmFzICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+      "role": "node",
+      "endpoints": [],
+      "test": {
+        "addresses": [
+          "192.168.1.5"
+        ],
+        "port": 27812
+      },
+      "revision": 6
+    }
+  ]
+}

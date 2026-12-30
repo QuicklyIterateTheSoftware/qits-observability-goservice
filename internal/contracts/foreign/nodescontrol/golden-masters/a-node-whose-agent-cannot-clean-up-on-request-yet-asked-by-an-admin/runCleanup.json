@@ -1,0 +1,4 @@
+{
+  "code": "agent-too-old",
+  "message": "the agent of the node cannot clean up on request yet: it updates itself, so ask again later"
+}

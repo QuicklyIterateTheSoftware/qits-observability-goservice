@@ -1,0 +1,8 @@
+{
+  "nodes": [],
+  "conflicts": [],
+  "suggested": {
+    "subnet": "172.16.0.0/20",
+    "networkSize": 24
+  }
+}

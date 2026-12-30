@@ -74,9 +74,8 @@ type Config struct {
 	ProjectsEnabled bool
 	ProjectsURL     string
 	ProjectsTimeout time.Duration
-	SystemEnabled   bool
-	SystemURL       string
-	SystemTimeout   time.Duration
+	NodesURL        string
+	NodesTimeout    time.Duration
 	BoardURL        string
 
 	// Direct ingress (tls: wildcard).
@@ -115,7 +114,11 @@ func Load() (Config, error) {
 		githostURL = fmt.Sprintf("http://%s-qits-githost-goservice:8080", env)
 	}
 	projectsURL := peer("QITS_OBSERVABILITY_PROJECTS_URL", "projects", "/projects/api")
-	systemURL := peer("QITS_OBSERVABILITY_SYSTEM_URL", "system", "/system/api")
+	// nodes-control belongs to the project nodes, so its host has no "qits." in it.
+	nodesURL := strings.TrimRight(strings.TrimSpace(os.Getenv("QITS_OBSERVABILITY_NODES_URL")), "/")
+	if nodesURL == "" && domain != "" {
+		nodesURL = fmt.Sprintf("https://nodes.%s", domain)
+	}
 	boardURL := strings.TrimRight(strings.TrimSpace(os.Getenv("QITS_OBSERVABILITY_BOARD_URL")), "/")
 	if boardURL == "" && domain != "" {
 		boardURL = fmt.Sprintf("https://qits.%s", domain)
@@ -181,9 +184,8 @@ func Load() (Config, error) {
 		ProjectsEnabled: envBool("QITS_OBSERVABILITY_PROJECTS_ENABLED", projectsURL != ""),
 		ProjectsURL:     projectsURL,
 		ProjectsTimeout: envDuration("QITS_OBSERVABILITY_PROJECTS_TIMEOUT", 5*time.Second),
-		SystemEnabled:   envBool("QITS_OBSERVABILITY_SYSTEM_ENABLED", systemURL != ""),
-		SystemURL:       systemURL,
-		SystemTimeout:   envDuration("QITS_OBSERVABILITY_SYSTEM_TIMEOUT", 5*time.Second),
+		NodesURL:        nodesURL,
+		NodesTimeout:    envDuration("QITS_OBSERVABILITY_NODES_TIMEOUT", 5*time.Second),
 		BoardURL:        boardURL,
 
 		Ingress: IngressConfig{

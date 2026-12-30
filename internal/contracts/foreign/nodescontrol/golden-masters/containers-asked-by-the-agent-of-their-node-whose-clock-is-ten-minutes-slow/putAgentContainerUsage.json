@@ -1,0 +1,5 @@
+{
+  "code": "clock-skew",
+  "message": "the token is expired or not valid yet: sign with the time of serverTime",
+  "serverTime": "2026-01-01T00:00:00Z"
+}

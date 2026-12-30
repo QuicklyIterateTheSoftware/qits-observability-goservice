@@ -1,0 +1,4 @@
+{
+  "code": "agent-too-old",
+  "message": "the agent of this node has no terminal ability: update it first"
+}

@@ -1,0 +1,4 @@
+{
+  "code": "no-passed-trial",
+  "message": "on needs a trial that has passed and still runs: begin one, and wait until the node reports that it passed"
+}

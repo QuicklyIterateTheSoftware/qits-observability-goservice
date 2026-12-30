@@ -1,0 +1,4 @@
+{
+  "code": "too-many-additions",
+  "message": "40 devices were added for this owner within an hour, which is the limit: try again later"
+}

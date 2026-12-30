@@ -1,0 +1,15 @@
+{
+  "volumes": [
+    {
+      "name": "nodes-00000000-0000-4000-8000-000000000001-work",
+      "driver": "local",
+      "mountpoint": "/var/lib/docker/volumes/nodes-00000000-0000-4000-8000-000000000001-work/_data",
+      "sizeBytes": 4096,
+      "unused": false,
+      "kind": "container",
+      "usedBy": [
+        "nodes-00000000-0000-4000-8000-000000000001"
+      ]
+    }
+  ]
+}

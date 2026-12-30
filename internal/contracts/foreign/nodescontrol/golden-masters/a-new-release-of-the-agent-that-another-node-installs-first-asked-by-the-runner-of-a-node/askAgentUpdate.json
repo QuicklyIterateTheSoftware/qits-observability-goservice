@@ -1,0 +1,10 @@
+{
+  "state": "wait",
+  "version": null,
+  "build": null,
+  "sha256": null,
+  "offeredAt": null,
+  "expectReport": false,
+  "confirmed": false,
+  "reason": "platform was told to install 2026.1225.1 and has not come back with it"
+}

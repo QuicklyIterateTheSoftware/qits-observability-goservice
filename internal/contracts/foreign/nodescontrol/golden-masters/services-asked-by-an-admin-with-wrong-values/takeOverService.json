@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "application is not 1 to 255 printable characters"
+}

@@ -1,0 +1,116 @@
+{
+  "remove": false,
+  "unusedForSeconds": 86400,
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": "laptop"
+  },
+  "lookedAt": "2026-01-01T00:00:00Z",
+  "dueCount": 1,
+  "dueBytes": 209715200,
+  "keptBytes": 419434496,
+  "others": {
+    "mirrored": {
+      "count": 4,
+      "sizeBytes": 1073741824
+    },
+    "foreign": {
+      "count": 2,
+      "sizeBytes": 536870912
+    }
+  },
+  "removed": 3,
+  "freedBytes": 209715200,
+  "failed": 1,
+  "lastRemovedAt": "2026-01-01T00:00:00Z",
+  "found": [
+    {
+      "kind": "image",
+      "id": "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/example:1",
+      "sizeBytes": 734003200,
+      "ownBytes": 209715200,
+      "state": "due",
+      "unusedForSeconds": 90000
+    },
+    {
+      "kind": "image",
+      "id": "sha256:1f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/example:3",
+      "sizeBytes": 734003200,
+      "ownBytes": 209715200,
+      "state": "in-use",
+      "unusedForSeconds": 0
+    },
+    {
+      "kind": "image",
+      "id": "sha256:2f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/other:7",
+      "sizeBytes": 104857600,
+      "ownBytes": null,
+      "state": "newest",
+      "unusedForSeconds": 90000
+    },
+    {
+      "kind": "image",
+      "id": "sha256:3f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/example:2",
+      "sizeBytes": 734003200,
+      "ownBytes": 209715200,
+      "state": "previous",
+      "unusedForSeconds": 604800
+    },
+    {
+      "kind": "container",
+      "id": "4f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "nodes-00000000-0000-4000-8000-000000000002",
+      "sizeBytes": 4096,
+      "ownBytes": 4096,
+      "state": "waiting",
+      "unusedForSeconds": 1200
+    },
+    {
+      "kind": "network",
+      "id": "n5tw0rk9m3c7r5b8n4d6f0ghw",
+      "name": "example-net",
+      "sizeBytes": null,
+      "ownBytes": null,
+      "state": "in-use",
+      "unusedForSeconds": 0
+    }
+  ],
+  "removals": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "network",
+      "name": "removed-net",
+      "at": "2026-01-01T00:00:00Z",
+      "freedBytes": null,
+      "problem": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "kind": "image",
+      "name": "registry.qits.example.org/qits/example:0",
+      "at": "2026-01-01T00:00:00Z",
+      "freedBytes": 209715200,
+      "problem": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "kind": "container",
+      "name": "nodes-00000000-0000-4000-8000-000000000006",
+      "at": "2026-01-01T00:00:00Z",
+      "freedBytes": null,
+      "problem": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "kind": "image",
+      "name": "registry.qits.example.org/qits/another:1",
+      "at": "2026-01-01T00:00:00Z",
+      "freedBytes": null,
+      "problem": "conflict: unable to delete the image, as another one is made from it"
+    }
+  ]
+}

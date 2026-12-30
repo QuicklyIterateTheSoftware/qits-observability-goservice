@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "a join token works for 5 to 1440 minutes"
+}

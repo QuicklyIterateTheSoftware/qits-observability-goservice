@@ -1,0 +1,4 @@
+{
+  "code": "subnets-unknown",
+  "message": "it is not known whether the subnet is free, as the present subnets of these nodes are not known: platform (its agent is from before this and does not report them). A node that is gone for good can be removed"
+}

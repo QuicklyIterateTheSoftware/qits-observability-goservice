@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "172.16.0.1/20 has bits of a host: the subnet is 172.16.0.0/20"
+}

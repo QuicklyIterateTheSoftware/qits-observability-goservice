@@ -1,0 +1,4 @@
+{
+  "code": "node-away",
+  "message": "the acting manager of the swarm cannot be asked now: its agent has not called for a minute, or there is none"
+}

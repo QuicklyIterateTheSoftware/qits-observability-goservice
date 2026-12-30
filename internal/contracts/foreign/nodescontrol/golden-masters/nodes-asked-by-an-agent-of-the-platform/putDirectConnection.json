@@ -1,0 +1,4 @@
+{
+  "code": "address-not-reported",
+  "message": "the node to call does not report this address; another one needs an admin role"
+}

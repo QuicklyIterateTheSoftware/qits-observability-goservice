@@ -1,0 +1,84 @@
+[
+  {
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "target": "laptop"
+    },
+    "manager": "agent",
+    "image": "registry.qits.example.org/qits/qits-mirror-node-go:2026.1228.125425",
+    "version": null,
+    "switchedAt": "2026-01-01T00:00:00Z",
+    "resets": {
+      "git": 0,
+      "packages": 0,
+      "images": 0
+    },
+    "serves": true,
+    "lastCallAt": "2026-01-01T00:00:00Z",
+    "reported": {
+      "manager": "agent",
+      "state": "serves",
+      "container": "qits-system-runner-mirror-0198c0de",
+      "image": "registry.qits.example.org/qits/qits-mirror-node-go:2026.1228.125425",
+      "startedAt": "2026-01-01T00:00:00Z",
+      "client": "dyn-node-mirror-1",
+      "addresses": {
+        "git": "http://172.20.0.1:47380/git/",
+        "packages": "http://172.20.0.1:47380/artifacts/registry/",
+        "images": "http://172.21.0.1:47381"
+      },
+      "serves": {
+        "git": true,
+        "packages": true,
+        "images": true
+      },
+      "statusVolume": "qits-system-runner-node-git-0198c0de",
+      "directory": "/srv/qits/mirror/githost",
+      "replacement": null,
+      "failed": null,
+      "resets": {
+        "git": 0,
+        "packages": 0,
+        "images": 0
+      },
+      "resetWaits": null,
+      "problem": null
+    }
+  },
+  {
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "platform"
+    },
+    "manager": "runner",
+    "image": "registry.qits.example.org/qits/qits-mirror-node-go:2026.1228.125425",
+    "version": null,
+    "switchedAt": null,
+    "resets": {
+      "git": 0,
+      "packages": 0,
+      "images": 0
+    },
+    "serves": false,
+    "lastCallAt": null,
+    "reported": null
+  },
+  {
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "target": "spare"
+    },
+    "manager": "runner",
+    "image": "registry.qits.example.org/qits/qits-mirror-node-go:2026.1228.125425",
+    "version": null,
+    "switchedAt": null,
+    "resets": {
+      "git": 0,
+      "packages": 0,
+      "images": 0
+    },
+    "serves": false,
+    "lastCallAt": null,
+    "reported": null
+  }
+]

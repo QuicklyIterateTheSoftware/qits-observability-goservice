@@ -1,0 +1,4 @@
+{
+  "code": "cleanup-off",
+  "message": "the agents only report what is unused, and remove nothing (QITS_NODES_CLEANUP=report): only a dry run works"
+}

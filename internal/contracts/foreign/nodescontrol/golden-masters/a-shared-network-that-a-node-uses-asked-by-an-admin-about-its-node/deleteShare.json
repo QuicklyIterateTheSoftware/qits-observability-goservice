@@ -1,0 +1,4 @@
+{
+  "code": "share-in-use",
+  "message": "a node or the devices use the shared network: switch all of them off first, and the entrance. Until then only ports can be added, and dns be set or replaced"
+}

@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "sealingKey is not 44 characters of base64"
+}

@@ -1,0 +1,68 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "consumer": "qits-workspaces",
+  "reference": "workspace 17",
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "target": "laptop"
+  },
+  "memoryMb": 128,
+  "generation": 1,
+  "image": "registry.example.org/workspace:1",
+  "environment": {
+    "LOG_LEVEL": "info"
+  },
+  "secretNames": [
+    "TOKEN"
+  ],
+  "volumes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "work",
+      "dockerName": "nodes-00000000-0000-4000-8000-000000000001-work",
+      "mounted": true,
+      "sizeBytes": 73400320
+    }
+  ],
+  "requestedAt": "2026-01-01T00:00:00Z",
+  "requestedBy": "00000000-0000-4000-8000-000000000004",
+  "wanted": "running",
+  "state": "running",
+  "lastState": null,
+  "stateSince": "2026-01-01T00:00:00Z",
+  "startedAt": "2026-01-01T00:00:00Z",
+  "finishedAt": null,
+  "exitCode": null,
+  "outOfMemory": false,
+  "health": "healthy",
+  "problem": "its memory limit goes down to 128 MiB once that kills nothing: 430 MiB are in use that cannot be taken back, and 32 MiB more have to stay free",
+  "pull": null,
+  "imageDigest": "registry.example.org/workspace@sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+  "memoryUsedBytes": 536870912,
+  "reportedAt": "2026-01-01T00:00:00Z",
+  "memoryChange": 2,
+  "memoryInForce": {
+    "memoryMb": 2048,
+    "change": 1
+  },
+  "memoryWaits": {
+    "countedMb": 2048,
+    "reason": "its memory limit goes down to 128 MiB once that kills nothing: 430 MiB are in use that cannot be taken back, and 32 MiB more have to stay free"
+  },
+  "inspect": {
+    "Id": "5a1f0c",
+    "Name": "/nodes-00000000-0000-4000-8000-000000000001",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "ExitCode": 0
+    },
+    "Config": {
+      "Image": "registry.example.org/workspace:1",
+      "Env": [
+        "LOG_LEVEL=info",
+        "TOKEN=***"
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "lines": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "stream": "stdout",
+      "text": "listening on port 8080"
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "stream": "stderr",
+      "text": "no configuration, using the defaults"
+    }
+  ],
+  "nextCursor": "1767600001000000000-1",
+  "problem": null
+}

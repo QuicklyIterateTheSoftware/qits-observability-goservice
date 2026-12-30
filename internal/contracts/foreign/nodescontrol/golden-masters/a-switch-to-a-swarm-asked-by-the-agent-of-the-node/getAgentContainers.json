@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revision": 4,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "nodes-containers"
+  },
+  "containers": [],
+  "services": [],
+  "removals": [],
+  "logs": [],
+  "newSwarm": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "subnet": "172.16.0.0/20",
+    "networkSize": 24
+  },
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": null
+  }
+}

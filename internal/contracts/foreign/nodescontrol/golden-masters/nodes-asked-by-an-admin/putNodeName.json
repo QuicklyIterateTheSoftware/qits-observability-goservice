@@ -1,0 +1,46 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "target": "buildbox",
+  "name": "buildbox",
+  "nameProblem": null,
+  "address": "100.97.0.2",
+  "publicKey": "bGFwdG9wICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+  "joinedAt": "2026-01-01T00:00:00Z",
+  "lastContactAt": "2026-01-01T00:00:00Z",
+  "joinTokenExpiresAt": null,
+  "publicAddresses": [],
+  "allowedPorts": [
+    {
+      "protocol": "tcp",
+      "port": 22
+    }
+  ],
+  "memoryLimitMb": 128,
+  "usableMemoryMb": null,
+  "allotmentsApply": false,
+  "maintenance": null,
+  "health": null,
+  "proxy": false,
+  "report": {
+    "reportedAt": "2026-01-01T00:00:00Z",
+    "agentVersion": "2026.1224.93000",
+    "port": 27812,
+    "wsl2Nat": false,
+    "addresses": [
+      {
+        "address": "192.168.1.20",
+        "interface": "eth0",
+        "kind": "lan"
+      }
+    ],
+    "proxy": null
+  },
+  "capabilities": {
+    "gateway": false,
+    "docker": false,
+    "dockerSwarm": "none",
+    "dockerReportedAt": null,
+    "kvm": false,
+    "architecture": ""
+  }
+}

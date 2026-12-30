@@ -1,0 +1,28 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "target": "spare",
+  "name": "spare",
+  "nameProblem": null,
+  "address": null,
+  "publicKey": null,
+  "joinedAt": null,
+  "lastContactAt": null,
+  "joinTokenExpiresAt": null,
+  "publicAddresses": [],
+  "allowedPorts": [],
+  "memoryLimitMb": 128,
+  "usableMemoryMb": null,
+  "allotmentsApply": false,
+  "maintenance": null,
+  "health": null,
+  "proxy": false,
+  "report": null,
+  "capabilities": {
+    "gateway": false,
+    "docker": false,
+    "dockerSwarm": "none",
+    "dockerReportedAt": null,
+    "kvm": false,
+    "architecture": ""
+  }
+}

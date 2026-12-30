@@ -1,0 +1,49 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "consumer": "qits-deployments",
+  "swarm": "qv1t2x0k9m3c7r5b8n4d6f0gh",
+  "name": "dev-example",
+  "application": null,
+  "generation": 1,
+  "image": "registry.example.org/example:1",
+  "replicas": 1,
+  "running": 0,
+  "memoryMb": 256,
+  "environment": {
+    "LOG_LEVEL": "info",
+    "VERSION": "1"
+  },
+  "secretNames": [
+    "TOKEN"
+  ],
+  "requestedAt": "2026-01-01T00:00:00Z",
+  "requestedBy": "00000000-0000-4000-8000-000000000002",
+  "wanted": "running",
+  "state": "gone",
+  "lastState": null,
+  "stateSince": "2026-01-01T00:00:00Z",
+  "problem": "the registry has no image registry.example.org/example:1: manifest unknown",
+  "update": null,
+  "result": {
+    "generation": 1,
+    "operation": "deploy",
+    "deployment": "deployment-1",
+    "outcome": "failed",
+    "kept": false,
+    "reason": "image-missing",
+    "problem": "the registry has no image registry.example.org/example:1: manifest unknown",
+    "failedTasks": [],
+    "imageDigest": null,
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-01-01T00:00:00Z",
+    "healthySince": null,
+    "imageLocal": null,
+    "returnsTo": null
+  },
+  "versionBefore": null,
+  "reportedAt": "2026-01-01T00:00:00Z",
+  "tasks": [],
+  "inspect": null,
+  "live": null
+}

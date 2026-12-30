@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "the id of the swarm is not 1 to 64 letters and digits"
+}

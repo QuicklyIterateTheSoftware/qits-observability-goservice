@@ -1,0 +1,4 @@
+{
+  "code": "key-in-use",
+  "message": "this public key is in use already: make a new pair on the device"
+}

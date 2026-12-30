@@ -1,0 +1,4 @@
+{
+  "code": "too-large",
+  "message": "the definitions of the services in this swarm are together larger than its agent reads"
+}

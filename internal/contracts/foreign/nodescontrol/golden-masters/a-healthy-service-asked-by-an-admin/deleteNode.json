@@ -1,0 +1,4 @@
+{
+  "code": "has-services",
+  "message": "the node is the last manager of the swarm of 1 services: dev-example. Remove them first"
+}

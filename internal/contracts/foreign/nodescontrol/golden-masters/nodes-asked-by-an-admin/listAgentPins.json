@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-01-01T00:00:00Z",
+  "pins": [
+    {
+      "image": "qits/nodes-control",
+      "version": "2026.1224.93000",
+      "targets": [
+        {
+          "name": "laptop",
+          "reason": "RUNNING"
+        },
+        {
+          "name": "platform",
+          "reason": "RUNNING"
+        }
+      ]
+    }
+  ]
+}

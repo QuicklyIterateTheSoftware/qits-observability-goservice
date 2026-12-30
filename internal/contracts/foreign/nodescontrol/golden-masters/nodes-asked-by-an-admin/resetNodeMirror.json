@@ -1,0 +1,4 @@
+{
+  "code": "not-managed",
+  "message": "the runner of qits-system has the mirror of this node: use qits targets reset-mirror"
+}

@@ -1,0 +1,33 @@
+{
+  "token": "qits_node_qk1.k5nC4XPuYsk.AwMDAwMDAwMDAwMDAwMDAwAAAABpW32Q.gPgMsbP8t9p2DDBC1-0wLi22vq6wOIfhYsZjEV8pGzHv1fSXB6iERn3iOFwf70H_BmYHtqbu_hiUKE7nK4gyDA~AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM.MStQhjcN9gZFt19DnzZt_GB601qY-lPiQ6noh8N85mQ",
+  "line": "curl --proto '=https' -fsSL -H 'Qits-Key: qk1.k5nC4XPuYsk.AwMDAwMDAwMDAwMDAwMDAwAAAABpW32Q.gPgMsbP8t9p2DDBC1-0wLi22vq6wOIfhYsZjEV8pGzHv1fSXB6iERn3iOFwf70H_BmYHtqbu_hiUKE7nK4gyDA' https://nodes.public.example.org:8443/join/sh | sudo env QITS_NODES_TOKEN='qits_node_qk1.k5nC4XPuYsk.AwMDAwMDAwMDAwMDAwMDAwAAAABpW32Q.gPgMsbP8t9p2DDBC1-0wLi22vq6wOIfhYsZjEV8pGzHv1fSXB6iERn3iOFwf70H_BmYHtqbu_hiUKE7nK4gyDA~AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM.MStQhjcN9gZFt19DnzZt_GB601qY-lPiQ6noh8N85mQ' QITS_NODES_URL='https://nodes.public.example.org:8443' QITS_NODES_AUDIENCE='nodes-control.example.org' QITS_NODES_FILES='https://nodes.public.example.org:8443/join' sh",
+  "expiresAt": "2026-01-01T00:00:00Z",
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": "spare",
+    "name": "spare",
+    "nameProblem": null,
+    "address": null,
+    "publicKey": null,
+    "joinedAt": null,
+    "lastContactAt": null,
+    "joinTokenExpiresAt": "2026-01-01T00:00:00Z",
+    "publicAddresses": [],
+    "allowedPorts": [],
+    "memoryLimitMb": 128,
+    "usableMemoryMb": null,
+    "allotmentsApply": false,
+    "maintenance": null,
+    "health": null,
+    "proxy": false,
+    "report": null,
+    "capabilities": {
+      "gateway": false,
+      "docker": false,
+      "dockerSwarm": "none",
+      "dockerReportedAt": null,
+      "kvm": false,
+      "architecture": ""
+    }
+  }
+}

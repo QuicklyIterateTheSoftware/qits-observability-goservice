@@ -1,0 +1,4 @@
+{
+  "code": "no-public-address",
+  "message": "laptop has no public address with a name, so no device can call it"
+}

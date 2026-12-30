@@ -1,0 +1,10 @@
+{
+  "state": "install",
+  "version": "2026.1225.1",
+  "build": "0ddc168365351843108c01fd0d22800366b9c51c6ebd1e86edfcf10203b70614",
+  "sha256": "29c0220fbdfa77953ed91a37e374750bcad3afedd79ae53c916f6098d1fefe89",
+  "offeredAt": "2026-01-01T00:00:00Z",
+  "expectReport": true,
+  "confirmed": false,
+  "reason": null
+}

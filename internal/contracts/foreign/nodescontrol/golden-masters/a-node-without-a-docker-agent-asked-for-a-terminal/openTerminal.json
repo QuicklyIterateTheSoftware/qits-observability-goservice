@@ -1,0 +1,4 @@
+{
+  "code": "node-away",
+  "message": "the node of this container cannot be asked now: its agent has not called for a minute, or its Docker does not answer"
+}

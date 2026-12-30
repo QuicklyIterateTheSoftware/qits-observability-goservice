@@ -1,0 +1,4 @@
+{
+  "code": "node-away",
+  "message": "the agent of the node was not heard for a minute, or its Docker does not answer: nothing was started, and nothing will be"
+}

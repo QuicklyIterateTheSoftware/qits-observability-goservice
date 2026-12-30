@@ -1,0 +1,34 @@
+{
+  "tasks": [
+    {
+      "id": "t1k9m3c7r5b8n4d6f0ghw2x5y",
+      "slot": 1,
+      "node": {
+        "id": "l4p7t0p1k9m3c7r5b8n4d6f0g",
+        "hostname": "laptop.example.org",
+        "target": "laptop"
+      },
+      "state": "running",
+      "problem": null
+    }
+  ],
+  "lines": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "task": "t1k9m3c7r5b8n4d6f0ghw2x5y",
+      "slot": 1,
+      "node": "laptop",
+      "stream": "stdout",
+      "text": "listening on :8080"
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "task": "t1k9m3c7r5b8n4d6f0ghw2x5y",
+      "slot": 1,
+      "node": "laptop",
+      "stream": "stderr",
+      "text": "ready"
+    }
+  ],
+  "problem": null
+}

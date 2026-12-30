@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "usableMemoryMb is 0, not 1 to 16777216"
+}

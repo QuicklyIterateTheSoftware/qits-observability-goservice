@@ -1,0 +1,19 @@
+[
+  {
+    "caller": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "target": "laptop"
+    },
+    "callee": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "platform"
+    },
+    "address": "192.168.7.7",
+    "port": null,
+    "dialledPort": 27812,
+    "addressState": "free",
+    "adminOnly": true,
+    "definedBy": "00000000-0000-4000-8000-000000000003",
+    "definedAt": "2026-01-01T00:00:00Z"
+  }
+]

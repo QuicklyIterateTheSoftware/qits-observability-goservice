@@ -1,0 +1,4 @@
+{
+  "code": "owner-refused",
+  "message": "only qits-idp may add a device for somebody else: its owner adds it"
+}

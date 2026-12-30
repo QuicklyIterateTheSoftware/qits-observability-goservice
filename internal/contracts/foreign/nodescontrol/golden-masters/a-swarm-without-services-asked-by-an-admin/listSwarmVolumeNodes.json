@@ -1,0 +1,14 @@
+[
+  {
+    "id": "l4p7t0p1k9m3c7r5b8n4d6f0g",
+    "hostname": "laptop.example.org",
+    "role": "manager",
+    "state": "ready",
+    "availability": "active",
+    "changedAt": "2026-01-01T00:00:00Z",
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "laptop"
+    }
+  }
+]

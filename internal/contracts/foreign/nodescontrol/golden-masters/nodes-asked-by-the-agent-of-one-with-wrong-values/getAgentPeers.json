@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "Prefer: wait takes seconds, 0 to 50"
+}

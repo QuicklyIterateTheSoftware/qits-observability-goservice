@@ -1,0 +1,4 @@
+{
+  "code": "terminal-limit-reached",
+  "message": "terminal limit reached: node already has 4 open terminals"
+}

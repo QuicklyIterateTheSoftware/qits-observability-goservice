@@ -1,0 +1,131 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "consumer": "qits-deployments",
+  "swarm": "qv1t2x0k9m3c7r5b8n4d6f0gh",
+  "name": "dev-example",
+  "application": null,
+  "generation": 2,
+  "image": "registry.example.org/example:2",
+  "replicas": 1,
+  "running": 1,
+  "memoryMb": 256,
+  "environment": {
+    "LOG_LEVEL": "info",
+    "VERSION": "2"
+  },
+  "secretNames": [
+    "TOKEN"
+  ],
+  "requestedAt": "2026-01-01T00:00:00Z",
+  "requestedBy": "00000000-0000-4000-8000-000000000002",
+  "wanted": "running",
+  "state": "running",
+  "lastState": null,
+  "stateSince": "2026-01-01T00:00:00Z",
+  "problem": null,
+  "update": {
+    "state": "completed",
+    "startedAt": "2026-01-01T00:00:00Z",
+    "message": "update completed"
+  },
+  "result": {
+    "generation": 2,
+    "operation": "deploy",
+    "deployment": "deployment-2",
+    "outcome": "healthy",
+    "kept": false,
+    "reason": null,
+    "problem": null,
+    "failedTasks": [],
+    "imageDigest": "registry.example.org/example@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-01-01T00:00:00Z",
+    "healthySince": "2026-01-01T00:00:00Z",
+    "imageLocal": false,
+    "returnsTo": null
+  },
+  "versionBefore": {
+    "generation": 1,
+    "deployment": "deployment-1",
+    "image": "registry.example.org/example:1"
+  },
+  "reportedAt": "2026-01-01T00:00:00Z",
+  "tasks": [
+    {
+      "id": "t2k9m3c7r5b8n4d6f0ghw2x5y",
+      "slot": 1,
+      "node": {
+        "id": "l4p7t0p1k9m3c7r5b8n4d6f0g",
+        "hostname": "laptop.example.org",
+        "target": "laptop"
+      },
+      "wanted": "running",
+      "state": "running",
+      "since": "2026-01-01T00:00:00Z",
+      "error": null,
+      "image": "registry.example.org/example:2",
+      "container": "7a2d1b8cf36e4597a2d1e4f3c5b6a79889a7b6c5f3e4d1a27954e63fc8b1d2a4",
+      "deployment": "deployment-2",
+      "health": "healthy",
+      "exitCode": null,
+      "outOfMemory": false
+    }
+  ],
+  "inspect": {
+    "ID": "s3rv1c3k9m3c7r5b8n4d6f0gh",
+    "Version": {
+      "Index": 42
+    },
+    "Spec": {
+      "Name": "dev-example",
+      "Labels": {
+        "app": "example",
+        "qits.nodes.consumer": "qits-deployments",
+        "qits.nodes.generation": "2",
+        "qits.nodes.id": "00000000-0000-4000-8000-000000000001",
+        "qits.nodes.secrets": "TOKEN"
+      },
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "registry.example.org/example:2",
+          "Env": [
+            "LOG_LEVEL=info",
+            "TOKEN=***",
+            "VERSION=2"
+          ]
+        }
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 1
+        }
+      }
+    }
+  },
+  "live": {
+    "labels": {
+      "qits.platform.deployments.application": "dev:example"
+    },
+    "image": "registry.example.org/example:2",
+    "replicas": 1,
+    "ports": [
+      {
+        "published": 18080,
+        "target": 8080,
+        "protocol": "tcp",
+        "mode": "host"
+      }
+    ],
+    "networks": [
+      {
+        "name": "example-net",
+        "address": "10.231.0.7"
+      }
+    ],
+    "dns": [
+      "10.231.0.5"
+    ],
+    "updatedAt": "2026-01-01T00:00:00Z"
+  }
+}

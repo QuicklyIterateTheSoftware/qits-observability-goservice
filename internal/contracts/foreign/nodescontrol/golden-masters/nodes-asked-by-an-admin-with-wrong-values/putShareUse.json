@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "seconds is 5, not between 60 and 3600"
+}

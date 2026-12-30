@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "name is 1 to 63 characters of a-z, 0-9 and -, begins and ends with none of -, and is no id"
+}

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "revision": 3,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "nodes-containers"
+  },
+  "containers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "generation": 1,
+      "wanted": "running",
+      "consumer": "qits-release",
+      "memoryMb": 4096,
+      "memoryChange": 1,
+      "spec": {
+        "image": "registry.example.org/tools:1",
+        "entrypoint": null,
+        "command": null,
+        "workingDirectory": null,
+        "user": "1001",
+        "groups": [],
+        "environment": {},
+        "network": null,
+        "devices": [],
+        "restart": {
+          "policy": "no",
+          "maximumRetries": 0
+        },
+        "init": true,
+        "sharedMemoryMb": null,
+        "stopTimeoutSeconds": 10,
+        "dropCapabilities": true,
+        "noNewPrivileges": false,
+        "imageBuilds": true,
+        "volumes": [],
+        "sharedVolumes": [],
+        "directories": [],
+        "tmpfs": [
+          {
+            "path": "/go-tmp",
+            "sizeMb": 2048
+          }
+        ],
+        "swapMb": 2048,
+        "processSandbox": true
+      },
+      "secretNames": [],
+      "sealed": null,
+      "sealedFor": null
+    }
+  ],
+  "services": [],
+  "removals": [],
+  "logs": [],
+  "newSwarm": null,
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": null
+  }
+}

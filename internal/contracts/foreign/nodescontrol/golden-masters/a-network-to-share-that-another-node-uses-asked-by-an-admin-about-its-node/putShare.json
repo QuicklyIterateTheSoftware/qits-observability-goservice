@@ -1,0 +1,30 @@
+{
+  "code": "subnet-conflict",
+  "message": "10.231.0.0/20, the shared network qits-private of platform, conflicts with 10.231.1.0/24, the local network of laptop at eth0",
+  "conflicts": [
+    {
+      "first": {
+        "kind": "share",
+        "subnet": "10.231.0.0/20",
+        "name": "qits-private",
+        "nodes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "target": "platform"
+          }
+        ]
+      },
+      "second": {
+        "kind": "local-network",
+        "subnet": "10.231.1.0/24",
+        "name": "eth0",
+        "nodes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "target": "laptop"
+          }
+        ]
+      }
+    }
+  ]
+}

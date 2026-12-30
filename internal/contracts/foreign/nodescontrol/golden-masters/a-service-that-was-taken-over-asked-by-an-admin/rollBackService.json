@@ -1,0 +1,4 @@
+{
+  "code": "no-version-before",
+  "message": "no definition of this service was healthy before the present one, or it was put back already"
+}

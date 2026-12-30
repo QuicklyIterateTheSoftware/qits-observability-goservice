@@ -1,0 +1,16 @@
+{
+  "code": "no-space",
+  "message": "no space available: 2048 MiB were asked for, and the most that a fitting node has free is 0 MiB. The node laptop is in maintenance until 12:00Z (kernel upgrade)",
+  "node": "00000000-0000-4000-8000-000000000004",
+  "freeMemoryNeededMb": 1,
+  "maintenance": [
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "target": "laptop"
+      },
+      "until": "2026-01-01T00:00:00Z",
+      "reason": "kernel upgrade"
+    }
+  ]
+}

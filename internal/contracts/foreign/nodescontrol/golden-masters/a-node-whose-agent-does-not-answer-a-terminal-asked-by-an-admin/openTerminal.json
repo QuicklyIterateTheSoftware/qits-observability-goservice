@@ -1,0 +1,4 @@
+{
+  "code": "terminal-unavailable",
+  "message": "the glances terminal did not start in time: the image may still be loading on the node, try again"
+}

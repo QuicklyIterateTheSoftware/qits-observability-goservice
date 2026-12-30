@@ -1,0 +1,19 @@
+{
+  "remove": false,
+  "unusedForSeconds": 86400,
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": "laptop"
+  },
+  "lookedAt": null,
+  "dueCount": 0,
+  "dueBytes": 0,
+  "keptBytes": 0,
+  "others": null,
+  "removed": 0,
+  "freedBytes": 0,
+  "failed": 0,
+  "lastRemovedAt": null,
+  "found": [],
+  "removals": []
+}

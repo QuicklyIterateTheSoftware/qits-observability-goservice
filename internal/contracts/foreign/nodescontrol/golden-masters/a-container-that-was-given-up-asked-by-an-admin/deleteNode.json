@@ -1,0 +1,4 @@
+{
+  "code": "has-leftovers",
+  "message": "the machine still has 1 volumes and 1 ended containers of the platform, as far as is known: 00000000-0000-4000-8000-000000000001, nodes-00000000-0000-4000-8000-000000000001-work. Remove them first, or leave them behind on it"
+}

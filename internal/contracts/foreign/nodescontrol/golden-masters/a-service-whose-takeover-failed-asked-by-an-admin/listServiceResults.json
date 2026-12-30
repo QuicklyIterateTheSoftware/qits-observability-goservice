@@ -1,0 +1,19 @@
+[
+  {
+    "generation": 1,
+    "operation": "takeover",
+    "deployment": null,
+    "outcome": "failed",
+    "kept": false,
+    "reason": "not-found",
+    "problem": "no service has the label qits.platform.deployments.application with the value dev:example",
+    "failedTasks": [],
+    "imageDigest": null,
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-01-01T00:00:00Z",
+    "healthySince": null,
+    "imageLocal": null,
+    "returnsTo": null
+  }
+]

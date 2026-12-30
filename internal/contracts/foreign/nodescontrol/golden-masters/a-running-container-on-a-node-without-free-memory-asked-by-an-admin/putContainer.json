@@ -1,0 +1,5 @@
+{
+  "code": "no-space",
+  "message": "no space available: 2048 MiB were asked for, and the most that a fitting node has free is 0 MiB",
+  "freeMemoryNeededMb": 2048
+}

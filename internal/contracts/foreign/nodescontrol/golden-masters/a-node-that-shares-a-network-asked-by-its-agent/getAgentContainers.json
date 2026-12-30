@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "revision": 5,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "nodes-containers"
+  },
+  "containers": [],
+  "services": [],
+  "removals": [],
+  "logs": [],
+  "newSwarm": null,
+  "shares": [
+    {
+      "network": "apps",
+      "subnet": "172.20.0.0/20",
+      "ports": [
+        443
+      ],
+      "dns": "dev-dns:5300"
+    }
+  ],
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": [
+      "apps"
+    ]
+  }
+}

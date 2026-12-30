@@ -1,0 +1,5 @@
+{
+  "code": "no-memory-limit",
+  "message": "the service dev-example has no memory limit, and needs one on the node laptop, where the allotments decide what qits-workspaces gets: set memoryMb",
+  "node": "00000000-0000-4000-8000-000000000002"
+}

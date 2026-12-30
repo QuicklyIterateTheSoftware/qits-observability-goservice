@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "cpu.busyPercent is 150, not 0 to 100; null until there are two samples"
+}

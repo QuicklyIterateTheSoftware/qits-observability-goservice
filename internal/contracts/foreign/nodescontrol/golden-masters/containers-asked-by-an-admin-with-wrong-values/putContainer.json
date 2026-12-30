@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "memoryMb is 1, not 16 to 1048576"
+}

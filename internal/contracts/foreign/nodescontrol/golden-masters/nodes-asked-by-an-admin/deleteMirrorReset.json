@@ -1,0 +1,4 @@
+{
+  "code": "no-mirror",
+  "message": "the agent of this node says nothing of its mirror: it is from before nodes-18, or the node has no Docker"
+}

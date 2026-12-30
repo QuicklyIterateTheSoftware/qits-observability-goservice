@@ -1,0 +1,4 @@
+{
+  "code": "update-running",
+  "message": "the generation before has no result yet, and this cannot overtake it: ask again when it has"
+}

@@ -1,0 +1,25 @@
+{
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": "platform"
+  },
+  "network": "qits-private",
+  "subnet": "10.231.0.0/20",
+  "ports": [
+    443
+  ],
+  "dns": "dev-dns:5300",
+  "setAt": "2026-01-01T00:00:00Z",
+  "setBy": "00000000-0000-4000-8000-000000000002",
+  "uploadLimit": {
+    "mbit": 60,
+    "until": "2026-01-01T00:00:00Z"
+  },
+  "state": "working",
+  "services": 12,
+  "check": "10.231.7.33:443",
+  "problem": null,
+  "reportedAt": "2026-01-01T00:00:00Z",
+  "uses": [],
+  "conflicts": []
+}

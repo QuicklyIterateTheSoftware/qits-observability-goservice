@@ -1,0 +1,16 @@
+[
+  {
+    "peer": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "target": "platform"
+    },
+    "way": "gateway",
+    "gateway": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "target": "platform"
+    },
+    "since": "2026-01-01T00:00:00Z",
+    "problem": "no answer from 192.168.1.5:27812",
+    "seenAt": null
+  }
+]

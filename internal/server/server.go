@@ -104,8 +104,8 @@ type Deps struct {
 	Projects func(context.Context) ([]peers.Project, error)
 	// ProjectSlug is the slug of the project with an id, "" when there is none; nil when Projects is.
 	ProjectSlug func(ctx context.Context, id string) (string, error)
-	// Targets lists the targets by their ids and names; nil without qits-system.
-	Targets      func(context.Context) ([]peers.Target, error)
+	// Nodes lists the nodes by their ids and names; nil without nodes-control.
+	Nodes        func(context.Context) ([]peers.Node, error)
 	Probes       *health.Registry
 	MaxBodyBytes int64
 	// WorkspaceIngest lets workspaces send.
@@ -148,7 +148,7 @@ func Register(mux Mux, d Deps) {
 		sm = sourcemap.NewMapper(nil, d.Log)
 	}
 
-	named := &names{projects: d.Projects, slug: d.ProjectSlug, targets: d.Targets, rules: d.Rules, now: nowFn}
+	named := &names{projects: d.Projects, slug: d.ProjectSlug, nodes: d.Nodes, rules: d.Rules, now: nowFn}
 
 	// Non-application subtree: health probes + OpenAPI document.
 	q := http.NewServeMux()

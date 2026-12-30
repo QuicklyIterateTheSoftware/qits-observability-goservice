@@ -1,0 +1,4 @@
+{
+  "code": "too-many-devices",
+  "message": "the owner has 20 devices, which is the limit: remove one first"
+}

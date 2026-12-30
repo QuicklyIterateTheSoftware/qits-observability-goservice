@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "publicKey and signingKey are 44 characters of base64 each"
+}

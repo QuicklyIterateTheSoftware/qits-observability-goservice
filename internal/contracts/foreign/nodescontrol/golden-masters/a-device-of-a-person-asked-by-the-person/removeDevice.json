@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "owner": "00000000-0000-4000-8000-000000000002",
+  "name": "phone",
+  "publicKey": "cGhvbmUgICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+  "address": "100.99.0.1",
+  "managed": true,
+  "createdAt": "2026-01-01T00:00:00Z",
+  "createdBy": "00000000-0000-4000-8000-000000000002",
+  "lastSeenAt": null,
+  "removedAt": "2026-01-01T00:00:00Z",
+  "removedBy": "00000000-0000-4000-8000-000000000002",
+  "removedReason": "removed"
+}

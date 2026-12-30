@@ -1,0 +1,87 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "consumer": "qits-deployments",
+  "swarm": "qv1t2x0k9m3c7r5b8n4d6f0gh",
+  "name": "dev-example",
+  "application": "dev:example",
+  "generation": 2,
+  "image": null,
+  "replicas": 1,
+  "running": null,
+  "memoryMb": null,
+  "environment": {},
+  "secretNames": [],
+  "requestedAt": "2026-01-01T00:00:00Z",
+  "requestedBy": "00000000-0000-4000-8000-000000000002",
+  "wanted": "running",
+  "state": "waiting",
+  "lastState": null,
+  "stateSince": "2026-01-01T00:00:00Z",
+  "problem": null,
+  "update": null,
+  "result": {
+    "generation": 2,
+    "operation": "restart",
+    "deployment": "restart-1",
+    "outcome": "pending",
+    "kept": false,
+    "reason": null,
+    "problem": null,
+    "failedTasks": [],
+    "imageDigest": null,
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": null,
+    "healthySince": null,
+    "imageLocal": null,
+    "returnsTo": null
+  },
+  "versionBefore": null,
+  "reportedAt": null,
+  "tasks": [
+    {
+      "id": "t1k9m3c7r5b8n4d6f0ghw2x5y",
+      "slot": 1,
+      "node": {
+        "id": "l4p7t0p1k9m3c7r5b8n4d6f0g",
+        "hostname": "laptop.example.org",
+        "target": "laptop"
+      },
+      "wanted": "running",
+      "state": "running",
+      "since": "2026-01-01T00:00:00Z",
+      "error": null,
+      "image": "registry.example.org/example:1",
+      "container": "3f1c0a9be27d4586b1c0f3e2d4a5968778695a4d2e3f0c1b6854d72eb9a0c1f3",
+      "deployment": "deployment-1",
+      "health": "healthy",
+      "exitCode": null,
+      "outOfMemory": false
+    }
+  ],
+  "live": {
+    "labels": {
+      "qits.platform.deployments.application": "dev:example"
+    },
+    "image": "registry.example.org/example:1",
+    "replicas": 1,
+    "ports": [
+      {
+        "published": 18080,
+        "target": 8080,
+        "protocol": "tcp",
+        "mode": "host"
+      }
+    ],
+    "networks": [
+      {
+        "name": "example-net",
+        "address": "10.231.0.7"
+      }
+    ],
+    "dns": [
+      "10.231.0.5"
+    ],
+    "updatedAt": "2026-01-01T00:00:00Z"
+  }
+}

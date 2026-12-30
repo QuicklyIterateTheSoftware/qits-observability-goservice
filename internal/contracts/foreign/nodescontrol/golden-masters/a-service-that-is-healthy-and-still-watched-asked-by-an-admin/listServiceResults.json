@@ -1,0 +1,36 @@
+[
+  {
+    "generation": 2,
+    "operation": "deploy",
+    "deployment": "deployment-2",
+    "outcome": "pending",
+    "kept": false,
+    "reason": null,
+    "problem": null,
+    "failedTasks": [],
+    "imageDigest": null,
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": null,
+    "healthySince": "2026-01-01T00:00:00Z",
+    "imageLocal": false,
+    "returnsTo": null
+  },
+  {
+    "generation": 1,
+    "operation": "deploy",
+    "deployment": "deployment-1",
+    "outcome": "healthy",
+    "kept": false,
+    "reason": null,
+    "problem": null,
+    "failedTasks": [],
+    "imageDigest": "registry.example.org/example@sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+    "requestedAt": "2026-01-01T00:00:00Z",
+    "requestedBy": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-01-01T00:00:00Z",
+    "healthySince": "2026-01-01T00:00:00Z",
+    "imageLocal": false,
+    "returnsTo": null
+  }
+]

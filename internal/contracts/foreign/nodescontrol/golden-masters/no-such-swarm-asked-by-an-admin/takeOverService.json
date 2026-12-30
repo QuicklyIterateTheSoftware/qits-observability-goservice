@@ -1,0 +1,4 @@
+{
+  "code": "unknown-swarm",
+  "message": "no such swarm: name it by its id in Docker, or by a node that is a manager in it"
+}

@@ -1,0 +1,4 @@
+{
+  "code": "token-replayed",
+  "message": "the token was used already: sign a new one for each call"
+}

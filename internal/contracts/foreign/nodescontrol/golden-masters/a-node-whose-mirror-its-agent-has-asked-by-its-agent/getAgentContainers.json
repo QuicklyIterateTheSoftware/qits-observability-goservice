@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "revision": 4,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "nodes-containers"
+  },
+  "containers": [],
+  "services": [],
+  "removals": [],
+  "logs": [],
+  "newSwarm": null,
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": null
+  },
+  "mirror": {
+    "manager": "agent",
+    "image": "registry.qits.example.org/qits/qits-mirror-node-go:2026.1228.125425",
+    "environment": {
+      "QITS_MIRROR_NODE_CLIENT_ID": "dyn-node-mirror-1",
+      "QITS_MIRROR_NODE_EVENTS_URL": "https://events.qits.example.org",
+      "QITS_MIRROR_NODE_GITHOST_URL": "https://githost.qits.example.org/git",
+      "QITS_MIRROR_NODE_GO_MODULE_PREFIX": "qits.example.org",
+      "QITS_MIRROR_NODE_PROJECTS_URL": "https://projects.qits.example.org",
+      "QITS_MIRROR_NODE_REGISTRY_URL": "https://registry.qits.example.org",
+      "QITS_MIRROR_NODE_TOKEN_URL": "https://idp.qits.example.org/idp/token"
+    },
+    "secretNames": [
+      "QITS_MIRROR_NODE_CLIENT_SECRET"
+    ],
+    "sealed": "Xf7dO2vUf2+ijuFdlp1bsOpTd01Ii9r53xxuASSz7yLi7VJurX8aIUpGA1GiUbxk5hqzUoWzDNQ+MPQS6fCPPCZSgj/GLSYzw5CwCWb30MzuZkx0ya5l6HIoUGy7ROBgxv+5D996FX8bISPY6s2snkAjyfOjIM0q0oD3ww9n1MlKYyT30ErkJBba47vqzGGGeF/SR3k10HSSzBfVhAuh0q3FBAdyT7xyW3L9tUyH/aLj/rJkNQ9X49a0AHKBrDlHQZU66Gm8gp/tQ4Ks",
+    "sealedFor": "YSBzZWFsaW5nIGtleSAgICAgICAgICAgICAgICAgICA=",
+    "resets": {
+      "git": 0,
+      "packages": 0,
+      "images": 0
+    }
+  }
+}

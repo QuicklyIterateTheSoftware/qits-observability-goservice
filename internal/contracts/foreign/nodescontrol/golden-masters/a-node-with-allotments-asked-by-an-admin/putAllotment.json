@@ -1,0 +1,16 @@
+{
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "target": "laptop"
+  },
+  "service": "dev-qits-release",
+  "applies": true,
+  "percent": 45,
+  "allottedMb": 3686,
+  "usedMb": 0,
+  "newPermanentMb": 3686,
+  "newJobMb": 6144,
+  "waits": false,
+  "servicesMb": 0,
+  "servicesWithoutLimit": 0
+}

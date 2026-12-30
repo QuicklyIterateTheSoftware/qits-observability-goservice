@@ -1,0 +1,21 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "caller": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "laptop"
+    },
+    "callee": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "target": "nas"
+    },
+    "address": "192.168.1.5",
+    "port": 27812,
+    "roundTripMicros": 850,
+    "testedAt": "2026-01-01T00:00:00Z",
+    "state": "open",
+    "createdAt": "2026-01-01T00:00:00Z",
+    "decidedBy": null,
+    "decidedAt": null
+  }
+]

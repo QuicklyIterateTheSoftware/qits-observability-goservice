@@ -1,0 +1,14 @@
+{
+  "device": "00000000-0000-4000-8000-000000000001",
+  "address": "100.99.0.1",
+  "addressRange": "100.99.0.0/24",
+  "dns": "10.231.64.1",
+  "domain": "example.org",
+  "mtu": 1280,
+  "publicKey": "bGFwdG9wICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+  "endpoint": "public.laptop.nodes.example.org:27812",
+  "allowedIps": [
+    "10.231.0.0/16"
+  ],
+  "config": "# phone (00000000-0000-4000-8000-000000000001)\n[Interface]\nPrivateKey = <PRIVATE_KEY>\nAddress = 100.99.0.1/32\nDNS = 10.231.64.1\nMTU = 1280\n\n[Peer]\nPublicKey = bGFwdG9wICAgICAgICAgICAgICAgICAgICAgICAgICA=\nEndpoint = public.laptop.nodes.example.org:27812\nAllowedIPs = 10.231.0.0/16\n"
+}

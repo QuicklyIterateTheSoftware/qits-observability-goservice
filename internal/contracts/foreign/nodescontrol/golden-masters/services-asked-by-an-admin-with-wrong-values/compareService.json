@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "replicas is 1001, not 0 to 1000"
+}

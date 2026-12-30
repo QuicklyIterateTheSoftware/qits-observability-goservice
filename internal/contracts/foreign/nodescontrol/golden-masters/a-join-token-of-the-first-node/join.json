@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revision": 2,
+  "network": {
+    "cidr": "100.97.0.0/24",
+    "mtu": 1280
+  },
+  "self": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "platform",
+    "address": "100.97.0.1",
+    "publicKey": "cGxhdGZvcm0gICAgICAgICAgICAgICAgICAgICAgICA=",
+    "role": "node",
+    "endpoints": [],
+    "allowedPorts": [],
+    "memoryLimitMb": 128
+  },
+  "peers": []
+}

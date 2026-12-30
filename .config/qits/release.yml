@@ -16,9 +16,9 @@ contracts:
   pacts:
     qits-certificates-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
+    nodes-control-goservice: { packages: [maven] }
     qits-githost-goservice: { packages: [maven] }
     qits-idp-service: { packages: [maven] }
     qits-projects-goservice: { packages: [maven] }
-    qits-system-goservice: { packages: [maven] }
     # The SoftwareRelease the rule listener reads (qits-5245).
     qits-release-service: { packages: [maven] }

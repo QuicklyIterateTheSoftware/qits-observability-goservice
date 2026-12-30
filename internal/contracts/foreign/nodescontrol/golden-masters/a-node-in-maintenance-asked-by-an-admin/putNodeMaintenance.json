@@ -1,0 +1,51 @@
+{
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "target": "laptop"
+  },
+  "holds": true,
+  "maintenance": {
+    "since": "2026-01-01T00:00:00Z",
+    "until": "2026-01-01T00:00:00Z",
+    "reason": "kernel upgrade",
+    "containers": "stop"
+  },
+  "nextStartsAt": "2026-01-01T00:00:00Z",
+  "window": {
+    "startsAt": "2026-01-01T00:00:00Z",
+    "until": "2026-01-01T00:00:00Z",
+    "reason": "kernel upgrade",
+    "containers": "stop",
+    "setBy": "00000000-0000-4000-8000-000000000005",
+    "setAt": "2026-01-01T00:00:00Z",
+    "holds": true
+  },
+  "schedules": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "days": [
+        "sunday"
+      ],
+      "start": "03:00",
+      "end": "05:00",
+      "zone": "Europe/Berlin",
+      "reason": "backups",
+      "containers": "keep",
+      "createdBy": "00000000-0000-4000-8000-000000000005",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "holds": false,
+      "startedAt": null,
+      "endedAt": null,
+      "nextStartsAt": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "running": [],
+  "stopped": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "consumer": "qits-workspaces",
+      "reference": "workspace 17",
+      "memoryMb": 2048
+    }
+  ]
+}

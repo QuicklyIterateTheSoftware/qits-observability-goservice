@@ -1,0 +1,32 @@
+{
+  "project": "nodes",
+  "names": [
+    {
+      "name": "laptop",
+      "exposure": "private",
+      "target": {
+        "addresses": [
+          "100.97.0.2"
+        ]
+      }
+    },
+    {
+      "name": "platform",
+      "exposure": "private",
+      "target": {
+        "addresses": [
+          "100.97.0.1"
+        ]
+      }
+    },
+    {
+      "name": "public.platform",
+      "exposure": "public",
+      "target": {
+        "addresses": [
+          "203.0.113.7"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "code": "agent-too-old",
+  "message": "the agent of the swarm's acting manager cannot compare a definition yet: ask again when it is updated"
+}

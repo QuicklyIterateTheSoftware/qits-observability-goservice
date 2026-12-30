@@ -1,0 +1,4 @@
+{
+  "code": "switch-running",
+  "message": "laptop is being switched to a swarm with 172.16.0.0/20 since 2026-01-01T00:00:00Z"
+}

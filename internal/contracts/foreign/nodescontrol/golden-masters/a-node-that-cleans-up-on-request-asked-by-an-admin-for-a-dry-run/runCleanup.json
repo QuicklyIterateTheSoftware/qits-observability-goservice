@@ -1,0 +1,43 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "target": "laptop"
+  },
+  "dryRun": true,
+  "unusedForSeconds": 3600,
+  "askedBy": "00000000-0000-4000-8000-000000000003",
+  "askedAt": "2026-01-01T00:00:00Z",
+  "lookedAt": "2026-01-01T00:00:00Z",
+  "endedAt": "2026-01-01T00:00:00Z",
+  "state": "done",
+  "dueCount": 3,
+  "dueBytes": 209719296,
+  "removed": 0,
+  "freedBytes": 0,
+  "failed": 0,
+  "problem": null,
+  "things": [
+    {
+      "kind": "container",
+      "id": "4f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "nodes-00000000-0000-4000-8000-000000000004",
+      "ownBytes": 4096,
+      "unusedForSeconds": 7200
+    },
+    {
+      "kind": "image",
+      "id": "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/example:1",
+      "ownBytes": 209715200,
+      "unusedForSeconds": 90000
+    },
+    {
+      "kind": "image",
+      "id": "sha256:5f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
+      "name": "registry.qits.example.org/qits/another:1",
+      "ownBytes": null,
+      "unusedForSeconds": 5400
+    }
+  ]
+}

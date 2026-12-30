@@ -72,15 +72,15 @@ func TestSourcesLabelTargets(t *testing.T) {
 	env := testkit.Start(t)
 	now := time.Now()
 
-	// Seed a non-target service source first; listing sources must not call qits-system.
+	// Seed a non-target service source first; listing sources must not ask nodes-control.
 	svc(t, env, env.URL, "svc").ingest("traces", pb(okTraceRequest("svc", "", "", traceIDA, spanIDA)))
 
 	var fail error
 	calls := 0
-	targetList := []peers.Target{{ID: strings.ToUpper(liveID), Name: "ubuntu-16gb-fsn1-1"}}
+	targetList := []peers.Node{{ID: strings.ToUpper(liveID), Name: "ubuntu-16gb-fsn1-1"}}
 	d := depsOf(env)
 	d.Now = func() time.Time { return now }
-	d.Targets = func(context.Context) ([]peers.Target, error) {
+	d.Nodes = func(context.Context) ([]peers.Node, error) {
 		calls++
 		if fail != nil {
 			return nil, fail
@@ -101,7 +101,7 @@ func TestSourcesLabelTargets(t *testing.T) {
 	}
 
 	// Outage on first read: falls back to qits-target-<UUID> without failing and pauses retries.
-	fail = errors.New("system down")
+	fail = errors.New("nodes-control down")
 	v = c.ok(queryBase + "/sources")
 	eq(t, "outage call", calls, 1)
 	eq(t, "outage live label", at(find(v, "key", "_service/qits-target-"+liveID, "sources"), "label"), "qits-target-"+liveID)
@@ -122,15 +122,15 @@ func TestSourcesLabelTargets(t *testing.T) {
 	c.ok(queryBase + "/sources")
 	eq(t, "cached within ttl", calls, 2)
 
-	// After TTL, a deleted target removed from qits-system falls back cleanly to its UUID.
+	// After TTL, a deleted target removed from nodes-control falls back cleanly to its UUID.
 	targetList = nil
 	now = now.Add(2 * time.Minute)
 	v = c.ok(queryBase + "/sources")
 	eq(t, "refreshed after ttl", calls, 3)
 	eq(t, "removed target falls back", at(find(v, "key", "_service/qits-target-"+liveID, "sources"), "label"), "qits-target-"+liveID)
 
-	// Unconfigured qits-system (Targets == nil) falls back cleanly.
-	d.Targets = nil
+	// Unconfigured nodes-control (Nodes == nil) falls back cleanly.
+	d.Nodes = nil
 	c = as(t, serve(t, d), env.Idp.Mint(t, "operator", "qits:admin"))
 	v = c.ok(queryBase + "/sources")
 	eq(t, "unconfigured label", at(find(v, "key", "_service/qits-target-"+liveID, "sources"), "label"), "qits-target-"+liveID)

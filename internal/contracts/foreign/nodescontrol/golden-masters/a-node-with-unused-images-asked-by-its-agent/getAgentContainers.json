@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "revision": 0,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "nodes-containers"
+  },
+  "containers": [],
+  "services": [],
+  "removals": [],
+  "logs": [],
+  "newSwarm": null,
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": null
+  }
+}

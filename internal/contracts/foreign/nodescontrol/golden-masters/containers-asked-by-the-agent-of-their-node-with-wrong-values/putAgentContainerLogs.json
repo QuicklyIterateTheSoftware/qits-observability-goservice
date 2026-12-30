@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "nextCursor is not 1 to 1024 printable characters"
+}

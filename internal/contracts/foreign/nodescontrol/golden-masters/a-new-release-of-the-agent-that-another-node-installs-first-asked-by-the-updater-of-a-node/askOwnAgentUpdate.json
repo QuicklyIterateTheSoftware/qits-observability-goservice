@@ -1,0 +1,10 @@
+{
+  "state": "wait",
+  "version": null,
+  "build": null,
+  "sha256": null,
+  "offeredAt": null,
+  "expectReport": false,
+  "confirmed": false,
+  "reason": "it is the turn of platform"
+}

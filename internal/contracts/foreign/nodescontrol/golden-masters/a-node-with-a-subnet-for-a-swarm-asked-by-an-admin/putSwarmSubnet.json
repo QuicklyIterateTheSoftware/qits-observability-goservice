@@ -1,0 +1,44 @@
+{
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": "laptop"
+  },
+  "state": "current",
+  "reportedAt": "2026-01-01T00:00:00Z",
+  "swarmState": "inactive",
+  "swarm": null,
+  "networks": [
+    {
+      "name": "bridge",
+      "driver": "bridge",
+      "scope": "local",
+      "subnets": [
+        "172.17.0.0/16"
+      ]
+    },
+    {
+      "name": "host",
+      "driver": "host",
+      "scope": "local",
+      "subnets": []
+    },
+    {
+      "name": "none",
+      "driver": "null",
+      "scope": "local",
+      "subnets": []
+    }
+  ],
+  "localNetworks": [
+    {
+      "interface": "eth0",
+      "subnet": "192.168.1.0/24"
+    }
+  ],
+  "setting": {
+    "subnet": "172.16.16.0/20",
+    "networkSize": 26
+  },
+  "settingConflicts": [],
+  "switch": null
+}

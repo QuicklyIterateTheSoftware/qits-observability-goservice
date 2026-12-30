@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "container and shell are only allowed for EXEC terminals"
+}

@@ -1,0 +1,4 @@
+{
+  "code": "too-many-gateways",
+  "message": "46 nodes have public addresses already, which is the limit"
+}

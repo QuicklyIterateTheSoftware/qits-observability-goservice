@@ -1,0 +1,8 @@
+{
+  "address": "100.99.0.1",
+  "deviceId": "00000000-0000-4000-8000-000000000001",
+  "name": "phone",
+  "owner": "00000000-0000-4000-8000-000000000002",
+  "publicKey": "cGhvbmUgICAgICAgICAgICAgICAgICAgICAgICAgICA=",
+  "reason": "removed"
+}

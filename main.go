@@ -165,11 +165,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		doors := &peers.ProjectsIssueDoors{BaseURL: cfg.ProjectsURL, Client: pjClient}
 		issueDesk, projects, projectSlug = doors, doors.Projects, doors.ProjectSlug
 	}
-	var targets func(context.Context) ([]peers.Target, error)
-	if cfg.SystemEnabled && cfg.SystemURL != "" {
-		sysClient := httpx.NewClient(tokens)
-		sysClient.Timeout = cfg.SystemTimeout
-		targets = (&peers.SystemTargets{BaseURL: cfg.SystemURL, Client: sysClient}).Targets
+	var nodes func(context.Context) ([]peers.Node, error)
+	if cfg.NodesURL != "" {
+		nodes = peers.NewNodesControl(cfg.NodesURL, tokens, cfg.NodesTimeout).Nodes
 	}
 	ruleStore := rules.NewStore(pool)
 	rulesSvc := rules.NewService(ruleStore, querySvc, declSource, issueDesk, pub, cfg.BoardURL, cfg.RulesMaxPending, nil, log)
@@ -244,7 +242,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Usage:           containerUsage,
 		Projects:        projects,
 		ProjectSlug:     projectSlug,
-		Targets:         targets,
+		Nodes:           nodes,
 		Probes:          &probes,
 		MaxBodyBytes:    cfg.MaxBodyBytes,
 		WorkspaceIngest: cfg.WorkspaceIngest,

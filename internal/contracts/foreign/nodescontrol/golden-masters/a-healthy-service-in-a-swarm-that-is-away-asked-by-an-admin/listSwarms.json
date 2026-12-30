@@ -1,0 +1,50 @@
+[
+  {
+    "id": "qv1t2x0k9m3c7r5b8n4d6f0gh",
+    "actingManager": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "laptop"
+    },
+    "away": true,
+    "liveAt": "2026-01-01T00:00:00Z",
+    "managers": 1,
+    "nodes": [
+      {
+        "id": "l4p7t0p1k9m3c7r5b8n4d6f0g",
+        "hostname": "laptop.example.org",
+        "role": "manager",
+        "state": "ready",
+        "availability": "active",
+        "changedAt": "2026-01-01T00:00:00Z",
+        "node": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "target": "laptop"
+        }
+      },
+      {
+        "id": "p1a7f0r2m9m3c7r5b8n4d6f0g",
+        "hostname": "platform.example.org",
+        "role": "worker",
+        "state": "ready",
+        "availability": "active",
+        "changedAt": "2026-01-01T00:00:00Z",
+        "node": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "target": "platform"
+        }
+      }
+    ],
+    "upstreamDns": [
+      "192.0.2.53"
+    ],
+    "abilities": [
+      "compare",
+      "existing-secret",
+      "healthy-since",
+      "image-here",
+      "live",
+      "service-logs"
+    ],
+    "unmanaged": []
+  }
+]

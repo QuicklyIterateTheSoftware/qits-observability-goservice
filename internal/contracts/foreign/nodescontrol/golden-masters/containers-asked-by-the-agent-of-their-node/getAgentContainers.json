@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "revision": 4,
+  "network": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "nodes-containers"
+  },
+  "containers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "generation": 1,
+      "wanted": "running",
+      "consumer": "qits-workspaces",
+      "memoryMb": 2048,
+      "memoryChange": 1,
+      "spec": {
+        "image": "registry.example.org/workspace:1",
+        "entrypoint": [
+          "/usr/bin/run"
+        ],
+        "command": [
+          "serve"
+        ],
+        "workingDirectory": "/workspace",
+        "user": "1000:1000",
+        "groups": [
+          "44"
+        ],
+        "environment": {
+          "LOG_LEVEL": "info"
+        },
+        "network": "workspaces",
+        "devices": [
+          "/dev/fuse"
+        ],
+        "restart": {
+          "policy": "on-failure",
+          "maximumRetries": 3
+        },
+        "init": true,
+        "sharedMemoryMb": 256,
+        "stopTimeoutSeconds": 30,
+        "dropCapabilities": true,
+        "noNewPrivileges": true,
+        "imageBuilds": false,
+        "volumes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "name": "work",
+            "dockerName": "nodes-00000000-0000-4000-8000-000000000002-work",
+            "path": "/workspace",
+            "readOnly": false,
+            "subpath": "tree"
+          }
+        ],
+        "sharedVolumes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "maven",
+            "dockerName": "maven",
+            "path": "/maven",
+            "readOnly": true,
+            "subpath": "repository"
+          }
+        ],
+        "directories": [
+          {
+            "source": "/srv/qits/workspaces/17",
+            "path": "/data",
+            "readOnly": false,
+            "create": true
+          }
+        ]
+      },
+      "secretNames": [
+        "TOKEN"
+      ],
+      "sealed": "Xf7dO2vUf2+ijuFdlp1bsOpTd01Ii9r53xxuASSz7yLbu1t82Zd3Mvkz/Wbj1WHi5hqyUoGoGtQ/a4IGrM2uVVlngnCXJjspj5z4WTm02Jj0JEl+w+k1qTkoR2SgGqUwk5GmCcVnQCoSZ3SRrcuqmg01jqrzNcxm0YOlgAMozdpLfyG63wLkbVHX/qqz3m7OZhzvI10H/Eqs8Tf+9CmS",
+      "sealedFor": "YSBzZWFsaW5nIGtleSAgICAgICAgICAgICAgICAgICA="
+    }
+  ],
+  "services": [],
+  "removals": [
+    {
+      "kind": "volume",
+      "id": "00000000-0000-4000-8000-000000000006"
+    }
+  ],
+  "logs": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "container": "00000000-0000-4000-8000-000000000002",
+      "cursor": "1767600001000000000-1",
+      "limit": 200
+    }
+  ],
+  "newSwarm": null,
+  "cleanup": {
+    "remove": false,
+    "unusedForSeconds": 86400,
+    "imagePrefixes": [
+      "registry.qits.example.org/qits/"
+    ],
+    "registryPrefix": "registry.qits.example.org/",
+    "networks": null
+  }
+}

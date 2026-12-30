@@ -1,0 +1,46 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "consumer": "qits-workspaces",
+  "reference": "workspace 17",
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "target": "laptop"
+  },
+  "memoryMb": 2048,
+  "generation": 2,
+  "image": "registry.example.org/workspace:1",
+  "environment": {
+    "LOG_LEVEL": "debug"
+  },
+  "secretNames": [
+    "TOKEN"
+  ],
+  "volumes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "work",
+      "dockerName": "nodes-00000000-0000-4000-8000-000000000001-work",
+      "mounted": true,
+      "sizeBytes": 73400320
+    }
+  ],
+  "requestedAt": "2026-01-01T00:00:00Z",
+  "requestedBy": "00000000-0000-4000-8000-000000000004",
+  "wanted": "running",
+  "state": "waiting",
+  "lastState": null,
+  "stateSince": "2026-01-01T00:00:00Z",
+  "startedAt": null,
+  "finishedAt": null,
+  "exitCode": null,
+  "outOfMemory": false,
+  "health": "none",
+  "problem": null,
+  "pull": null,
+  "imageDigest": null,
+  "memoryUsedBytes": null,
+  "reportedAt": null,
+  "memoryChange": 2,
+  "memoryInForce": null,
+  "memoryWaits": null
+}

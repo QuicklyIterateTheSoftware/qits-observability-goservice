@@ -1,0 +1,34 @@
+[
+  {
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "laptop"
+    },
+    "service": "dev-qits-release",
+    "applies": true,
+    "percent": 40,
+    "allottedMb": 3276,
+    "usedMb": 0,
+    "newPermanentMb": 3276,
+    "newJobMb": 6144,
+    "waits": false,
+    "servicesMb": 0,
+    "servicesWithoutLimit": 0
+  },
+  {
+    "node": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "target": "laptop"
+    },
+    "service": "qits-workspaces",
+    "applies": true,
+    "percent": 55,
+    "allottedMb": 4505,
+    "usedMb": 2048,
+    "newPermanentMb": 2457,
+    "newJobMb": 6144,
+    "waits": false,
+    "servicesMb": 0,
+    "servicesWithoutLimit": 0
+  }
+]

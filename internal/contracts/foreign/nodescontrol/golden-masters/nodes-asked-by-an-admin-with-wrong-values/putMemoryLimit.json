@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "memoryLimitMb is 1, not 64 to 4096"
+}

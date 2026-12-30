@@ -520,8 +520,8 @@ type TelemetrySource struct {
 	Key  string              `json:"key"`
 	Kind TelemetrySourceKind `json:"kind"`
 	// Human-readable label for the bucket. For a live target runner's logs, this is
-	// qits-target-<name>; it falls back to qits-target-<UUID> when the target no longer exists or
-	// qits-system cannot be reached.
+	// qits-target-<name>; it falls back to qits-target-<UUID> when the machine is no node any
+	// more or nodes-control cannot be reached.
 	Label string `json:"label"`
 	// The name alone of a workspace's repository, which the parameter repositoryId takes; the
 	// parameters never find the bucket of its programs; null when the bucket is no workspace's

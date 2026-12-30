@@ -1,0 +1,111 @@
+[
+  {
+    "nodeId": "00000000-0000-4000-8000-000000000001",
+    "target": "laptop",
+    "state": "current",
+    "receivedAt": "2026-01-01T00:00:00Z",
+    "ageSeconds": 5,
+    "memory": {
+      "totalBytes": 8331116544,
+      "availableBytes": 5368709120,
+      "usedBytes": 2962407424
+    },
+    "containerMemory": {
+      "usableBytes": 6183632896,
+      "limitsBytes": 0,
+      "othersBytes": 2962407424,
+      "freeBytes": 3221225472
+    },
+    "cpu": {
+      "cores": 4,
+      "busyPercent": 12.5
+    },
+    "load": {
+      "seconds": 30,
+      "average": {
+        "oneMinute": 23.7,
+        "cpus": 12,
+        "of": "host"
+      },
+      "busy": {
+        "percent": 17.3,
+        "cpus": 4,
+        "of": "host"
+      },
+      "waiting": {
+        "cpuPercent": 1.2,
+        "ioPercent": 93.4,
+        "allIoPercent": 71.5,
+        "of": "container"
+      }
+    },
+    "fileSystems": [
+      {
+        "mountPoint": "/",
+        "sizeBytes": 250375106560,
+        "usedBytes": 98784247808,
+        "availableBytes": 138826170368
+      },
+      {
+        "mountPoint": "/boot/efi",
+        "sizeBytes": 535805952,
+        "usedBytes": 6418432,
+        "availableBytes": 529387520
+      }
+    ],
+    "unmeasurableMountPoints": [
+      "/home"
+    ]
+  },
+  {
+    "nodeId": "00000000-0000-4000-8000-000000000002",
+    "target": "platform",
+    "state": "out-of-date",
+    "receivedAt": "2026-01-01T00:00:00Z",
+    "ageSeconds": 120,
+    "memory": {
+      "totalBytes": 8331116544,
+      "availableBytes": 5368709120,
+      "usedBytes": 2962407424
+    },
+    "containerMemory": {
+      "usableBytes": 6183632896,
+      "limitsBytes": 0,
+      "othersBytes": 2962407424,
+      "freeBytes": 3221225472
+    },
+    "cpu": {
+      "cores": 4,
+      "busyPercent": null
+    },
+    "load": null,
+    "fileSystems": [
+      {
+        "mountPoint": "/",
+        "sizeBytes": 250375106560,
+        "usedBytes": 98784247808,
+        "availableBytes": 138826170368
+      },
+      {
+        "mountPoint": "/boot/efi",
+        "sizeBytes": 535805952,
+        "usedBytes": 6418432,
+        "availableBytes": 529387520
+      }
+    ],
+    "unmeasurableMountPoints": []
+  },
+  {
+    "nodeId": "00000000-0000-4000-8000-000000000003",
+    "target": "spare",
+    "state": "missing",
+    "receivedAt": null,
+    "ageSeconds": null,
+    "memory": null,
+    "containerMemory": null,
+    "cpu": null,
+    "load": null,
+    "fileSystems": [],
+    "unmeasurableMountPoints": []
+  }
+]

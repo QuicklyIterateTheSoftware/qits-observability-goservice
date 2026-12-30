@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "zone is the name of a time zone, such as Europe/Berlin, and not \"Mars/Olympus\""
+}

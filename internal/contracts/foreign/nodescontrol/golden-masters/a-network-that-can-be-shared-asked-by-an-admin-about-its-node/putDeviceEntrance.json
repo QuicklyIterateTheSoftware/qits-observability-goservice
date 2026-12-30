@@ -1,0 +1,4 @@
+{
+  "code": "no-shared-dns",
+  "message": "platform shares no network with DNS, so a device would reach nothing"
+}

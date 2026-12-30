@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "mbit is 2, not between 10 and 10000, nor 0 for no limit"
+}

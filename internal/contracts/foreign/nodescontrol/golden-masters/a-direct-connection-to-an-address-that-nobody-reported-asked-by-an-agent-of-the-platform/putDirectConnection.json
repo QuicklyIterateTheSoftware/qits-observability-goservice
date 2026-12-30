@@ -1,0 +1,4 @@
+{
+  "code": "admin-only",
+  "message": "an admin role gave this direct connection an address that was not reported: only such a role may replace or delete it"
+}

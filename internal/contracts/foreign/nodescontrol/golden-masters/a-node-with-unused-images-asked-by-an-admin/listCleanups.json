@@ -1,0 +1,60 @@
+{
+  "remove": false,
+  "unusedForSeconds": 86400,
+  "nodes": [
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "target": "laptop"
+      },
+      "lookedAt": "2026-01-01T00:00:00Z",
+      "dueCount": 1,
+      "dueBytes": 209715200,
+      "keptBytes": 419434496,
+      "others": {
+        "mirrored": {
+          "count": 4,
+          "sizeBytes": 1073741824
+        },
+        "foreign": {
+          "count": 2,
+          "sizeBytes": 536870912
+        }
+      },
+      "removed": 3,
+      "freedBytes": 209715200,
+      "failed": 1,
+      "lastRemovedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "platform"
+      },
+      "lookedAt": null,
+      "dueCount": 0,
+      "dueBytes": 0,
+      "keptBytes": 0,
+      "others": null,
+      "removed": 0,
+      "freedBytes": 0,
+      "failed": 0,
+      "lastRemovedAt": null
+    },
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "target": "spare"
+      },
+      "lookedAt": null,
+      "dueCount": 0,
+      "dueBytes": 0,
+      "keptBytes": 0,
+      "others": null,
+      "removed": 0,
+      "freedBytes": 0,
+      "failed": 0,
+      "lastRemovedAt": null
+    }
+  ]
+}

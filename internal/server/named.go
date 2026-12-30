@@ -53,7 +53,7 @@ var (
 type names struct {
 	projects func(context.Context) ([]peers.Project, error) // nil: this process does not know qits-projects
 	slug     func(ctx context.Context, id string) (string, error)
-	targets  func(context.Context) ([]peers.Target, error) // nil: this process does not know qits-system
+	nodes    func(context.Context) ([]peers.Node, error) // nil: this process does not know nodes-control
 	rules    *rules.Service
 	now      func() time.Time
 	asking   singleflight.Group // the calls for a slug, by id
@@ -451,10 +451,10 @@ func (n *names) shown(ctx context.Context, list ...rules.MetricRule) []apigen.Me
 const targetServiceKeyPrefix = "_service/" + targetPrefix
 
 // labelTargets rewrites the label of any _service/qits-target-<UUID> bucket to
-// qits-target-<name> when the target is known in qits-system. Its key is left
-// unchanged. Deleted targets and qits-system outages keep qits-target-<UUID>.
+// qits-target-<name> when nodes-control knows the machine: a target and its node have one id. Its key is left
+// unchanged. Deleted machines and outages of nodes-control keep qits-target-<UUID>.
 func (n *names) labelTargets(ctx context.Context, sources []apigen.TelemetrySource) {
-	if n == nil || n.targets == nil || len(sources) == 0 {
+	if n == nil || n.nodes == nil || len(sources) == 0 {
 		return
 	}
 	hasTarget := false
@@ -483,7 +483,7 @@ func (n *names) labelTargets(ctx context.Context, sources []apigen.TelemetrySour
 }
 
 // targetsSoon returns the cached target id-to-name map, refreshing it from
-// qits-system when stale unless a recent failure paused retries.
+// nodes-control when stale unless a recent failure paused retries.
 func (n *names) targetsSoon(ctx context.Context) map[string]string {
 	n.targetsMu.Lock()
 	held, readAt, failed := n.targetNames, n.targetsReadAt, n.targetsFailed
@@ -500,7 +500,7 @@ func (n *names) targetsSoon(ctx context.Context) map[string]string {
 	answer := n.targetsFlight.DoChan("", func() (any, error) {
 		callCtx, callCancel := context.WithTimeout(context.WithoutCancel(ctx), slugLimit)
 		defer callCancel()
-		list, err := n.targets(callCtx)
+		list, err := n.nodes(callCtx)
 		n.targetsMu.Lock()
 		defer n.targetsMu.Unlock()
 		if err != nil {

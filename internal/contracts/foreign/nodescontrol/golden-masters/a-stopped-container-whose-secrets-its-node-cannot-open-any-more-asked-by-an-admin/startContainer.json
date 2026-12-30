@@ -1,0 +1,4 @@
+{
+  "code": "secrets-lost",
+  "message": "the node cannot open the secrets of this container any more: request it again, with its secrets"
+}

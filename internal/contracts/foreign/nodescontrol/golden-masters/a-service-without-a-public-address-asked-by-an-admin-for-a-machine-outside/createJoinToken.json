@@ -1,0 +1,4 @@
+{
+  "code": "outside-unavailable",
+  "message": "a machine outside cannot join yet: this service has no public address. Without `outside` the invite works at the private address"
+}

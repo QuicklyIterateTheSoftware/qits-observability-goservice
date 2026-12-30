@@ -1,0 +1,37 @@
+{
+  "state": "current",
+  "version": "2026.1224.93000",
+  "build": "b441499cb0fd26f2a49b321fe717b7b693f17241dfa0063813f300267be40a28",
+  "stoppedBy": null,
+  "nodes": [
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "target": "laptop"
+      },
+      "state": "unknown",
+      "agentVersion": "2026.1224.93000",
+      "installed": null,
+      "askedAt": null,
+      "updatedBy": null,
+      "updaterAskedAt": null,
+      "waiting": null,
+      "behindSince": null
+    },
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "target": "platform"
+      },
+      "state": "unknown",
+      "agentVersion": "2026.1224.93000",
+      "installed": null,
+      "askedAt": null,
+      "updatedBy": null,
+      "updaterAskedAt": null,
+      "waiting": null,
+      "behindSince": null
+    }
+  ],
+  "summary": "current: the agent of 2026.1224.93000, build b441499cb0fd26f2a49b321fe717b7b693f17241dfa0063813f300267be40a28"
+}

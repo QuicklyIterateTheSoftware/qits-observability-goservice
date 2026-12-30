@@ -1,0 +1,140 @@
+{
+  "nodes": [
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "target": "laptop"
+      },
+      "state": "current",
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "swarmState": "active",
+      "swarm": {
+        "id": "nw7k9m3c7r5b8n4d6f0ghw2x5",
+        "role": "manager",
+        "subnets": [
+          "172.16.0.0/20"
+        ],
+        "networkSize": 24
+      },
+      "networks": [
+        {
+          "name": "bridge",
+          "driver": "bridge",
+          "scope": "local",
+          "subnets": [
+            "172.17.0.0/16"
+          ]
+        },
+        {
+          "name": "docker_gwbridge",
+          "driver": "bridge",
+          "scope": "local",
+          "subnets": [
+            "172.18.0.0/16"
+          ]
+        }
+      ],
+      "localNetworks": [
+        {
+          "interface": "eth0",
+          "subnet": "192.168.1.0/24"
+        }
+      ],
+      "setting": {
+        "subnet": "172.16.0.0/20",
+        "networkSize": 24
+      },
+      "settingConflicts": [],
+      "switch": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "subnet": "172.16.0.0/20",
+        "networkSize": 24,
+        "state": "done",
+        "problem": null,
+        "requestedAt": "2026-01-01T00:00:00Z",
+        "requestedBy": "00000000-0000-4000-8000-000000000003",
+        "endedAt": "2026-01-01T00:00:00Z"
+      }
+    },
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "target": "platform"
+      },
+      "state": "current",
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "swarmState": "active",
+      "swarm": {
+        "id": "qv1t2x0k9m3c7r5b8n4d6f0gh",
+        "role": "manager",
+        "subnets": [
+          "10.0.0.0/8"
+        ],
+        "networkSize": 24
+      },
+      "networks": [
+        {
+          "name": "bridge",
+          "driver": "bridge",
+          "scope": "local",
+          "subnets": [
+            "172.17.0.0/16"
+          ]
+        },
+        {
+          "name": "docker_gwbridge",
+          "driver": "bridge",
+          "scope": "local",
+          "subnets": [
+            "172.18.0.0/16"
+          ]
+        },
+        {
+          "name": "ingress",
+          "driver": "overlay",
+          "scope": "swarm",
+          "subnets": [
+            "10.0.0.0/24"
+          ]
+        },
+        {
+          "name": "qits-private",
+          "driver": "overlay",
+          "scope": "swarm",
+          "subnets": [
+            "10.231.0.0/20"
+          ]
+        }
+      ],
+      "localNetworks": [
+        {
+          "interface": "eth0",
+          "subnet": "192.168.1.0/24"
+        }
+      ],
+      "setting": null,
+      "settingConflicts": [],
+      "switch": null
+    },
+    {
+      "node": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "target": "spare"
+      },
+      "state": "missing",
+      "reportedAt": null,
+      "swarmState": null,
+      "swarm": null,
+      "networks": [],
+      "localNetworks": [],
+      "setting": null,
+      "settingConflicts": [],
+      "switch": null
+    }
+  ],
+  "conflicts": [],
+  "suggested": {
+    "subnet": "172.16.16.0/20",
+    "networkSize": 24
+  }
+}

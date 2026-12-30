@@ -1,0 +1,4 @@
+{
+  "code": "agent-refused",
+  "message": "no joined node has signed this: the node was removed or replaced, or the token is wrong"
+}

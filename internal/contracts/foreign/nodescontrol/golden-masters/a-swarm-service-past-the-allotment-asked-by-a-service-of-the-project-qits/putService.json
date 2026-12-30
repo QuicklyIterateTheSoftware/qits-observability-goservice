@@ -1,0 +1,5 @@
+{
+  "code": "no-space",
+  "message": "no space available: 512 MiB were asked for on the node laptop, for 1 of the tasks of dev-example, and the most that qits-workspaces can have there for it is 81 MiB. Its allotment there is the reason: 1 %, which is 81 MiB, and its other containers and services have 0 MiB of it",
+  "node": "00000000-0000-4000-8000-000000000002"
+}

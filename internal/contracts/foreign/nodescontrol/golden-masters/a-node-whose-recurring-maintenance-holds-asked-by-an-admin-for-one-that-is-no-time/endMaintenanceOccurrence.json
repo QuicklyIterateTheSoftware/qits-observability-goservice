@@ -1,0 +1,4 @@
+{
+  "code": "invalid-request",
+  "message": "startedAt is the startedAt of the recurring window, such as 2026-01-01T00:00:00Z, and not \"yesterday\""
+}

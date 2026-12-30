@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-01-01T00:00:00Z",
+  "pins": [
+    {
+      "image": "qits/qits-mirror-node-go",
+      "version": "2026.1228.125425",
+      "targets": [
+        {
+          "name": "laptop",
+          "reason": "PINNED"
+        },
+        {
+          "name": "laptop",
+          "reason": "RUNNING"
+        }
+      ]
+    }
+  ]
+}

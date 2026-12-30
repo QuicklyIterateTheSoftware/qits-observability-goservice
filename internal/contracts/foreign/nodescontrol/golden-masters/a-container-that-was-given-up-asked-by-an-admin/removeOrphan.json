@@ -1,0 +1,14 @@
+{
+  "kind": "volume",
+  "id": "00000000-0000-4000-8000-000000000002",
+  "node": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "target": "laptop"
+  },
+  "name": "work",
+  "sizeBytes": 73400320,
+  "consumer": "qits-workspaces",
+  "since": "2026-01-01T00:00:00Z",
+  "deleteAt": "2026-01-01T00:00:00Z",
+  "state": "removing"
+}
