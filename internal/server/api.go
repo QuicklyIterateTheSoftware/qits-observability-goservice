@@ -456,11 +456,16 @@ func (a *api) GetContainerUsage(ctx context.Context, call apigen.GetContainerUsa
 	if err != nil {
 		return none, &failure{"getContainerUsage", "failed reading what containers use", err}
 	}
-	out := apigen.ContainerUsageResponse{At: report.At, Owners: make([]apigen.UsageOwnerDto, len(report.Owners)), Nodes: make([]apigen.UsageNodeDto, len(report.Nodes)), Total: figuresOf(report.Total)}
+	all := a.scope(ctx).All()
+	out := apigen.ContainerUsageResponse{At: report.At, MeasuredAt: report.Measured, DeploymentsOnly: !all, Owners: make([]apigen.UsageOwnerDto, len(report.Owners)), Nodes: make([]apigen.UsageNodeDto, len(report.Nodes)), Total: figuresOf(report.Total)}
 	for i, o := range report.Owners {
-		out.Owners[i] = apigen.UsageOwnerDto{Kind: o.Kind, ID: o.ID, Use: figuresOf(o.Figures), Containers: make([]apigen.UsageContainerDto, len(o.Containers))}
+		out.Owners[i] = apigen.UsageOwnerDto{Kind: o.Kind, ID: o.ID, Use: figuresOf(o.Figures), Versions: make([]apigen.UsageVersionDto, len(o.Versions)),
+			Containers: make([]apigen.UsageContainerDto, len(o.Containers))}
+		for j, v := range o.Versions {
+			out.Owners[i].Versions[j] = apigen.UsageVersionDto{Version: filled(v.Version), Use: figuresOf(v.Figures)}
+		}
 		for j, c := range o.Containers {
-			out.Owners[i].Containers[j] = apigen.UsageContainerDto{ID: c.ID, Name: c.Name, Node: c.Node, Version: filled(c.Version), Running: c.Running > 0,
+			out.Owners[i].Containers[j] = apigen.UsageContainerDto{ID: c.ID, Name: c.Name, Node: c.Node, Version: filled(c.Version), Running: c.Running > 0, State: usageStates[c.State],
 				FirstSeenAt: c.FirstSeen, SeenAt: c.SeenAt, Use: figuresOf(c.Figures)}
 		}
 	}
@@ -471,8 +476,12 @@ func (a *api) GetContainerUsage(ctx context.Context, call apigen.GetContainerUsa
 	return apigen.GetContainerUsage200(out), nil
 }
 
+var usageStates = map[usage.State]apigen.UsageContainerState{
+	usage.Running: apigen.UsageContainerStateRunning, usage.Silent: apigen.UsageContainerStateSilent, usage.Ended: apigen.UsageContainerStateEnded,
+}
+
 func figuresOf(f usage.Figures) apigen.UsageDto {
-	return apigen.UsageDto{Running: int32(f.Running), UsageBytes: f.UsageBytes, WorkingSetBytes: f.AnonBytes, InUseBytes: f.InUseBytes, LimitBytes: f.LimitBytes, PeakBytes: f.PeakBytes,
+	return apigen.UsageDto{Running: int32(f.Running), Silent: int32(f.Silent), UsageBytes: f.UsageBytes, WorkingSetBytes: f.AnonBytes, InUseBytes: f.InUseBytes, LimitBytes: f.LimitBytes, PeakBytes: f.PeakBytes,
 		WorkingSetPeakBytes: f.AnonPeakBytes, InUsePeakBytes: f.InUsePeakBytes, OomKills: f.OOMKills, LimitHits: f.LimitHits, OomEvents: f.OOMEvents,
 		CpuCores: f.CPUCores, CpuSeconds: f.CPUSeconds, DiskReadBytes: f.DiskReadBytes, DiskWriteBytes: f.DiskWriteBytes}
 }

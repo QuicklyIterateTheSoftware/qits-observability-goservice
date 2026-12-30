@@ -263,6 +263,36 @@
       ]
     },
     {
+      "name": "containers of a deployment in two versions, one of them not heard of",
+      "slug": "containers-of-a-deployment-in-two-versions-one-of-them-not-heard-of",
+      "params": {
+        "kind": "deployment",
+        "id": "qits-example"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContainerUsage",
+          "method": "GET",
+          "path": "/observability/api/memory/containers",
+          "query": {
+            "kind": "{kind}",
+            "id": "{id}"
+          },
+          "status": 200,
+          "file": "containers-of-a-deployment-in-two-versions-one-of-them-not-heard-of/getContainerUsage.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.at"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "daily memory of two platform services",
       "slug": "daily-memory-of-two-platform-services",
       "params": {

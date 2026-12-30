@@ -254,9 +254,11 @@ components:
     ContainerUsageResponse:
       type: object
       description: "What containers use now (nodes-146), and those that ended within 24 hours. A null amount is not known, never 0."
-      required: [at, owners, nodes, total]
+      required: [at, measuredAt, deploymentsOnly, owners, nodes, total]
       properties:
         at: { type: string, format: date-time }
+        measuredAt: { type: [string, "null"], format: date-time, description: "When a node last reported, whatever was asked for. Null when none did for 24 hours: then an owner without containers says nothing." }
+        deploymentsOnly: { type: boolean, description: "The caller is bound to a project and is told of deployments only: a workspace that is missing here may well use something." }
         owners:
           type: array
           items: { $ref: "#/components/schemas/UsageOwnerDto" }
@@ -268,9 +270,10 @@ components:
     UsageDto:
       type: object
       description: "The figures of one container, or summed."
-      required: [running, usageBytes, workingSetBytes, inUseBytes, limitBytes, peakBytes, workingSetPeakBytes, inUsePeakBytes, oomKills, limitHits, oomEvents, cpuCores, cpuSeconds, diskReadBytes, diskWriteBytes]
+      required: [running, silent, usageBytes, workingSetBytes, inUseBytes, limitBytes, peakBytes, workingSetPeakBytes, inUsePeakBytes, oomKills, limitHits, oomEvents, cpuCores, cpuSeconds, diskReadBytes, diskWriteBytes]
       properties:
         running: { type: integer, format: int32, description: "How many of the containers run and were read within 5 minutes. The amounts of now are of these." }
+        silent: { type: integer, format: int32, description: "How many more ran when they were last read, on a node that was not heard of for 5 minutes. No amount of now has them." }
         usageBytes: { type: [integer, "null"], format: int64, description: "memory.current, with the page cache." }
         workingSetBytes: { type: [integer, "null"], format: int64, description: "container.memory.anon: what a limit is judged by." }
         inUseBytes: { type: [integer, "null"], format: int64, description: "usageBytes less the files that can be taken back, as releases count it." }
@@ -287,23 +290,38 @@ components:
         diskWriteBytes: { type: [integer, "null"], format: int64 }
     UsageOwnerDto:
       type: object
-      required: [kind, id, use, containers]
+      required: [kind, id, use, versions, containers]
       properties:
         kind: { type: string, description: "deployment, workspace, release, other, or unknown when nothing says whose the container is." }
         id: { type: string, description: "The application; ws-<number>; the release request; a name for people. An agent has no container of its own: ask for its workspace." }
         use: { $ref: "#/components/schemas/UsageDto" }
+        versions:
+          type: array
+          description: "The sums of each version of a deployment, the newest first. Empty for other kinds."
+          items: { $ref: "#/components/schemas/UsageVersionDto" }
         containers:
           type: array
           items: { $ref: "#/components/schemas/UsageContainerDto" }
+    UsageVersionDto:
+      type: object
+      required: [version, use]
+      properties:
+        version: { type: [string, "null"] }
+        use: { $ref: "#/components/schemas/UsageDto" }
+    UsageContainerState:
+      type: string
+      enum: [running, silent, ended]
+      description: "silent: it ran when it was last read, at seenAt, and its node was not heard of since. It may still run."
     UsageContainerDto:
       type: object
-      required: [id, name, node, version, running, firstSeenAt, seenAt, use]
+      required: [id, name, node, version, running, state, firstSeenAt, seenAt, use]
       properties:
         id: { type: string }
         name: { type: string }
         node: { type: string }
         version: { type: [string, "null"] }
-        running: { type: boolean }
+        running: { type: boolean, description: "state is running." }
+        state: { $ref: "#/components/schemas/UsageContainerState" }
         firstSeenAt: { type: string, format: date-time }
         seenAt: { type: string, format: date-time, description: "When it was last read." }
         use: { $ref: "#/components/schemas/UsageDto" }

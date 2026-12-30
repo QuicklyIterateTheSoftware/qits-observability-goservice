@@ -88,6 +88,7 @@ func (p *providerStates) handlers() map[string]func() map[string]any {
 		"a metric rule with an open issue asked for by the names of project and repository": p.byNames(p.ruleWithOpenIssue),
 		"containers of a deployment, a workspace and nobody":                                p.containerUse,
 		"containers of a deployment, a workspace and nobody, one of them":                   func() map[string]any { p.containerUse(); return map[string]any{"kind": "workspace", "id": "ws-7"} },
+		"containers of a deployment in two versions, one of them not heard of":              p.twoVersions,
 		"daily memory of two platform services":                                             p.dailyMemory,
 	}
 }
@@ -148,55 +149,80 @@ func (p *providerStates) dailyMemory() map[string]any {
 // containerUse is what nodes-control read twice, a minute apart (nodes-146): a
 // deployment on a node that knows the disk use, and a workspace, a container
 // that ended and one of nobody on a node that does not.
+// used is a container of the recorded readings.
+type used struct {
+	id, name, node, kind, owner, version, state string
+	anon, limit, kills                          float64
+	disk                                        bool
+	ago                                         time.Duration // of its last reading, and that of its node
+}
+
 func (p *providerStates) containerUse() map[string]any {
+	return p.uses([]used{
+		{id: "c1", name: "dev-" + serviceName + ".1.x", node: "alpha", kind: "deployment", owner: serviceName, version: rulesVersion, state: "running", anon: 120000000, limit: 268435456, disk: true},
+		{id: "c2", name: "nodes-0c1", node: "beta", kind: "workspace", owner: "ws-7", state: "running", anon: 900000000, limit: 4294967296, kills: 1},
+		{id: "c3", name: "nodes-0c2", node: "beta", kind: "release", owner: "qits-1", state: "exited", anon: 300000000},
+		{id: "c4", name: "somebodys", node: "beta", kind: "unknown", owner: "somebodys", state: "running", anon: 5000000},
+	})
+}
+
+// twoVersions is a deployment whose new version has one task on alpha and one on gamma, which was not heard of for 20 minutes, and whose version from
+// before was killed for memory on beta and has ended.
+func (p *providerStates) twoVersions() map[string]any {
+	name := "dev-" + serviceName
+	p.uses([]used{
+		{id: "c1", name: name + ".1.x", node: "alpha", kind: "deployment", owner: serviceName, version: "2026.101.120000", state: "running", anon: 120000000, limit: 268435456, disk: true},
+		{id: "c2", name: name + ".2.y", node: "gamma", kind: "deployment", owner: serviceName, version: "2026.101.120000", state: "running", anon: 110000000, limit: 268435456, disk: true, ago: 20 * time.Minute},
+		{id: "c3", name: name + ".1.w", node: "beta", kind: "deployment", owner: serviceName, version: "2026.101.90000", state: "exited", anon: 250000000, limit: 268435456, kills: 1, ago: 2 * time.Minute},
+	})
+	return map[string]any{"kind": "deployment", "id": serviceName}
+}
+
+// uses keeps two readings of each, a minute apart.
+func (p *providerStates) uses(list []used) map[string]any {
 	p.env.Clock.FixAt(fixedNow)
-	at := func(back time.Duration, cpu float64) []telemetry.MetricPoint {
+	for _, reading := range []struct {
+		back time.Duration
+		cpu  float64
+	}{{time.Minute, 30}, {0, 60}} {
 		var out []telemetry.MetricPoint
-		add := func(attrs map[string]string, name string, v float64, point map[string]string) {
-			out = append(out, telemetry.MetricPoint{Name: name, Value: v, EpochNanos: fixedNow.Add(-back).UnixNano(), Attributes: point, ResourceAttributes: attrs})
+		add := func(ago time.Duration, attrs map[string]string, name string, v float64, point map[string]string) {
+			out = append(out, telemetry.MetricPoint{Name: name, Value: v, EpochNanos: fixedNow.Add(-reading.back - ago).UnixNano(), Attributes: point, ResourceAttributes: attrs})
 		}
-		for _, c := range []struct {
-			id, name, node, kind, owner, state string
-			anon, limit, kills                 float64
-			disk                               bool
-		}{
-			{"c1", "dev-" + serviceName + ".1.x", "alpha", "deployment", serviceName, "running", 120000000, 268435456, 0, true},
-			{"c2", "nodes-0c1", "beta", "workspace", "ws-7", "running", 900000000, 4294967296, 1, false},
-			{"c3", "nodes-0c2", "beta", "release", "qits-1", "exited", 300000000, 0, 0, false},
-			{"c4", "somebodys", "beta", "unknown", "somebodys", "running", 5000000, 0, 0, false},
-		} {
+		disk := func(ago time.Duration, attrs map[string]string, name string, read float64) {
+			add(ago, attrs, name, read, map[string]string{"disk.io.direction": "read"})
+			add(ago, attrs, name, 2*read, map[string]string{"disk.io.direction": "write"})
+		}
+		nodes := map[string]time.Duration{}
+		for _, c := range list {
+			nodes[c.node] = c.ago
 			attrs := map[string]string{"container.id": c.id, "container.name": c.name, "container.state": c.state, "host.name": c.node, "qits.owner.kind": c.kind, "qits.owner.id": c.owner}
-			if c.kind == "deployment" {
-				attrs["service.version"] = rulesVersion
+			if c.version != "" {
+				attrs["service.version"] = c.version
 			}
 			for name, v := range map[string]float64{"usage": c.anon + 60000000, "anon": c.anon, "file": 60000000, "in_use": c.anon + 20000000, "peak": c.anon + 90000000,
 				"anon.highest": c.anon + 10000000, "in_use.highest": c.anon + 30000000} {
-				add(attrs, "container.memory."+name, v, nil)
+				add(c.ago, attrs, "container.memory."+name, v, nil)
 			}
 			if c.limit > 0 {
-				add(attrs, "container.memory.limit", c.limit, nil)
+				add(c.ago, attrs, "container.memory.limit", c.limit, nil)
 			}
-			add(attrs, "container.memory.events", c.kills, map[string]string{"event": "oom_kill"})
-			add(attrs, "container.cpu.time", cpu, nil)
+			add(c.ago, attrs, "container.memory.events", c.kills, map[string]string{"event": "oom_kill"})
+			add(c.ago, attrs, "container.cpu.time", reading.cpu, nil)
 			if c.disk {
-				add(attrs, "container.disk.io", 1048576, map[string]string{"disk.io.direction": "read"})
-				add(attrs, "container.disk.io", 2097152, map[string]string{"disk.io.direction": "write"})
+				disk(c.ago, attrs, "container.disk.io", 1048576)
 			}
 		}
-		for _, node := range []string{"alpha", "beta"} {
+		for node, ago := range nodes {
 			attrs := map[string]string{"host.name": node}
-			for name, v := range map[string]float64{"node.cpu.cores": 8, "node.cpu.time": 4 * cpu, "node.memory.total": 16694411264, "node.memory.used": 5443047424} {
-				add(attrs, name, v, nil)
+			for name, v := range map[string]float64{"node.cpu.cores": 8, "node.cpu.time": 4 * reading.cpu, "node.memory.total": 16694411264, "node.memory.used": 5443047424} {
+				add(ago, attrs, name, v, nil)
 			}
 			if node == "alpha" {
-				add(attrs, "node.disk.io", 10485760, map[string]string{"disk.io.direction": "read"})
-				add(attrs, "node.disk.io", 20971520, map[string]string{"disk.io.direction": "write"})
+				disk(ago, attrs, "node.disk.io", 10485760)
 			}
 		}
-		return out
-	}
-	for _, points := range [][]telemetry.MetricPoint{at(time.Minute, 30), at(0, 60)} {
-		if _, err := p.env.Usage.Offer(context.Background(), usage.FromNodes, points); err != nil {
+		if _, err := p.env.Usage.Offer(context.Background(), usage.FromNodes, out); err != nil {
 			p.t.Fatal(err)
 		}
 	}

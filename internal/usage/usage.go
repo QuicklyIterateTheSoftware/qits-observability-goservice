@@ -246,7 +246,9 @@ func keepNode(nodes map[string]*store.UpsertNodeUsageParams, node string, at tim
 // Figures are those of one container, or the sum of several: what runs now is
 // added up, a peak is the highest of one container, kills and hits are of all.
 type Figures struct {
-	Running                                                     int
+	Running int
+	// Silent run too as far as is known, but were not heard of for a while. Their amounts are in no sum.
+	Silent                                                      int
 	UsageBytes, AnonBytes, InUseBytes, LimitBytes               *int64
 	PeakBytes, AnonPeakBytes, InUsePeakBytes                    *int64
 	OOMKills, LimitHits, OOMEvents                              int64
@@ -255,11 +257,36 @@ type Figures struct {
 	unlimited, noUsage, noAnon, noInUse, noCPU, noRead, noWrite bool
 }
 
+// State is what is known of a container now.
+type State string
+
+const (
+	Running State = "running"
+	// Silent is a container that ran at its last reading, on a node that was not heard of since either: the node may only be away.
+	Silent State = "silent"
+	Ended  State = "ended"
+)
+
+// stateOf tells a container that is silent from one that ended. A node reports all its containers at once, so one that is missing in later reports of its
+// node has ended, whether its end was reported or not.
+func stateOf(running bool, seen, node, now time.Time) State {
+	switch {
+	case !running:
+		return Ended
+	case now.Sub(seen) <= freshFor:
+		return Running
+	case node.Sub(seen) > freshFor:
+		return Ended
+	}
+	return Silent
+}
+
 // Container is one of them.
 type Container struct {
 	ID, Name, Node, Version string
 	OwnerKind, OwnerID      string
 	FirstSeen, SeenAt       time.Time
+	State                   State
 	Figures
 }
 
@@ -268,6 +295,15 @@ type Owner struct {
 	Kind, ID string
 	Figures
 	Containers []Container
+	// Versions are the sums of a deployment's versions, the newest first; empty for other kinds.
+	Versions []Version
+}
+
+// Version is what the containers of one version use.
+type Version struct {
+	Version string // "" when nothing says it
+	Figures
+	since time.Time
 }
 
 // Node is a machine: what it uses itself, and the sum of its containers.
@@ -283,10 +319,12 @@ type Node struct {
 
 // Report is the answer of getContainerUsage.
 type Report struct {
-	At     time.Time
-	Owners []Owner
-	Nodes  []Node
-	Total  Figures
+	At time.Time
+	// Measured is when a node last reported, of any kind of container, nil when none did for a day: then an owner without containers says nothing.
+	Measured *time.Time
+	Owners   []Owner
+	Nodes    []Node
+	Total    Figures
 }
 
 // Query selects what a Report has. The zero value is all deployments.
@@ -304,6 +342,17 @@ func (s *Store) Read(ctx context.Context, q Query) (Report, error) {
 	if err != nil {
 		return out, err
 	}
+	machines, err := s.q.ListNodeUsage(ctx)
+	if err != nil {
+		return out, err
+	}
+	heard := map[string]time.Time{}
+	for _, m := range machines {
+		heard[m.Node] = m.SeenAt
+		if now.Sub(m.SeenAt) <= keptFor && (out.Measured == nil || m.SeenAt.After(*out.Measured)) {
+			out.Measured = &m.SeenAt
+		}
+	}
 	perNode := map[string]*Figures{}
 	for _, r := range rows {
 		if now.Sub(r.SeenAt) > keptFor {
@@ -313,8 +362,11 @@ func (s *Store) Read(ctx context.Context, q Query) (Report, error) {
 			Figures: Figures{UsageBytes: r.UsageBytes, AnonBytes: r.AnonBytes, InUseBytes: r.InUseBytes, LimitBytes: r.LimitBytes, PeakBytes: r.PeakBytes,
 				AnonPeakBytes: r.AnonPeakBytes, InUsePeakBytes: r.InUsePeakBytes, OOMKills: r.OomKills, LimitHits: r.LimitHits, OOMEvents: r.OomEvents,
 				CPUSeconds: r.CpuSeconds, CPUCores: r.CpuCores, DiskReadBytes: r.DiskReadBytes, DiskWriteBytes: r.DiskWriteBytes}}
-		if r.Running && now.Sub(r.SeenAt) <= freshFor {
+		switch c.State = stateOf(r.Running, r.SeenAt, heard[r.Node], now); c.State {
+		case Running:
 			c.Running = 1
+		case Silent:
+			c.Silent = 1
 		}
 		if n := len(out.Owners); n == 0 || out.Owners[n-1].Kind != r.OwnerKind || out.Owners[n-1].ID != r.OwnerID {
 			out.Owners = append(out.Owners, Owner{Kind: r.OwnerKind, ID: r.OwnerID})
@@ -324,13 +376,16 @@ func (s *Store) Read(ctx context.Context, q Query) (Report, error) {
 		if perNode[r.Node] == nil {
 			perNode[r.Node] = &Figures{}
 		}
-		for _, sum := range []*Figures{&owner.Figures, perNode[r.Node], &out.Total} {
+		sums := []*Figures{&owner.Figures, perNode[r.Node], &out.Total}
+		if r.OwnerKind == Deployment {
+			sums = append(sums, owner.version(r.Version, r.FirstSeen))
+		}
+		for _, sum := range sums {
 			sum.add(c.Figures)
 		}
 	}
-	machines, err := s.q.ListNodeUsage(ctx)
-	if err != nil {
-		return out, err
+	for _, o := range out.Owners {
+		slices.SortFunc(o.Versions, func(a, b Version) int { return cmp.Or(b.since.Compare(a.since), strings.Compare(b.Version, a.Version)) })
 	}
 	for _, m := range machines {
 		sum := perNode[m.Node]
@@ -347,6 +402,19 @@ func (s *Store) Read(ctx context.Context, q Query) (Report, error) {
 	return out, nil
 }
 
+// version is the sum of one of its versions.
+func (o *Owner) version(name string, since time.Time) *Figures {
+	i := slices.IndexFunc(o.Versions, func(v Version) bool { return v.Version == name })
+	if i < 0 {
+		i, o.Versions = len(o.Versions), append(o.Versions, Version{Version: name})
+	}
+	v := &o.Versions[i]
+	if since.After(v.since) {
+		v.since = since
+	}
+	return &v.Figures
+}
+
 func filled(s string) *string {
 	if s == "" {
 		return nil
@@ -357,6 +425,7 @@ func filled(s string) *string {
 // add adds one container. A sum with a part that is not known is not known:
 // a smaller number would look like the whole.
 func (f *Figures) add(c Figures) {
+	f.Silent += c.Silent
 	if c.Running > 0 {
 		f.Running++
 		f.UsageBytes = plus(f.UsageBytes, c.UsageBytes, &f.noUsage)
