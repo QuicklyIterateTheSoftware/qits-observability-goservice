@@ -9,12 +9,14 @@
 package usage
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
@@ -120,7 +122,13 @@ func (s *Store) Offer(ctx context.Context, sender string, points []telemetry.Met
 var shared = map[string]bool{usageMetric: true, fileMetric: true, memory.PeakMetric: true, memory.LimitMetric: true, memory.AnonMetric: true, memory.EventsMetric: true}
 
 func (s *Store) keep(ctx context.Context, points []telemetry.MetricPoint) error {
-	containers, nodes := map[string]*store.UpsertContainerUsageParams{}, map[string]*store.UpsertNodeUsageParams{}
+	// The last reading of a run that ended and the first of the next one can be in one report: they are two rows of figures, taken in one after the other.
+	type run struct {
+		id      string
+		at      int64
+		running bool
+	}
+	containers, nodes := map[run]*store.UpsertContainerUsageParams{}, map[string]*store.UpsertNodeUsageParams{}
 	for _, p := range points {
 		if math.IsNaN(p.Value) || p.Value < 0 || p.Value > math.MaxInt64/2 {
 			continue
@@ -137,15 +145,16 @@ func (s *Store) keep(ctx context.Context, points []telemetry.MetricPoint) error 
 			}
 			continue
 		}
-		c := containers[id]
+		of := run{id, at.UnixNano(), attrs["container.state"] == "running"}
+		c := containers[of]
 		if c == nil {
 			kind, owner := attrs[OwnerKindAttribute], attrs[OwnerIDAttribute]
 			if !slices.Contains(Kinds, kind) || owner == "" {
 				kind, owner = Unknown, attrs["container.name"]
 			}
 			c = &store.UpsertContainerUsageParams{ContainerID: id, OwnerKind: kind, OwnerID: owner, Node: node, Name: attrs["container.name"],
-				Version: attrs[memory.VersionAttribute], Running: attrs["container.state"] == "running", FirstSeen: at}
-			containers[id] = c
+				Version: attrs[memory.VersionAttribute], Running: of.running, FirstSeen: at}
+			containers[of] = c
 		}
 		switch p.Name {
 		case usageMetric:
@@ -192,8 +201,10 @@ func (s *Store) keep(ctx context.Context, points []telemetry.MetricPoint) error 
 	// In one order, so that two reports never wait for each other's rows.
 	if len(containers) > 0 {
 		rows := make([]store.UpsertContainerUsageParams, 0, len(containers))
-		for _, id := range slices.Sorted(maps.Keys(containers)) {
-			rows = append(rows, *containers[id])
+		for _, of := range slices.SortedFunc(maps.Keys(containers), func(a, b run) int {
+			return cmp.Or(strings.Compare(a.id, b.id), cmp.Compare(a.at, b.at))
+		}) {
+			rows = append(rows, *containers[of])
 		}
 		s.q.UpsertContainerUsage(ctx, rows).Exec(note)
 	}
@@ -395,21 +406,6 @@ func (s *Store) Prune(ctx context.Context) error {
 	}
 	_, err := s.q.DeleteNodeUsageBefore(ctx, before)
 	return err
-}
-
-// Compare says in the log how the two samplers agree, as long as the memory
-// table is qits-system-go's.
-func (s *Store) Compare(ctx context.Context) error {
-	if s.from != FromSystem {
-		return nil
-	}
-	c, err := s.q.CompareUsage(ctx, memory.DayOf(s.now().Add(-keptFor)))
-	if err != nil || c.Both == 0 {
-		return err
-	}
-	s.log.InfoContext(ctx, "compared the memory of containers as "+FromNodes+" and "+FromSystem+" read it",
-		"containers", c.Both, "missing", c.OnlyThere, "peak differs", c.PeakDiffers, "anon lower", c.AnonLower, "limit differs", c.LimitDiffers, "kills differ", c.KillsDiffer)
-	return nil
 }
 
 // Clear deletes everything (tests).

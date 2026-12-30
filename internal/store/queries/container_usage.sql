@@ -61,20 +61,3 @@ DELETE FROM node_usage WHERE seen_at < $1;
 
 -- name: ClearUsage :exec
 WITH nodes AS (DELETE FROM node_usage) DELETE FROM container_usage;
-
--- name: CompareUsage :one
--- The deployments' containers as both samplers have them, of the last day:
--- memory_daily has qits-system's as long as it is the one chosen for it.
--- first_seen keeps out a peak that only the other one can have seen.
-WITH theirs AS (
-  SELECT container_id, max(peak_bytes) AS peak, max(ws_peak_bytes) AS anon, max(oom_kills) AS kills, min(first_seen) AS first_seen,
-         (array_agg(limit_bytes ORDER BY day DESC))[1] AS limit_bytes
-  FROM memory_daily WHERE day >= sqlc.arg(since)::date GROUP BY container_id
-)
-SELECT count(o.container_id) AS both,
-       count(*) FILTER (WHERE o.container_id IS NULL) AS only_there,
-       count(*) FILTER (WHERE abs(o.peak_bytes - t.peak) > greatest(1048576, t.peak / 50)) AS peak_differs,
-       count(*) FILTER (WHERE o.first_seen <= t.first_seen AND o.anon_peak_bytes < t.anon - greatest(1048576, t.anon / 50)) AS anon_lower,
-       count(o.container_id) FILTER (WHERE o.limit_bytes IS DISTINCT FROM t.limit_bytes) AS limit_differs,
-       count(*) FILTER (WHERE o.oom_kills <> t.kills) AS kills_differ
-FROM theirs t LEFT JOIN container_usage o USING (container_id);

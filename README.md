@@ -86,8 +86,14 @@ none of it is a series of the metrics.
 `qits-system-go` measures the deployments' containers too, until it is retired. Only the readings of one of the two reach
 the daily memory table, the metrics and the rules, so that nobody adds both up: `QITS_OBSERVABILITY_MEMORY_FROM` is
 `qits-system-go` (the default) or `nodes-control`. The table is by container, so a change in the middle of a day counts
-nothing twice. While it is `qits-system-go`, a log line once an hour says how the two agree ("compared the memory of
-containers"). Before qits-system goes, it has to be `nodes-control`.
+nothing twice. Before qits-system goes, it has to be `nodes-control`.
+
+While it is `qits-system-go`, a log line once an hour says how the two agree (`internal/usage/compare.go`): "compared the
+memory of containers". All its counts but `containers` are of differences, over the time that both have measured a
+container, and `most` names the five that differ most. A difference of size counts above 1 MiB and 2 %. Change the setting
+when the line has had a day without `missing`, `not read any more`, `without a figure` and `anon lower`. A WARN "nothing
+arrives from nodes-control" means that there is nothing to compare, and the setting has to stay. `kills higher` can be
+right: nodes-control goes on counting when the same container starts again, qits-system begins anew.
 
 A resource that the token may not write is refused and the rest is taken; the answer is an OTLP partial
 success that says what the token may write. So is one with `qits.workspace.id` or
