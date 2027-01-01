@@ -51,8 +51,7 @@ func start(t *testing.T) (*testkit.Env, *providerStates, func(*http.Request)) {
 // the token of the one whose pact sends it; a pact with another sender needs its own.
 func signed(t *testing.T, env *testkit.Env) string {
 	senders := map[string]string{
-		"logs": env.Idp.MintWith(t, "dyn-target-runner",
-			map[string]any{"context_kind": "target-runner", "context_id": "00000000-0000-4000-8000-0000000000d4"}, "qits:target-runner"),
+		"logs":    env.Idp.Mint(t, "dev-"+serviceName, "qits:system"),
 		"metrics": env.Idp.Mint(t, "dev-qits-database-service", "qits:system"),
 		"traces":  env.Idp.Mint(t, "dev-"+serviceName, "qits:system"),
 	}

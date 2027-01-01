@@ -1,12 +1,9 @@
 package server_test
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"log/slog"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -167,47 +164,36 @@ func TestAContainerThatEnded(t *testing.T) {
 	eq(t, "after a day", size(person.ok(usageBase), "owners"), 0)
 }
 
-// While both measure, the memory table and the metrics have the containers of one of them only, whichever is chosen.
-func TestNobodyAddsBothSamplersUp(t *testing.T) {
+// Only deployment containers' memory series from nodes-control reach the daily
+// memory table and the telemetry ring; other containers and cpu/disk stay in
+// container usage only, and qits-system-go can no longer report for other services.
+func TestDeploymentMemoryComesFromNodesControl(t *testing.T) {
 	ctx := context.Background()
-	for chosen, want := range map[string]float64{usage.FromSystem: 100, usage.FromNodes: 170} {
-		t.Run(chosen, func(t *testing.T) {
-			env := testkit.Start(t)
-			now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-			env.Clock.FixAt(now)
-			d := depsOf(env)
-			var err error
-			if d.Usage, err = usage.New(env.Pool, chosen, env.Clock.Now, nil); err != nil {
-				t.Fatal(err)
-			}
-			base := serve(t, d)
-			sends(t, env, base, "qits-system-go", measured{id: "a", service: "shop", state: "running", at: now, anon: 100, peak: 300, limit: 1000, kills: 1})
-			sends(t, env, base, "nodes-control",
-				measured{id: "a", service: "shop", kind: "deployment", owner: "shop", node: "alpha", state: "running", at: now, anon: 170, peak: 300, limit: 1000, kills: 1, cpu: 3},
-				measured{id: "w", service: "nodes-containers", kind: "workspace", owner: "ws-7", node: "alpha", state: "running", at: now, anon: 400, peak: 500})
-			eq(t, "rows of the memory table", env.Memory.Flush(ctx), 1)
-			person := as(t, base, env.Idp.Mint(t, "somebody", "qits:admin"))
-			shop := find(person.ok("/observability/api/memory"), "service", "shop", "services")
-			eq(t, "the working set", at(shop, "workingSetPeakBytes"), want)
-			eq(t, "kills", at(shop, "oomKills"), 1)
-			eq(t, "services", size(person.ok("/observability/api/memory"), "services"), 1)
-			sources := sourceKeys(person)
-			if len(sources) != 1 || sources[0] != "_service/shop" {
-				t.Errorf("the metrics are of %v", sources)
-			}
-			series := person.ok(queryBase + "/metrics?source=_service/shop")
-			if m := find(series, "name", memory.AnonMetric, "metrics"); m == nil {
-				t.Errorf("no %s in %v", memory.AnonMetric, series)
-			}
-			if m := find(series, "name", usage.CPUMetric, "metrics"); m != nil {
-				t.Errorf("%v is kept twice", m)
-			}
-			eq(t, "what it uses now", at(find(person.ok(usageBase), "id", "shop", "owners"), "use", "workingSetBytes"), 170)
-		})
+	env := testkit.Start(t)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	env.Clock.FixAt(now)
+	sends(t, env, env.URL, "qits-system-go", measured{id: "a", service: "shop", state: "running", at: now, anon: 100, peak: 300, limit: 1000, kills: 1})
+	sends(t, env, env.URL, "nodes-control",
+		measured{id: "a", service: "shop", kind: "deployment", owner: "shop", node: "alpha", state: "running", at: now, anon: 170, peak: 300, limit: 1000, kills: 1, cpu: 3},
+		measured{id: "w", service: "nodes-containers", kind: "workspace", owner: "ws-7", node: "alpha", state: "running", at: now, anon: 400, peak: 500})
+	eq(t, "rows of the memory table", env.Memory.Flush(ctx), 1)
+	person := as(t, env.URL, env.Idp.Mint(t, "somebody", "qits:admin"))
+	shop := find(person.ok("/observability/api/memory"), "service", "shop", "services")
+	eq(t, "the working set", at(shop, "workingSetPeakBytes"), 170)
+	eq(t, "kills", at(shop, "oomKills"), 1)
+	eq(t, "services", size(person.ok("/observability/api/memory"), "services"), 1)
+	sources := sourceKeys(person)
+	if len(sources) != 1 || sources[0] != "_service/shop" {
+		t.Errorf("the metrics are of %v", sources)
 	}
-	if _, err := usage.New(nil, "both", nil, nil); err == nil {
-		t.Error("a sampler that is none is taken")
+	series := person.ok(queryBase + "/metrics?source=_service/shop")
+	if m := find(series, "name", memory.AnonMetric, "metrics"); m == nil {
+		t.Errorf("no %s in %v", memory.AnonMetric, series)
 	}
+	if m := find(series, "name", usage.CPUMetric, "metrics"); m != nil {
+		t.Errorf("%v is kept twice", m)
+	}
+	eq(t, "what it uses now", at(find(person.ok(usageBase), "id", "shop", "owners"), "use", "workingSetBytes"), 170)
 }
 
 // A run that ended and the next one of the same container can be in one report: the peak and the kill of the first stay, and the figures are the second's.
@@ -227,112 +213,6 @@ func TestTwoRunsInOneReport(t *testing.T) {
 			}
 		})
 	}
-}
-
-const mib = 1 << 20
-
-// The switch from one sampler to the other is decided by this line.
-func TestTheSamplersAreCompared(t *testing.T) {
-	now := time.Date(2026, 6, 2, 12, 0, 0, 0, time.UTC)
-	box := func(id string, anon, peak, kills float64) measured {
-		return measured{id: id, service: "shop", state: "running", at: now, anon: anon * mib, peak: peak * mib, limit: 1000 * mib, kills: kills}
-	}
-	atTime := func(m measured, at time.Time) measured { m.at = at; return m }
-	hours := func(n int) time.Time { return now.Add(time.Duration(n) * time.Hour) }
-	both := func(system, nodes measured) [2][]measured { return [2][]measured{{system}, {nodes}} }
-	same := box("same", 100, 300, 0)
-	noLimit, blind := same, same
-	noLimit.limit = 0
-	blind.anon, blind.limit = 0, 1000*mib
-	old := box("old", 10, 20, 0)
-	const agree = `containers=1 missing=0 "only nodes-control"=0 "not read any more"=0 "without a figure"=0 "peak lower"=0 "peak higher"=0 "anon lower"=0 "anon higher"=0 "limit differs"=0 "kills lower"=0 "kills higher"=0 most=""`
-	for name, c := range map[string]struct {
-		sent    [2][]measured // by qits-system-go, by nodes-control
-		want    []string
-		nothing bool
-	}{
-		"they agree": {both(same, same), []string{"level=INFO", agree}, false},
-		"nodes-control is silent": {[2][]measured{{same}, nil},
-			[]string{"level=WARN", "nothing arrives from nodes-control"}, true},
-		"nodes-control has become silent": {both(same, atTime(same, now.Add(-6*time.Minute))),
-			[]string{"level=WARN", "nothing arrives from nodes-control", "last=2026-06-02T11:54:00"}, true},
-		"qits-system is silent": {[2][]measured{nil, {same}}, []string{"level=WARN", "nothing arrives from qits-system-go"}, true},
-		"one is missing": {[2][]measured{{same, atTime(box("m", 1, 1, 0), hours(-1))}, {atTime(same, hours(-20)), same}},
-			[]string{"containers=1 missing=1", `most="shop m is missing"`}, false},
-		"one is only at nodes-control":  {[2][]measured{{same}, {same, atTime(box("x", 1, 1, 0), hours(-1))}}, []string{`"only nodes-control"=1`, "shop box-x is only at"}, false},
-		"one has just begun, at either": {[2][]measured{{same, box("m", 1, 1, 0)}, {atTime(same, hours(-20)), same, box("x", 1, 1, 0)}}, []string{agree}, false},
-		"one agent has stopped":         {[2][]measured{{same, old}, {same, atTime(old, now.Add(-11*time.Minute))}}, []string{`"not read any more"=1`, "shop box-old is not read any more since 2026-06-02T11:49:00Z"}, false},
-		"no figure":                     {both(same, blind), []string{`"without a figure"=1`, "shop box-same has no figure"}, false},
-		"no figure at either":           {both(blind, blind), []string{"containers=1", `"without a figure"=1`}, false},
-		"peak lower":                    {both(same, box("same", 100, 200, 0)), []string{`"peak lower"=1 "peak higher"=0`, "shop box-same peak 209715200, not 314572800"}, false},
-		"peak higher":                   {both(same, box("same", 100, 400, 0)), []string{`"peak lower"=0 "peak higher"=1`}, false},
-		"anon lower":                    {both(same, box("same", 50, 300, 0)), []string{`"anon lower"=1 "anon higher"=0`}, false},
-		"anon higher":                   {both(same, box("same", 200, 300, 0)), []string{`"anon lower"=0 "anon higher"=1`}, false},
-		"kills lower":                   {both(box("same", 100, 300, 2), box("same", 100, 300, 1)), []string{`"kills lower"=1 "kills higher"=0`}, false},
-		"kills higher":                  {both(box("same", 100, 300, 1), box("same", 100, 300, 2)), []string{`"kills lower"=0 "kills higher"=1`}, false},
-		"the limit":                     {both(same, noLimit), []string{`"limit differs"=1`, "has the limit none, not 1048576000"}, false},
-		// Yesterday morning is in the table's day, and more than a day ago: nodes-control has forgotten a container that ended then.
-		"one that ended before the span":            {[2][]measured{{atTime(box("e", 1, 1, 0), hours(-30)), same}, {atTime(same, hours(-34)), same}}, []string{agree}, false},
-		"one that ended before nodes-control began": {[2][]measured{{atTime(box("e", 1, 1, 0), hours(-5)), same}, {atTime(same, hours(-2)), same}}, []string{agree}, false},
-		// qits-system saw a peak before nodes-control began, on the same day. The next day's peaks count again.
-		"a peak before nodes-control began": {[2][]measured{{atTime(box("same", 500, 300, 0), hours(-3)), same}, {atTime(same, hours(-2)), same}}, []string{agree}, false},
-		"a peak on a day that both have": {[2][]measured{{atTime(same, hours(-40)), atTime(box("same", 500, 300, 0), hours(-3)), same}, {atTime(same, hours(-39)), same}},
-			[]string{`"anon lower"=1`}, false},
-		"a peak before qits-system began": {[2][]measured{{same}, {atTime(box("same", 500, 300, 0), hours(-3)), same}}, []string{agree}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			text := compared(t, usage.FromSystem, now, c.sent)
-			for _, want := range c.want {
-				if !strings.Contains(text, want) {
-					t.Errorf("no %s in %s", want, text)
-				}
-			}
-			if c.nothing && strings.Contains(text, "compared the memory") || strings.Count(text, "\n") != 1 {
-				t.Errorf("said %s", text)
-			}
-		})
-	}
-
-	// The worst five are named, the most different first.
-	var sent [2][]measured
-	for i := range 7 {
-		id := string(rune('a' + i))
-		sent[0], sent[1] = append(sent[0], box(id, 100, 300, 0)), append(sent[1], box(id, 100, 300-float64(30*(i+1)), 0))
-	}
-	text := compared(t, usage.FromSystem, now, sent)
-	if !strings.Contains(text, `"peak lower"=7`) || strings.Contains(text, "box-b ") || !strings.Contains(text, `most="shop box-g `) || !strings.Contains(text, "box-c ") {
-		t.Errorf("the worst: %s", text)
-	}
-	if text := compared(t, usage.FromNodes, now, both(same, box("same", 1, 1, 0))); text != "" {
-		t.Errorf("with one sampler left: %s", text)
-	}
-}
-
-// compared is what the log says after both have sent: each entry is taken in at its own time.
-func compared(t *testing.T, from string, now time.Time, sent [2][]measured) string {
-	t.Helper()
-	ctx := context.Background()
-	env := testkit.Start(t)
-	for i, sampler := range []string{usage.FromSystem, usage.FromNodes} {
-		for _, m := range sent[i] {
-			if sampler == usage.FromNodes {
-				m.kind, m.owner, m.node = "deployment", "shop", "alpha"
-			}
-			env.Clock.FixAt(m.at)
-			sends(t, env, env.URL, sampler, m)
-			env.Memory.Flush(ctx)
-		}
-	}
-	env.Clock.FixAt(now)
-	var log bytes.Buffer
-	s, err := usage.New(env.Pool, from, env.Clock.Now, slog.New(slog.NewTextHandler(&log, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Compare(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return log.String()
 }
 
 // A container that is not heard of has ended only when its node reported without it. While the node is away too, nobody knows, and the sum says that it is not in it.

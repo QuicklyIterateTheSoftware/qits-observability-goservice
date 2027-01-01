@@ -30,6 +30,7 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/server"
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 	"qits.wohlben.eu/qits-observability-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-observability-goservice/internal/usage"
 )
 
 // refusals holds what qits.telemetry.sender.refusals counted, each as
@@ -168,14 +169,10 @@ func TestTheRule(t *testing.T) {
 	mint := func(sub string, claims map[string]any, roles ...string) string {
 		return env.Idp.MintWith(t, sub, claims, roles...)
 	}
-	const target, system = "3f2a9c1e", "qits:system"
+	const system = "qits:system"
 	service := mint("dev-svc", nil, system)
 	landing := mint("dev-qits-landing", nil, system)
-	sampler := mint("dev-qits-system-go", nil, system)
 	nodes := mint("dev-nodes-control", nil, system)
-	runnerClaims := map[string]any{"context_kind": "target-runner", "context_id": target}
-	runner := mint("dyn-runner", runnerClaims, "qits:target-runner")
-	runnerID := func(id string) *commonpb.KeyValue { return attr("qits.system.runner.id", id) }
 	const all = "" // every signal
 	other := map[string][]string{all: {"_service/other"}}
 
@@ -216,29 +213,21 @@ func TestTheRule(t *testing.T) {
 		"the landing": {token: landing, resources: []sent{named("qits-landing")}},
 		"the landing, as the browser": {token: landing, resources: []sent{named("qits-landing-browser")},
 			refused: map[string][]string{all: {"_service/qits-landing-browser"}}},
-		"the sampler, itself": {token: sampler, resources: []sent{named("qits-system-go")}},
-		"the sampler, others": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.memory.anon")},
-			refused: map[string][]string{"traces": {"_service/other"}, "logs": {"_service/other"}, "metrics": nil}},
-		"the sampler, one other metric": {token: sampler, resources: []sent{named("other").with("container.memory.peak", "container.cpu.time")}, refused: other},
-		"nodes-control, itself":         {token: nodes, resources: []sent{named("nodes-control")}},
+		"qits-system-go, others": {token: mint("dev-qits-system-go", nil, system), resources: []sent{named("other").with("container.memory.peak")}, refused: other},
+		"nodes-control, itself":  {token: nodes, resources: []sent{named("nodes-control")}},
 		"nodes-control, others": {token: nodes, resources: []sent{named("other").with("container.memory.peak", "container.cpu.time", "container.disk.io")},
 			refused: map[string][]string{"traces": {"_service/other"}, "logs": {"_service/other"}, "metrics": nil}},
 		"nodes-control, one other metric":     {token: nodes, resources: []sent{named("other").with("container.memory.peak", "container.cpu.limit")}, refused: other},
 		"nodes-control, a metric of a node":   {token: nodes, resources: []sent{named("other").with("node.cpu.time")}, refused: other},
 		"another environment's nodes-control": {token: mint("prod-nodes-control", nil, system), resources: []sent{named("other").with("container.memory.peak")}, status: 403},
-		"a runner":                            {token: runner, resources: []sent{named("qits-target-" + target), named("qits-system-runner", runnerID(target))}},
-		"a runner, others": {token: runner, resources: []sent{named("qits-target-other"), named("qits-system-runner", runnerID("other")), named("svc"), {}},
-			refused: map[string][]string{all: {"_service/qits-system-runner", "_service/qits-target-other", "_service/svc", "_unscoped"}}},
-		"a runner, no id beside it": {token: runner, resources: []sent{named("qits-system-runner")},
-			refused: map[string][]string{all: {"_service/qits-system-runner"}}},
-		"a runner without an id":             {token: mint("dyn-runner", map[string]any{"context_kind": "target-runner"}, "qits:target-runner"), resources: []sent{named("qits-target-")}, status: 403},
-		"a runner's claims without its role": {token: mint("dyn-runner", runnerClaims, system), resources: []sent{named("qits-target-" + target)}, status: 403},
-		"a person":                           {token: mint("dev-svc", map[string]any{"credential_type": "cli"}, "qits:admin", system), resources: []sent{named("svc")}, status: 403},
-		"a person, no resource":              {token: mint("someone", nil, "qits:admin"), status: 403},
-		"a desk":                             {token: mint("dyn-desk", map[string]any{"context_kind": "desk"}, "qits:desk-admin"), resources: []sent{named("svc")}, status: 403},
-		"a release step":                     {token: mint("dyn-step", map[string]any{"context_kind": "release-step"}, system), resources: []sent{named("svc")}, status: 403},
-		"another environment's service":      {token: mint("prod-svc", nil, system), resources: []sent{named("svc")}, status: 403},
-		"only the environment":               {token: mint("dev-", nil, system), resources: []sent{{}}, status: 403},
+		"a target runner": {token: mint("dyn-runner", map[string]any{"context_kind": "target-runner", "context_id": "3f2a9c1e"}, "qits:target-runner"),
+			resources: []sent{named("qits-target-3f2a9c1e")}, status: 403},
+		"a person":                      {token: mint("dev-svc", map[string]any{"credential_type": "cli"}, "qits:admin", system), resources: []sent{named("svc")}, status: 403},
+		"a person, no resource":         {token: mint("someone", nil, "qits:admin"), status: 403},
+		"a desk":                        {token: mint("dyn-desk", map[string]any{"context_kind": "desk"}, "qits:desk-admin"), resources: []sent{named("svc")}, status: 403},
+		"a release step":                {token: mint("dyn-step", map[string]any{"context_kind": "release-step"}, system), resources: []sent{named("svc")}, status: 403},
+		"another environment's service": {token: mint("prod-svc", nil, system), resources: []sent{named("svc")}, status: 403},
+		"only the environment":          {token: mint("dev-", nil, system), resources: []sent{{}}, status: 403},
 	} {
 		t.Run(name, func(t *testing.T) {
 			counted.take()
@@ -414,13 +403,18 @@ func TestRefusedMetricsAreNotJudged(t *testing.T) {
 		declarations{"1|.config/qits/deployments.yml": {Text: "memory: 1m\n", CommitSHA: "sha"}, "1|.config/qits/observability.yml": {Text: file, CommitSHA: "sha"}}); err != nil {
 		t.Fatal(err)
 	}
-	res := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{attr("service.name", "qits-idp"), attr("container.id", "c")}}
+	res := &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
+		attr("service.name", "qits-idp"),
+		attr("container.id", "c"),
+		attr(usage.OwnerKindAttribute, usage.Deployment),
+		attr(usage.OwnerIDAttribute, "qits-idp"),
+	}}
 	req := metricsOf(res, &metricspb.Metric{Name: "container.memory.peak", Data: &metricspb.Metric_Gauge{Gauge: &metricspb.Gauge{
 		DataPoints: []*metricspb.NumberDataPoint{{TimeUnixNano: uint64(at0.UnixNano()), Value: &metricspb.NumberDataPoint_AsInt{AsInt: 9e9}}}}}})
 	for _, tc := range []struct {
 		sender string
 		want   int
-	}{{"svc", 0}, {"qits-system-go", 1}} {
+	}{{"svc", 0}, {"qits-system-go", 0}, {"nodes-control", 1}} {
 		svc(t, env, env.URL, tc.sender).ingest("metrics", pb(req))
 		eq(t, tc.sender+" rule values", env.Rules.FlushPoints(ctx), tc.want)
 		eq(t, tc.sender+" memory rows", env.Memory.Flush(ctx), tc.want)
@@ -482,8 +476,10 @@ func TestASendersRefusalIsSaidOnceAMinute(t *testing.T) {
 	person := `reason=no_sender_role signal=logs source=none sender="a person" answer="only a service with a client`
 	for minute, tc := range []struct{ token, want string }{
 		{env.Idp.Mint(t, "dev-svc", "qits:system"), `reason=foreign_name signal=logs source=_service/other sender=dev-svc answer="this token may write only service.name=svc"`},
+		{env.Idp.Mint(t, "dev-nodes-control", "qits:system"),
+			`reason=foreign_name signal=logs source=_service/other sender=dev-nodes-control answer="this token may write only service.name=nodes-control, and any other in metrics that all start with container.memory. or are container.cpu.time or container.disk.io"`},
 		{env.Idp.MintWith(t, "dyn-runner", map[string]any{"context_kind": "target-runner", "context_id": "7"}, "qits:target-runner"),
-			`source=_service/other sender=dyn-runner answer="this token may write only service.name=qits-target-7, and qits-system-runner with qits.system.runner.id=7"`},
+			`reason=no_sender_role signal=logs source=none sender=target-runner `},
 		{env.Idp.MintWith(t, "jane", map[string]any{"credential_type": "cli"}, "qits:admin", "qits:system"), person},
 		{env.Idp.Mint(t, "jane", "qits:admin"), person},
 		{env.Idp.MintWith(t, "jane-step", map[string]any{"context_kind": "release-step"}, "qits:system"), "reason=no_sender_role signal=logs source=none sender=release-step "},

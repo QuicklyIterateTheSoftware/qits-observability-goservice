@@ -35,7 +35,7 @@ const (
 	// targetsKept is how long the target id-to-name map is kept.
 	targetsKept = time.Minute
 	// targetsPause is how long source labels go without target names after
-	// qits-system did not answer.
+	// nodes-control did not answer.
 	targetsPause = 30 * time.Second
 )
 
@@ -448,7 +448,10 @@ func (n *names) shown(ctx context.Context, list ...rules.MetricRule) []apigen.Me
 	return out
 }
 
-const targetServiceKeyPrefix = "_service/" + targetPrefix
+const (
+	targetPrefix           = "qits-target-"
+	targetServiceKeyPrefix = "_service/" + targetPrefix
+)
 
 // labelTargets rewrites the label of any _service/qits-target-<UUID> bucket to
 // qits-target-<name> when nodes-control knows the machine: a target and its node have one id. Its key is left

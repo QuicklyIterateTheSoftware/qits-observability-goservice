@@ -176,10 +176,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	}
 
 	memoryTracker := memory.NewTracker(pool, nil, log)
-	containerUsage, err := usage.New(pool, cfg.MemoryFrom, nil, log)
-	if err != nil {
-		return err
-	}
+	containerUsage := usage.New(pool, nil)
 
 	var esBus *eventstream.Bus
 	caughtUp := func(ctx context.Context) error {
@@ -358,9 +355,6 @@ func runSchedules(
 		case <-memoryPrune.C:
 			if _, err := memoryTracker.Prune(ctx, cfg.MemoryRetain); err != nil {
 				log.Warn("memory table prune failed", "error", err)
-			}
-			if err := containerUsage.Compare(ctx); err != nil {
-				log.Warn("the samplers of container memory could not be compared", "error", err)
 			}
 			if err := containerUsage.Prune(ctx); err != nil {
 				log.Warn("container usage prune failed", "error", err)

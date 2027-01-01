@@ -2,17 +2,11 @@
 // it on every node (nodes-146): one row per container with whose it is, and one
 // per node. A container's row goes a day after its last reading. The history of
 // the services' memory stays in package memory.
-//
-// Two samplers measure the services' containers for a while, qits-system-go and
-// nodes-control. Offer keeps their readings apart: only those of the chosen one
-// go on to the memory table, the metrics and the rules, so nobody adds both up.
 package usage
 
 import (
 	"cmp"
 	"context"
-	"fmt"
-	"log/slog"
 	"maps"
 	"math"
 	"slices"
@@ -25,11 +19,8 @@ import (
 	"qits.wohlben.eu/qits-observability-goservice/internal/telemetry"
 )
 
-// The samplers, by the service names their tokens have.
-const (
-	FromSystem = "qits-system-go"
-	FromNodes  = "nodes-control"
-)
+// FromNodes is the service name of nodes-control's token.
+const FromNodes = "nodes-control"
 
 // What nodes-control sends of a container and of a node.
 const (
@@ -72,53 +63,38 @@ const (
 
 // Store keeps the readings.
 type Store struct {
-	q    *store.Queries
-	now  func() time.Time
-	log  *slog.Logger
-	from string
+	q   *store.Queries
+	now func() time.Time
 }
 
-// New makes a Store that lets the readings of the sampler from go on.
-func New(pool *db.Pool, from string, now func() time.Time, log *slog.Logger) (*Store, error) {
-	if from != FromSystem && from != FromNodes {
-		return nil, fmt.Errorf("QITS_OBSERVABILITY_MEMORY_FROM is %s or %s, not %q", FromSystem, FromNodes, from)
-	}
+// New makes a Store keeping what nodes-control measures of containers and nodes.
+func New(pool *db.Pool, now func() time.Time) *Store {
 	if now == nil {
 		now = time.Now
 	}
-	if log == nil {
-		log = slog.Default()
-	}
-	return &Store{q: store.New(pool), now: now, log: log, from: from}, nil
+	return &Store{q: store.New(pool), now: now}
 }
 
-// Offer keeps what sender has read of containers and nodes, and answers the
-// points for everybody else: without the readings of the sampler that is not
-// chosen, of containers that are no deployment's, and of what only this store has.
+// Offer keeps what nodes-control has read of containers and nodes, and answers
+// the points for everybody else: without containers that are no deployment's,
+// and without metrics that only this store keeps.
 func (s *Store) Offer(ctx context.Context, sender string, points []telemetry.MetricPoint) ([]telemetry.MetricPoint, error) {
-	if s == nil || sender != FromSystem && sender != FromNodes {
+	if s == nil || sender != FromNodes {
 		return points, nil
 	}
-	of := func(p telemetry.MetricPoint) string { return p.ResourceAttributes[memory.ContainerIDAttribute] }
-	if sender == FromNodes {
-		if err := s.keep(ctx, points); err != nil {
-			return nil, err
-		}
+	if err := s.keep(ctx, points); err != nil {
+		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(points), func(p telemetry.MetricPoint) bool {
-		switch {
-		case of(p) == "":
+		if p.ResourceAttributes[memory.ContainerIDAttribute] == "" {
 			return false // the sampler's own
-		case sender != s.from:
-			return true
-		case sender == FromSystem:
-			return false
 		}
 		return p.ResourceAttributes[OwnerKindAttribute] != Deployment || !shared[p.Name]
 	}), nil
 }
 
-// shared are the metrics that qits-system-go sends too.
+// shared are the deployment container memory metrics forwarded to the ring,
+// metric rules and daily memory table.
 var shared = map[string]bool{usageMetric: true, fileMetric: true, memory.PeakMetric: true, memory.LimitMetric: true, memory.AnonMetric: true, memory.EventsMetric: true}
 
 func (s *Store) keep(ctx context.Context, points []telemetry.MetricPoint) error {

@@ -17,9 +17,6 @@ import (
 )
 
 const (
-	roleTargetRunner = "qits:target-runner"
-	kindTargetRunner = "target-runner"
-
 	// qits-landing also passes on what browsers send, and marks it with
 	// sourceHeader; under its own name a browser could open its error issues.
 	landing        = "qits-landing"
@@ -27,17 +24,11 @@ const (
 	sourceHeader   = "X-Qits-Telemetry-Source"
 	sourceBrowser  = "browser"
 
-	// Two services measure containers, and write that under the name of the
-	// application in them (nodes-146): qits-system-go their memory, and
-	// nodes-control also what they use of processors and disks.
-	memorySampler    = usage.FromSystem
+	// nodes-control measures containers on every node, and writes that under
+	// the name of the application in them (nodes-146): memory, processor time
+	// and disk use.
 	containerSampler = usage.FromNodes
 	memoryMetrics    = "container.memory."
-
-	// A target runner writes as itself, and as the target it runs on.
-	runnerService     = "qits-system-runner"
-	runnerIDAttribute = "qits.system.runner.id"
-	targetPrefix      = "qits-target-"
 
 	// Why the rule refuses.
 	reasonUnsigned    = "unsigned"
@@ -49,21 +40,14 @@ const (
 type permit struct {
 	// name is the service it writes as.
 	name string
-	// runner is the id of a target runner, empty for everyone else.
-	runner string
-	// memory lets it write the container memory of every other service too, and
-	// use the processor time and the disk use of their containers.
-	memory, use bool
+	// container lets it write the container memory, processor time and disk use
+	// of every other service too.
+	container bool
 }
 
 // permitOf is what the sender with these checked claims may write; false when
 // that is nothing. Workspaces are not its business.
 func permitOf(environment string, claims *auth.Claims, source string) (permit, bool) {
-	if claims.HasRole(roleTargetRunner) && claims.ContextKind == kindTargetRunner {
-		if id, _ := claimsIn(claims.Raw)["context_id"].(string); id != "" {
-			return permit{name: targetPrefix + id, runner: id}, true
-		}
-	}
 	name, ok := strings.CutPrefix(claims.Subject, environment+"-")
 	switch {
 	case !ok || name == "" || !claims.PlainServiceClient():
@@ -71,7 +55,7 @@ func permitOf(environment string, claims *auth.Claims, source string) (permit, b
 	case name == landing && source == sourceBrowser:
 		return permit{name: landingBrowser}, true
 	}
-	return permit{name: name, memory: name == memorySampler || name == containerSampler, use: name == containerSampler}, true
+	return permit{name: name, container: name == containerSampler}, true
 }
 
 // allows reports whether p may write res.
@@ -79,9 +63,8 @@ func (p permit) allows(signal string, res telemetry.Resource) bool {
 	name := res.Service()
 	switch {
 	case name == p.name,
-		name == "" && p.runner == "", // it gets the client's name
-		name == runnerService && p.runner != "" && res.Attributes[runnerIDAttribute] == p.runner,
-		p.memory && signal == "metrics" && !slices.ContainsFunc(res.Metrics, func(m string) bool { return !p.measures(m) }):
+		name == "", // it gets the client's name
+		p.container && signal == "metrics" && !slices.ContainsFunc(res.Metrics, func(m string) bool { return !p.measures(m) }):
 		return true
 	}
 	return false
@@ -89,19 +72,14 @@ func (p permit) allows(signal string, res telemetry.Resource) bool {
 
 // measures reports whether p may write the metric m of any container.
 func (p permit) measures(m string) bool {
-	return p.memory && strings.HasPrefix(m, memoryMetrics) || p.use && (m == usage.CPUMetric || m == usage.DiskMetric)
+	return p.container && (strings.HasPrefix(m, memoryMetrics) || m == usage.CPUMetric || m == usage.DiskMetric)
 }
 
 // names tells a sender which service.name it may write.
 func (p permit) names() string {
 	text := fmt.Sprintf("this token may write only %s=%s", telemetry.ServiceNameAttribute, p.name)
-	switch {
-	case p.runner != "":
-		text += fmt.Sprintf(", and %s with %s=%s", runnerService, runnerIDAttribute, p.runner)
-	case p.use:
+	if p.container {
 		text += fmt.Sprintf(", and any other in metrics that all start with %s or are %s or %s", memoryMetrics, usage.CPUMetric, usage.DiskMetric)
-	case p.memory:
-		text += ", and any other in metrics that all start with " + memoryMetrics
 	}
 	return text
 }
@@ -198,7 +176,7 @@ func senderName(claims *auth.Claims) string {
 	switch {
 	case claims.CredentialType != "":
 		return "a person"
-	case claims.PlainServiceClient() || claims.HasRole(roleTargetRunner):
+	case claims.PlainServiceClient():
 		return claims.Subject
 	case claims.ContextKind != "":
 		return claims.ContextKind

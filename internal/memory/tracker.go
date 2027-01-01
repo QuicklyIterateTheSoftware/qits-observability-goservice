@@ -12,7 +12,7 @@
 // reclaimed at it, so it reaches the limit on every service that reads files.
 //
 // Only container.memory.* points whose resource carries container.id are
-// taken: qits-system-go's sampler reads every service container's cgroup and
+// taken: nodes-control's sampler reads every service container's cgroup and
 // stamps it, so one reading per container counts once. A service's own
 // self-report (golib telemetry) carries none and is left to the ring. A
 // workspace's points are never taken: memory limits are set from this table,

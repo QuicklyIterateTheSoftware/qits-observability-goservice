@@ -241,10 +241,7 @@ func Start(t *testing.T) *Env {
 	ruleStore := rules.NewStore(pool)
 	rulesSvc := rules.NewService(ruleStore, query, nil, nil, pub, "https://qits.example", 10000, clk.Now, log)
 	memoryTracker := memory.NewTracker(pool, clk.Now, log)
-	containerUsage, err := usage.New(pool, usage.FromSystem, clk.Now, log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	containerUsage := usage.New(pool, clk.Now)
 
 	h := server.New(server.Deps{
 		Auth:            idp.Validator(),

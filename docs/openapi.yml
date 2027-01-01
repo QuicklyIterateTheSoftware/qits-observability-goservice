@@ -2221,15 +2221,13 @@ x-qits-subtrees:
     post:
       operationId: exportTelemetry
       summary: OTLP traces, logs and metrics, from the sender the token names
-      description: "A service client writes as its own application, a target runner as
-        itself and its target, and a token with qits:agent only for the workspace it names.
-        What names anyone else is refused in an OTLP partial success, and a token that
-        names no sender with a 403."
+      description: "A service client writes as its own application, and a token with
+        qits:agent only for the workspace it names. What names anyone else is refused
+        in an OTLP partial success, and a token that names no sender with a 403."
       security:
       - SecurityScheme:
         - qits:agent
         - qits:system
-        - qits:target-runner
   /observability/stream:
     get:
       operationId: streamTelemetry

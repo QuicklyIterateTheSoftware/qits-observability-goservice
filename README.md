@@ -62,8 +62,6 @@ and `permit.go`; the environment is `QITS_ENVIRONMENT`):
 | a service client's with the subject `<environment>-<name>` | `<name>`; a resource without `service.name` gets it |
 | that of `qits-landing`, with the header `X-Qits-Telemetry-Source: browser` | `qits-landing-browser` only |
 | that of `nodes-control` | its own name, and any other in metrics that all start with `container.memory.` or are `container.cpu.time` or `container.disk.io` |
-| that of `qits-system-go` | its own name, and any other in metrics that all start with `container.memory.` |
-| `qits:target-runner` with `context_kind` `target-runner` | `qits-target-<context_id>`, and `qits-system-runner` when `qits.system.runner.id` is the `context_id` |
 | `qits:agent` whose claims `workspace` (`<project slug>/<repository name>/ws-<id>`) and `project` (UUID) are usable | that workspace; the token's four attributes replace the sender's |
 | `qits:agent` whose claim `workspace` is usable and that has no claim `project` (absent, null or blank) | the same; the project's UUID is asked of qits-projects by the slug |
 | `qits:agent` with anything else, such as an agent's own | nothing: 403 |
@@ -84,18 +82,6 @@ has them by owner and summed by owner, version of a deployment, node and all. A 
 has `ended` only when its node reported without it since; while the node is away too it is `silent`, in no sum but counted
 beside it. `measuredAt` is null while no node reports at all. There is one row per container, gone a day after its last reading;
 none of it is a series of the metrics.
-
-`qits-system-go` measures the deployments' containers too, until it is retired. Only the readings of one of the two reach
-the daily memory table, the metrics and the rules, so that nobody adds both up: `QITS_OBSERVABILITY_MEMORY_FROM` is
-`nodes-control` (the default) or `qits-system-go`. The table is by container, so a change in the middle of a day counts
-nothing twice. Going back to `qits-system-go` works as long as qits-system runs.
-
-While it is `qits-system-go`, a log line once an hour says how the two agree (`internal/usage/compare.go`): "compared the
-memory of containers". All its counts but `containers` are of differences, over the time that both have measured a
-container, and `most` names the five that differ most. A difference of size counts above 1 MiB and 2 %. Change the setting
-when the line has had a day without `missing`, `not read any more`, `without a figure` and `anon lower`. A WARN "nothing
-arrives from nodes-control" means that there is nothing to compare, and the setting has to stay. `kills higher` can be
-right: nodes-control goes on counting when the same container starts again, qits-system begins anew.
 
 A resource that the token may not write is refused and the rest is taken; the answer is an OTLP partial
 success that says what the token may write. So is one with `qits.workspace.id` or

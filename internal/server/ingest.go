@@ -31,7 +31,7 @@ const (
 	refusedNoToken   = "a bearer token is required"
 	refusedToken     = "invalid bearer token"
 	refusedUnread    = "qits-projects could not be asked for the project of the workspace; try again shortly"
-	refusedRole      = "only a service with a client of its own (idp:client), a target runner or a workspace sends telemetry"
+	refusedRole      = "only a service with a client of its own (idp:client) or a workspace sends telemetry"
 )
 
 // ingest answers the three OTLP routes.
@@ -295,7 +295,7 @@ func (in *ingest) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	decoded := telemetry.DecodeMetrics(req, in.now().UnixMilli())
 	if in.d.Usage != nil {
-		// The ring, the rules and the memory table get the containers of one sampler.
+		// The ring, the rules and the memory table get only deployment containers' memory from nodes-control.
 		if decoded, err = in.d.Usage.Offer(r.Context(), from.permit.name, decoded); err != nil {
 			logWarn(in.d.Log, "failed storing what containers use", err)
 			writeError(w, http.StatusInternalServerError, "failed storing what containers use")
